@@ -3,7 +3,77 @@
 Examples of building on [EntityStudio](https://github.com/Low-Drag-MC/EntityStudio): a NeoForge mod to read, run and
 copy from.
 
-> Work in progress: the project is set up, the examples are not written yet.
+| Example | What it shows |
+| --- | --- |
+| [The sports car](#the-sports-car) | A body the player gets into and drives: its own movement with two backends, seats, a prefab the player wears, an animation node of the mod's own, sound, lights, effects and a HUD |
+
+## The sports car
+
+A rear-wheel-drive car with five gears, made the way a mod would make one on EntityStudio: everything car-shaped is in
+this mod, and EntityStudio is used only through what any mod can reach.
+
+### Try it
+
+1. Put a car down in front of you, either of the two:
+
+   ```
+   /es spawn es_examples:vehicle/sports_car
+   /es spawn es_examples:vehicle/sports_car_physics
+   ```
+
+2. Wear the driver, the player's half of driving: the key to get in and out, the hands on the wheel and the dashboard.
+
+   ```
+   /es mount @s driver es_examples:vehicle/driver
+   ```
+
+   The hands need the built-in player on your body, which a new player wears already; otherwise
+   `/es mount @s body es:player` first.
+
+3. Walk up to the car and press **G**.
+
+| Key | |
+| --- | --- |
+| W / S | Throttle / brake, and reverse from a stop |
+| A / D | Steer |
+| Space | Handbrake: pulled in a turn at speed, the rear slides, smokes and leaves marks |
+| H | Headlights |
+| R | Back on its wheels, facing the same way; a car left on its roof or side is put back by itself after a few seconds |
+| G | Get in (the driver's seat if it is free, else the next free one) or out; sneaking gets out too |
+| F5 | Behind the car or inside it |
+
+Things to try: drive up half a block (a whole block is a wall); run into a pig fast, and at a crawl; drive at night
+with the lights on; sit a second player in the passenger seat.
+
+### The two prefabs
+
+They differ in one setting, the movement's backend:
+
+- `sports_car` moves itself against the blocks, as a mob does. A body in the physics world goes along with it, so
+  physics objects bump off it and players cannot walk into it.
+- `sports_car_physics` is a rigid body in the physics world, pushed by its wheels: it pushes and is pushed by physics
+  objects, rolls over, and leans into turns and under braking.
+
+### Where things are
+
+| | |
+| --- | --- |
+| `vehicle/VehicleMovementComponent` | The car's movement: engine, gearbox, differential, steering, wheels, suspension and tyres, run by the server and predicted by the driver |
+| `vehicle/sim/` | The car itself as plain Java, tested without a game |
+| `vehicle/VehiclePhysicsTarget`, `FollowerBody` | The physics backend's rigid body, and the body that goes along with the other car |
+| `vehicle/anim/WheelControllerNode` | An animation node of the mod's own: each wheel turned, steered and dropped as the movement has it |
+| `riding/` | Seats (who sits where, who drives, where they get out), the doors, and the driver the player wears |
+| `vehicle/*Component` | Input, lights, engine sound, tyre smoke and marks, hitting creatures, getting back on its wheels |
+| `dev/` | The code that made the car's files: the import, the blueprints, the effects, the prefabs. Not in the jar |
+| `tools/sports_car/` | The Blender script that made the model, and the script that made the engine sound |
+
+### Credits
+
+The car is made from [CarConcept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept)
+by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: rigged, fewer triangles, logos removed, materials
+made plain PBR, door, hood and trunk animations added. The engine sound is synthesised by
+`tools/sports_car/engine_sound.sh`.
 
 ## Requirements
 
@@ -21,6 +91,15 @@ copy from.
 
 EntityStudio and what it needs (LDLib2, Photon, KilaGraph, MineBox3D) are downloaded from Maven; nothing has to be
 installed by hand.
+
+The tests:
+
+| | |
+| --- | --- |
+| `./gradlew test` | The car's model as plain Java |
+| `./gradlew runGameTestServer` | The car, its seats and the driver in a server |
+| `./gradlew runClient -PldTest=es_examples_vehicle_assets -PldTestHeadless` | Makes the car's files again, then drives the car in a client; the report and screenshots go to `build/ldlib2-uitest/` |
+| `./gradlew runMpTest -PldMpTest=group:es_examples -PldTestHeadless` | A dedicated server and two clients, for each backend: one drives, the other watches, then rides along |
 
 ## Depending on EntityStudio in your own mod
 

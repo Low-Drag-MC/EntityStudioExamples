@@ -1,0 +1,747 @@
+package com.lowdragmc.esexamples.dev;
+
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportIssue;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
+import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
+import com.lowdragmc.entitystudio.runtime.asset.MontageCodec;
+import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
+import com.lowdragmc.entitystudio.runtime.body.StanceShape;
+import com.lowdragmc.entitystudio.runtime.camera.CameraAnchor;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import com.lowdragmc.entitystudio.runtime.camera.VanillaHands;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.input.ActionAccumulation;
+import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.InputBinding;
+import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
+import com.lowdragmc.entitystudio.runtime.input.InputValueType;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
+import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
+import com.lowdragmc.entitystudio.runtime.light.LightComponent;
+import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.esexamples.ExampleSounds;
+import com.lowdragmc.esexamples.client.anim.WheelControllerEditorNode;
+import com.lowdragmc.esexamples.riding.SeatComponent;
+import com.lowdragmc.esexamples.riding.SeatMontageComponent;
+import com.lowdragmc.esexamples.vehicle.EngineSoundComponent;
+import com.lowdragmc.esexamples.vehicle.FlipResetComponent;
+import com.lowdragmc.esexamples.vehicle.TyreEffectsComponent;
+import com.lowdragmc.esexamples.vehicle.VehicleImpactComponent;
+import com.lowdragmc.esexamples.vehicle.VehicleInputComponent;
+import com.lowdragmc.esexamples.vehicle.VehicleLightsComponent;
+import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
+import com.lowdragmc.esexamples.vehicle.anim.WheelBone;
+import com.lowdragmc.esexamples.vehicle.sim.AxleType;
+import com.lowdragmc.esexamples.vehicle.sim.Curves;
+import com.lowdragmc.esexamples.vehicle.sim.DifferentialType;
+import com.lowdragmc.esexamples.vehicle.sim.SteeringType;
+import com.lowdragmc.esexamples.vehicle.sim.SweepShape;
+import com.lowdragmc.esexamples.vehicle.sim.VehicleChassisSettings;
+import com.lowdragmc.esexamples.vehicle.sim.VehicleDifferentialSettings;
+import com.lowdragmc.esexamples.vehicle.sim.VehicleEngineSettings;
+import com.lowdragmc.esexamples.vehicle.sim.VehicleSteeringSettings;
+import com.lowdragmc.esexamples.vehicle.sim.VehicleTransmissionSettings;
+import com.lowdragmc.esexamples.vehicle.sim.VehicleWheelsSettings;
+import com.lowdragmc.esexamples.vehicle.sim.WheelSetup;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.ClampNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.MultiplyNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.io.File;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+
+/**
+ * Makes the sports car's files: the model imported, its Animation Blueprint, the door montages, the keys and the two
+ * prefabs. What a person would do in the editor, in code so that it can be done again and checked; the files it writes
+ * are the ones committed and shipped, and this class is not (build.gradle leaves {@code dev} out of the jar).
+ *
+ * <p>Run by the {@code es_examples_vehicle_assets} scenario in a client: the import and the graphs are editor code.
+ *
+ * <p>The model is {@code es/sources/sports_car.glb}, made from Khronos' CarConcept by {@code tools/sports_car}. Imported
+ * with the import's defaults: it faces +Z as Blender exports it and is in metres, one a block.
+ */
+public final class VehicleAssets {
+
+    public static final String NS = "es_examples";
+    /** Fixed, so the cache folder and every reference into it stay the same from one run to the next. */
+    public static final String SOURCE_UUID = "3c2b7a5e-9f04-4d61-8a1e-6b0f2d9c4e71";
+    public static final String SOURCE_FILE = "sports_car.glb";
+
+    public static final ResourceLocation CAR = ResourceLocation.fromNamespaceAndPath(NS, "vehicle/sports_car");
+    public static final ResourceLocation PHYSICS_CAR =
+            ResourceLocation.fromNamespaceAndPath(NS, "vehicle/sports_car_physics");
+
+    /** The montage slot the doors play on. */
+    public static final String DOORS_SLOT = "Doors";
+    /** The Animation Blueprint's variable for the steering wheel's turn, Euler degrees in the wheel's own frame. */
+    public static final String STEERING_WHEEL = "SteeringWheel";
+    /** How far the steering wheel turns at full lock either way, degrees. */
+    public static final float STEERING_WHEEL_LOCK = 90f;
+    /** The variables for the turn of each hand's place on the rim (the model's grip bones), as the wheel's. */
+    public static final String LEFT_GRIP = "LeftGrip";
+
+    public static final String RIGHT_GRIP = "RightGrip";
+    /**
+     * How far down round the rim a hand goes with the wheel before it lets the wheel slide through it, degrees. Up, a
+     * hand goes all the way; down from a quarter to three, a seated driver's arm is straight in about this much (it
+     * would take a 0.65 block arm to follow a full lock down, and the player's reaches 0.53).
+     */
+    public static final float HAND_FOLLOWS_DOWN = 20f;
+    /** How far below level the headlights point, degrees. */
+    private static final float HEADLIGHT_DIP = 6f;
+
+    /** The wheels in the order the car's movement lists them, and the bones that show them. */
+    public static final List<String> WHEEL_BONES = List.of("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr");
+
+    public static final List<String> CALIPER_BONES = List.of("caliper_fl", "caliper_fr", "caliper_rl", "caliper_rr");
+
+    private static final String INPUT = "vehicle/input/";
+
+    private VehicleAssets() {}
+
+    /** Everything built, by what it is. */
+    public record Built(
+            SourceModel source,
+            String sourceRef,
+            Map<String, String> clips,
+            String blueprint,
+            Map<String, String> montages,
+            String controls) {}
+
+    /** Builds every file. On the client thread. */
+    public static Built build() {
+        SourceModel source = importModel();
+        String sourceRef = AssetFile.refFor(sourceEntry());
+        Map<String, String> clips = clips(source);
+        Map<String, String> montages = new LinkedHashMap<>();
+        montages.put("door_l", writeMontage("vehicle/anim/sports_car_door_l", clips.get("door_l_open_close")));
+        montages.put("door_r", writeMontage("vehicle/anim/sports_car_door_r", clips.get("door_r_open_close")));
+        String blueprint = writeBlueprint(sourceRef, clips.get("idle"));
+        String controls = writeControls();
+        VehicleFx.build();
+
+        writePrefab(CAR, car(source, blueprint, controls, montages, false));
+        writePrefab(PHYSICS_CAR, car(source, blueprint, controls, montages, true));
+        DriverAssets.build();
+        return new Built(source, sourceRef, clips, blueprint, montages, controls);
+    }
+
+    // ---- the model
+
+    /** The library's entry for the model, in the namespace's folder: what puts its import in the namespace too. */
+    public static File sourceEntry() {
+        return AssetFolders.fileAt(NS + "/vehicle/sports_car.es_source.nbt");
+    }
+
+    /** The model's entry written and its file imported, at the import's defaults. */
+    static SourceModel importModel() {
+        SourceModel source = new SourceModel(SOURCE_FILE, SOURCE_UUID, ImportSettings.DEFAULT, NS);
+        var tag = SourceModelResource.INSTANCE.serializeResource(
+                source, Minecraft.getInstance().level == null
+                        ? net.minecraft.core.RegistryAccess.EMPTY
+                        : Minecraft.getInstance().level.registryAccess());
+        if (!AssetFile.write(sourceEntry(), SourceModelResource.INSTANCE.getName(), (CompoundTag) tag)) {
+            throw new IllegalStateException("could not write " + sourceEntry());
+        }
+        // the lamps have no texture to need coordinates for, which the import mentions and is fine
+        var issues = SourceCache.ensureParsed(source).stream()
+                .filter(issue -> issue.severity() != ImportIssue.Severity.INFO)
+                .toList();
+        if (!issues.isEmpty()) {
+            throw new IllegalStateException("the import reported " + issues);
+        }
+        AssetLookup.invalidate();
+        return source;
+    }
+
+    /** The clips the import wrote, by their names in the model. */
+    static Map<String, String> clips(SourceModel source) {
+        Map<String, String> clips = new LinkedHashMap<>();
+        File dir = SourceCache.cacheDir(source);
+        for (File file : SourceCache.cached(dir, ImportedKind.ANIMATION.folder, ".es_animation.nbt")) {
+            clips.put(file.getName().replace(".es_animation.nbt", ""), AssetFile.refFor(file));
+        }
+        return clips;
+    }
+
+    // ---- the montages: a door opening and closing, played when its seat is taken or left
+
+    static String writeMontage(String path, @Nullable String clipRef) {
+        if (clipRef == null) {
+            throw new IllegalStateException("the model has no clip for " + path);
+        }
+        Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, clipRef);
+        float duration = clip == null || clip.duration() <= 0f ? 1f : clip.duration();
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        Montage montage = new Montage(
+                name,
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(DOORS_SLOT, List.of(new MontageSegment(clipRef, 0f, duration)))),
+                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
+                new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                true,
+                "",
+                0,
+                new NotifyEvent[0]);
+        return write(path + ".es_montage.nbt", "es_montage", MontageCodec.write(montage));
+    }
+
+    // ---- the Animation Blueprint
+
+    /**
+     * Idle, then the doors' slot, then the wheels (Wheel Controller), the steering wheel and the hands' places on it
+     * (Modify Bone). Never moves the car: what moves it is its movement, so the blueprint ignores root motion, a
+     * door's included.
+     *
+     * <p>A hand's place turns with the wheel up the rim all the way and down it only {@link #HAND_FOLLOWS_DOWN}, then
+     * stays while the wheel turns on under it: a driver's push and pull, one hand turning the wheel, the other sliding.
+     */
+    static String writeBlueprint(String sourceRef, @Nullable String idleClip) {
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = new AnimationBlueprint(main);
+        blueprint.setPreviewSource(sourceRef);
+        blueprint.setRootMotionMode(RootMotionMode.IGNORE_ROOT_MOTION);
+        for (String name : List.of(STEERING_WHEEL, LEFT_GRIP, RIGHT_GRIP)) {
+            blueprint.renameVariable(blueprint.addVariable(VarType.VECTOR), name);
+        }
+        blueprint.refreshVariableTypedNodes();
+
+        // Event Graph: the steering wheel's turn from the car's steering, when there is a car under the blueprint
+        CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
+        NodeModel entry = require(event, EsEventNodes.Entry.class);
+        NodeModel mover = addFunction(event, AnimationBlueprintRun.class, "getOwningMovement", new Vector2f(-900, 0));
+        NodeModel found = addNode(event, NotNullNode.class, new Vector2f(-700, 0));
+        wire(event, mover, MemberNodes.RESULT, found, "in");
+        NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-500, -300));
+        wire(event, entry, "next", guard, "in");
+        wire(event, found, "out", guard, "cond");
+        NodeModel input = addFunction(event, VehicleMovementComponent.class, "getSteeringInput", new Vector2f(-700, 200));
+        wire(event, mover, MemberNodes.RESULT, input, ScriptTargets.PORT);
+        NodeModel turn = addNode(event, MultiplyNode.class, new Vector2f(-450, 200));
+        wire(event, input, MemberNodes.RESULT, turn, "in1");
+        // right is positive steering and turns the wheel clockwise as the driver sees it: back about the column
+        setInputConstant(turn, "in2", -STEERING_WHEEL_LOCK);
+        NodeModel set = setTurn(event, STEERING_WHEEL, turn, 0f);
+        wire(event, guard, "trueExec", set, "trigger");
+        // a hand on the left of the wheel goes down it as the wheel turns left (forward about the column), the right's
+        // as it turns right
+        NodeModel leftTurn = clamp(event, turn, -STEERING_WHEEL_LOCK, HAND_FOLLOWS_DOWN, 300f);
+        NodeModel left = setTurn(event, LEFT_GRIP, leftTurn, 300f);
+        wire(event, set, "next", left, "trigger");
+        NodeModel rightTurn = clamp(event, turn, -HAND_FOLLOWS_DOWN, STEERING_WHEEL_LOCK, 600f);
+        NodeModel right = setTurn(event, RIGHT_GRIP, rightTurn, 600f);
+        wire(event, left, "next", right, "trigger");
+
+        // AnimGraph
+        CustomGraphModelImpl model = main.graphModel;
+        NodeModel idle = addNode(model, SequencePlayerEditorNode.class, new Vector2f(-900, 0));
+        setOption(idle, "clip", idleClip == null ? "" : idleClip);
+        setOption(idle, "loop", "Loop");
+        NodeModel doors = addNode(model, SlotEditorNode.class, new Vector2f(-650, 0));
+        setOption(doors, "slotName", DOORS_SLOT);
+        wire(model, idle, "pose", doors, "source");
+
+        NodeModel wheels = addNode(model, WheelControllerEditorNode.class, new Vector2f(-400, 0));
+        List<WheelBone> rows = new java.util.ArrayList<>();
+        for (int i = 0; i < WHEEL_BONES.size(); i++) {
+            rows.add(new WheelBone(WHEEL_BONES.get(i), i, true));
+            // a caliper is steered and sprung with its wheel and does not roll with it
+            rows.add(new WheelBone(CALIPER_BONES.get(i), i, false));
+        }
+        ((WheelControllerEditorNode) ((ICustomNodeModel) wheels).getNode()).setWheels(rows);
+        wire(model, doors, "pose", wheels, "source");
+
+        NodeModel wheel = turnBone(model, wheels, "steering_wheel", STEERING_WHEEL, -150f);
+        NodeModel leftGrip = turnBone(model, wheel, "grip_l", LEFT_GRIP, 100f);
+        NodeModel rightGrip = turnBone(model, leftGrip, "grip_r", RIGHT_GRIP, 350f);
+        NodeModel output = require(model, OutputPoseEditorNode.class);
+        output.setPosition(new Vector2f(600f, 0f));
+        wire(model, rightGrip, "pose", output, "result");
+
+        return write(
+                "vehicle/anim/sports_car.es_abp.nbt",
+                AnimationBlueprintResource.INSTANCE.getName(),
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
+    }
+
+    /** Sets a turn variable to a turn about the column (Euler Y), in the Event Graph. */
+    private static NodeModel setTurn(CustomGraphModelImpl event, String variable, NodeModel turn, float x) {
+        NodeModel euler = addNode(event, VectorNodes.Make.class, new Vector2f(x - 250f, 200f));
+        wire(event, turn, "out", euler, "y");
+        NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(x, -300f));
+        setOption(set, "var", variable);
+        wire(event, euler, "out", set, "value");
+        return set;
+    }
+
+    private static NodeModel clamp(CustomGraphModelImpl event, NodeModel value, float min, float max, float x) {
+        NodeModel clamp = addNode(event, ClampNode.class, new Vector2f(x - 450f, 400f));
+        wire(event, value, "out", clamp, "in");
+        setInputConstant(clamp, "min", min);
+        setInputConstant(clamp, "max", max);
+        return clamp;
+    }
+
+    /** Turns a bone by a turn variable, in its own frame, on top of the pose. */
+    private static NodeModel turnBone(
+            CustomGraphModelImpl model, NodeModel source, String bone, String variable, float x) {
+        NodeModel modify = addNode(model, ModifyBoneEditorNode.class, new Vector2f(x, 0f));
+        setOption(modify, "bone", BoneName.of(bone));
+        setOption(modify, "rotationMode", "Additive");
+        setOption(modify, "rotationSpace", "BoneSpace");
+        NodeModel read = addNode(model, GetVariableEditorNodes.GetVector.class, new Vector2f(x - 200f, 200f));
+        setOption(read, "var", variable);
+        wire(model, read, "out", modify, "rotation");
+        wire(model, source, "pose", modify, "source");
+        return modify;
+    }
+
+    // ---- the keys
+
+    /**
+     * The vanilla movement keys drive, jump is the handbrake, H the headlights, R puts the car back on its wheels;
+     * above the driver's own keys. H and R are keys vanilla leaves free: a key vanilla uses does both (L would open the
+     * advancements as well).
+     */
+    static String writeControls() {
+        String throttle = writeAction("throttle", new InputActionDef().valueType(InputValueType.AXIS1));
+        String brake = writeAction("brake", new InputActionDef().valueType(InputValueType.AXIS1));
+        // cumulative, so the two keys held together cancel
+        String steering = writeAction(
+                "steering",
+                new InputActionDef().valueType(InputValueType.AXIS1).accumulation(ActionAccumulation.CUMULATIVE));
+        String handbrake = writeAction("handbrake", new InputActionDef().valueType(InputValueType.BOOL));
+        String headlights = writeAction("headlights", new InputActionDef().valueType(InputValueType.BOOL));
+        String reset = writeAction("reset", new InputActionDef().valueType(InputValueType.BOOL));
+
+        InputContextDef context = new InputContextDef().priority(10);
+        context.bind(new InputBinding(KeySpec.vanilla("key.forward"), new InputMappingDef(throttle)));
+        context.bind(new InputBinding(KeySpec.vanilla("key.back"), new InputMappingDef(brake)));
+        NegateModifier left = new NegateModifier();
+        left.y = false;
+        left.z = false;
+        context.bind(new InputBinding(KeySpec.vanilla("key.left"), new InputMappingDef(steering).modifier(left)));
+        context.bind(new InputBinding(KeySpec.vanilla("key.right"), new InputMappingDef(steering)));
+        context.bind(new InputBinding(KeySpec.vanilla("key.jump"), new InputMappingDef(handbrake)));
+        context.bind(new InputBinding(KeySpec.raw("key.keyboard.h"), new InputMappingDef(headlights)));
+        context.bind(new InputBinding(KeySpec.raw("key.keyboard.r"), new InputMappingDef(reset)));
+        return write(INPUT + "vehicle_controls.es_input_context.nbt", "es_input_context",
+                InputCodecs.writeContext(context));
+    }
+
+    private static String writeAction(String name, InputActionDef action) {
+        return write(INPUT + name + ".es_input_action.nbt", "es_input_action", InputCodecs.writeAction(action));
+    }
+
+    public static String headlightsAction() {
+        return ref(INPUT + "headlights.es_input_action.nbt");
+    }
+
+    // ---- the car
+
+    /**
+     * The imported model with everything that makes it a car. The model faces -Z, so in its frame the car's left is -X
+     * and its front -Z; the movement's own frame has the left at +X and the front at +Z.
+     */
+    static ESObject car(
+            SourceModel source, String blueprint, String controls, Map<String, String> montages, boolean physics) {
+        ESObject root = PrefabBuilder.instantiate(new ESObject("sports_car"), source);
+        if (root == null) {
+            throw new IllegalStateException("the import of " + SOURCE_FILE + " is empty");
+        }
+        root.setParent(null, false);
+        AnimationComponent imported = root.getComponent(AnimationComponent.class);
+        AnimationBlueprintComponent graph = new AnimationBlueprintComponent();
+        if (imported != null) {
+            graph.setSkeletonRef(imported.skeletonRef());
+            graph.copyRigFrom(imported);
+            root.removeComponent(imported);
+        }
+        graph.setBlueprintRef(blueprint);
+        root.addComponent(graph);
+
+        VehicleMovementComponent mover = new VehicleMovementComponent();
+        tune(mover);
+        if (physics) {
+            mover.setRigidBodies(RigidBodyInteraction.PHYSICS);
+        }
+        root.addComponent(mover);
+        root.addComponent(new VehicleInputComponent());
+        InputContextComponent keys = new InputContextComponent();
+        keys.setContextRef(controls);
+        root.addComponent(keys);
+
+        BodyShapeComponent shape = new BodyShapeComponent();
+        shape.shapes().clear();
+        StanceShape standing = shape.standing();
+        // the entity's own box, which is upright and square: what is looked at and what the camera's pivot is above
+        standing.width = 2.2f;
+        standing.height = 1.15f;
+        standing.eyeHeight = 1.0f;
+        root.addComponent(shape);
+
+        seats(root, montages);
+        cameras(root);
+        lights(root);
+        engine(root);
+        bumper(root);
+        flipReset(root);
+        tyreEffects(root, mover.settings().get(VehicleWheelsSettings.TYPE).wheels);
+        return root;
+    }
+
+    /**
+     * Smoke and marks under the rear tyres, the driven ones, which spin and slide: an object for each tyre where it
+     * meets the ground, under the car itself so it does not turn with the wheel, and an effect player for each effect.
+     */
+    static void tyreEffects(ESObject root, List<WheelSetup> wheels) {
+        for (int i = 0; i < wheels.size(); i++) {
+            WheelSetup w = wheels.get(i);
+            if (w.axleType != AxleType.REAR) {
+                continue;
+            }
+            ESObject tyre = new ESObject("tyre_" + w.name);
+            // the movement's frame is the car's turned a half turn; the car stands on its own origin
+            tyre.transform().localPosition(new Vector3f(-w.restPosition.x, 0f, -w.restPosition.z));
+            // the smoke plays all along, given its rate as the tyre slides; a mark is started and let go
+            ESObject smoke = effectPlayer("smoke", VehicleFx.TYRE_SMOKE, true);
+            ESObject marks = effectPlayer("skid_marks", VehicleFx.SKID_MARK, false);
+            tyre.addChild(smoke);
+            tyre.addChild(marks);
+            TyreEffectsComponent effects = new TyreEffectsComponent();
+            effects.wheel = i;
+            effects.smokeEmitter = VehicleFx.SMOKE_EMITTER;
+            effects.setSmoke(smoke);
+            effects.setSkidMarks(marks);
+            tyre.addComponent(effects);
+            root.addChild(tyre);
+        }
+    }
+
+    private static ESObject effectPlayer(String name, ResourceLocation fx, boolean always) {
+        ESObject object = new ESObject(name);
+        PhotonFxPlayerComponent player = new PhotonFxPlayerComponent();
+        player.setFx(fx.toString());
+        player.setPlayOnEnable(always);
+        player.setLoop(always);
+        object.addComponent(player);
+        return object;
+    }
+
+    /**
+     * Four seats, as the model has them: the driver's in front in the middle, one either side behind it, one at the
+     * back. Each gets out by its own side's door.
+     */
+    static void seats(ESObject root, Map<String, String> montages) {
+        // each door opens and closes as somebody gets in or out on its side
+        String left = montages.get("door_l");
+        String right = montages.get("door_r");
+        SeatComponent driver = seat(
+                root, "seat_driver", "driver_seat", true, exit(root, "exit_driver", -1.75f, -0.45f), left);
+        seat(root, "seat_left", "left_seat", false, exit(root, "exit_left", -1.75f, 0.1f), left);
+        seat(root, "seat_right", "right_seat", false, exit(root, "exit_right", 1.75f, 0.1f), right);
+        seat(root, "seat_rear", "rear_seat", false, exit(root, "exit_rear", 1.75f, 0.7f), right);
+        driver.setLeftHand(new ESObjectRef(bone(root, "hand_target_l")));
+        driver.setRightHand(new ESObjectRef(bone(root, "hand_target_r")));
+    }
+
+    /**
+     * A seat on an object of its own under the model's seat bone, turned a half turn. A bone standing upright in
+     * Blender with no roll has its Z toward the car's front, and an object faces its -Z, so the bone itself faces the
+     * back; turned, the object is where the bone is and faces the front.
+     */
+    private static SeatComponent seat(
+            ESObject root, String bone, String name, boolean driver, ESObject exit, String door) {
+        ESObject place = new ESObject(name);
+        place.transform().setLocalRotationDegrees(new Vector3f(0f, 180f, 0f));
+        SeatComponent seat = new SeatComponent();
+        seat.driver = driver;
+        seat.setExit(new ESObjectRef(exit));
+        place.addComponent(seat);
+        SeatMontageComponent doorMontage = new SeatMontageComponent();
+        doorMontage.setSitMontage(AssetRef.of(door));
+        doorMontage.setGetUpMontage(AssetRef.of(door));
+        place.addComponent(doorMontage);
+        bone(root, bone).addChild(place);
+        return seat;
+    }
+
+    /**
+     * The headlights, two spot lights where the model's lamps are, a little down as a car's dipped beam; the lamps'
+     * glass glows with them, and the brake lights' while the brake is down. H switches them.
+     */
+    static void lights(ESObject root) {
+        ESObject body = bone(root, "body");
+        ESObject lamps = new ESObject("headlights");
+        body.addChild(lamps);
+        for (String side : List.of("l", "r")) {
+            ESObject at = bone(root, "headlight_" + side);
+            ESObject beam = new ESObject("headlight_beam_" + side);
+            beam.transform().localPosition(new Vector3f(at.transform().localPosition()));
+            // the bone faces the back (see seat); turned round, then dipped
+            beam.transform().localRotation(new Quaternionf(at.transform().localRotation())
+                    .rotateY((float) Math.PI)
+                    .rotateX((float) Math.toRadians(-HEADLIGHT_DIP)));
+            LightComponent light = new LightComponent();
+            light.type = LightComponent.Type.SPOT;
+            light.color = 0xFFFFF4E0;
+            light.intensity = 24f;
+            light.range = 28f;
+            light.innerAngle = 14f;
+            light.outerAngle = 28f;
+            beam.addComponent(light);
+            lamps.addChild(beam);
+        }
+        VehicleLightsComponent lights = new VehicleLightsComponent();
+        lights.setHeadlightsAction(AssetRef.of(ref(INPUT + "headlights.es_input_action.nbt")));
+        lights.setHeadlightsObject(lamps);
+        lights.setHeadlightGlass(bone(root, "sports_car_head_lights"));
+        lights.setBrakeGlass(bone(root, "sports_car_brake_lights"));
+        root.addComponent(lights);
+    }
+
+    /** The engine's sound, at the back where the engine is, its pitch following the revs. */
+    static void engine(ESObject root) {
+        ESObject engine = new ESObject("engine");
+        engine.transform().localPosition(new Vector3f(0f, 0.6f, 1.3f));
+        AudioComponent audio = new AudioComponent();
+        audio.sound = ExampleSounds.ENGINE_ID;
+        audio.looping = true;
+        audio.autoPlay = true;
+        engine.addComponent(audio);
+        engine.addComponent(new EngineSoundComponent());
+        root.addChild(engine);
+    }
+
+    /** A trigger across the nose: what it runs into is hurt and thrown by how fast it was going. */
+    static void bumper(ESObject root) {
+        ESObject bumper = new ESObject("bumper");
+        bumper.transform().localPosition(new Vector3f(0f, 0.65f, -2.15f));
+        bumper.addComponent(ColliderComponent.trigger(EsShape.box(1.0f, 0.4f, 0.45f)));
+        bumper.addComponent(new VehicleImpactComponent());
+        root.addChild(bumper);
+    }
+
+    /** Put back on its wheels when it has rolled over and stayed there, or when the driver presses R. */
+    static void flipReset(ESObject root) {
+        FlipResetComponent reset = new FlipResetComponent();
+        reset.setResetAction(AssetRef.of(ref(INPUT + "reset.es_input_action.nbt")));
+        root.addComponent(reset);
+    }
+
+    private static ESObject exit(ESObject root, String name, float x, float z) {
+        ESObject exit = new ESObject(name);
+        exit.transform().localPosition(new Vector3f(x, 0f, z));
+        root.addChild(exit);
+        return exit;
+    }
+
+    /**
+     * Behind and above in third person, the template's boom: 6.5 long from 1.5 up, following where the driver looks
+     * but not its pitch or roll, a little late. In first person, the driver's eyes.
+     */
+    static void cameras(ESObject root) {
+        ESObject boom = new ESObject("camera_boom");
+        // the arm starts at the body's eyes (1.0); half a block above them is the template's 1.5
+        boom.transform().localPosition(new Vector3f(0f, 0.5f, 0f));
+        SpringArmComponent arm = new SpringArmComponent();
+        arm.targetArmLength = 6.5f;
+        arm.inheritPitch = false;
+        arm.inheritRoll = false;
+        arm.rotationLagSpeed = 2f;
+        boom.addComponent(arm);
+        ESObject follow = new ESObject("follow_camera");
+        CameraComponent behind = new CameraComponent();
+        behind.perspective = PerspectiveFilter.THIRD_PERSON;
+        follow.addComponent(behind);
+        boom.addChild(follow);
+        root.addChild(boom);
+
+        // a seated driver's eyes, high enough to see the road over the dashboard; in the seat bone's frame, whose Z is
+        // the car's front (see seat)
+        ESObject eyes = new ESObject("driver_camera");
+        eyes.transform().localPosition(new Vector3f(0f, 0.72f, 0.08f));
+        CameraComponent inside = new CameraComponent();
+        inside.perspective = PerspectiveFilter.FIRST_PERSON;
+        inside.anchor = CameraAnchor.OBJECT;
+        inside.vanillaHands = VanillaHands.NONE;
+        eyes.addComponent(inside);
+        bone(root, "seat_driver").addChild(eyes);
+    }
+
+    /**
+     * Unreal's vehicle template's sports car, in Minecraft's gravity (32 a second squared, about three times a real
+     * car's): the springs are three times as stiff so the car stands at the height it was modelled at.
+     */
+    static void tune(VehicleMovementComponent mover) {
+        VehicleChassisSettings chassis = mover.settings().get(VehicleChassisSettings.TYPE);
+        chassis.mass = 1500;
+        chassis.chassisWidth = 2.2f;
+        chassis.chassisHeight = 1.15f;
+        chassis.chassisLength = 4.36f;
+        chassis.dragCoefficient = 0.31f;
+        chassis.centerOfMassOverrideEnabled = true;
+        // between the axles, a little above the wheels' centres
+        chassis.centerOfMassOverride.set(0f, 0.5f, 0.09f);
+        // half a block up, so a half slab goes under it
+        chassis.collisionMin.set(-1.05f, 0.5f, -1.9f);
+        chassis.collisionMax.set(1.05f, 1.15f, 2.38f);
+
+        VehicleEngineSettings engine = mover.settings().get(VehicleEngineSettings.TYPE);
+        engine.torqueCurve = Curves.of(0, 300, 1000, 450, 3500, 750, 6000, 700, 7000, 600);
+        engine.maxTorque = 750;
+        engine.maxRPM = 7000;
+        engine.engineIdleRPM = 900;
+        engine.engineBrakeEffect = 0.2f;
+        engine.engineRevUpMOI = 5;
+        engine.engineRevDownRate = 600;
+
+        VehicleTransmissionSettings transmission = mover.settings().get(VehicleTransmissionSettings.TYPE);
+        transmission.automaticGears = true;
+        transmission.finalRatio = 2.81f;
+        transmission.changeUpRPM = 6000;
+        transmission.changeDownRPM = 2000;
+        transmission.gearChangeTime = 0.2f;
+        transmission.transmissionEfficiency = 0.9f;
+        transmission.forwardGearRatios.clear();
+        transmission.forwardGearRatios.addAll(List.of(4.25f, 2.52f, 1.66f, 1.22f, 1.0f));
+        transmission.reverseGearRatios.clear();
+        transmission.reverseGearRatios.add(4.04f);
+
+        VehicleSteeringSettings steering = mover.settings().get(VehicleSteeringSettings.TYPE);
+        steering.steeringType = SteeringType.ACKERMANN;
+        steering.angleRatio = 0.7f;
+        mover.settings().get(VehicleDifferentialSettings.TYPE).differentialType = DifferentialType.REAR_WHEEL_DRIVE;
+
+        List<WheelSetup> wheels = mover.settings().get(VehicleWheelsSettings.TYPE).wheels;
+        wheels.clear();
+        // where the model's wheels are, in the movement's frame (left +X, front +Z); the same order as WHEEL_BONES
+        wheels.add(wheel("front_left", 0.976f, 1.485f, 0.387f, true));
+        wheels.add(wheel("front_right", -0.976f, 1.485f, 0.387f, true));
+        wheels.add(wheel("rear_left", 0.982f, -1.312f, 0.388f, false));
+        wheels.add(wheel("rear_right", -0.982f, -1.312f, 0.388f, false));
+    }
+
+    private static WheelSetup wheel(String name, float x, float z, float radius, boolean front) {
+        WheelSetup w = new WheelSetup();
+        w.name = name;
+        w.wheelRadius = radius;
+        w.restPosition.set(x, radius, z);
+        w.axleType = front ? AxleType.FRONT : AxleType.REAR;
+        w.sweepShape = SweepShape.SPHERECAST;
+        w.affectedBySteering = front;
+        w.maxSteerAngle = front ? 40 : 0;
+        w.affectedByEngine = !front;
+        w.affectedByHandbrake = !front;
+        w.frictionForceMultiplier = front ? 3 : 4;
+        w.maxBrakeTorque = 4500;
+        w.maxHandBrakeTorque = 6000;
+        // a quarter of the car's weight in the world's gravity holds the spring at its resting length
+        w.springRate = 120000f;
+        if (!front) {
+            w.slipThreshold = 1.0f;
+            w.skidThreshold = 1.0f;
+        }
+        return w;
+    }
+
+    // ---- writing
+
+    static ESObject bone(ESObject root, String name) {
+        ESObject found = root.findByPath(name);
+        if (found == null) {
+            for (ESObject each : root.findAllByName(name)) {
+                return each;
+            }
+            throw new IllegalStateException("the car has no object called " + name);
+        }
+        return found;
+    }
+
+    /** {@code path} in the namespace's folder, written, as a reference. */
+    static String write(String path, String type, CompoundTag data) {
+        File file = AssetFolders.fileAt(NS + "/" + path);
+        if (!AssetFile.write(file, type, data)) {
+            throw new IllegalStateException("could not write " + file);
+        }
+        AssetLookup.invalidate();
+        return AssetFile.refFor(file);
+    }
+
+    static String ref(String path) {
+        return AssetFile.refFor(AssetFolders.fileAt(NS + "/" + path));
+    }
+
+    static void writePrefab(ResourceLocation id, ESObject root) {
+        if (!PrefabLoader.write(id, root)) {
+            throw new IllegalStateException("could not write the prefab " + id);
+        }
+    }
+}

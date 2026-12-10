@@ -100,7 +100,10 @@ public class SeatComponent extends ESComponent implements Rideable {
     /** {@link #occupant} with nobody in it. Entity ids are never negative. */
     public static final int EMPTY = -1;
 
-    /** The seat's yaw when the rider's look was last turned with it — see {@link #turnLookWithBody}. */
+    /**
+     * The seat's yaw when its rider was last placed, for turning their look with it ({@link #turnLookWithBody}); not a
+     * number until the rider is first placed, which is when a driver is faced forward.
+     */
     private transient float lastYaw = Float.NaN;
 
     @Override

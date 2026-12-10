@@ -66,6 +66,17 @@ neoForge {
     }
 }
 
+// In-game tests: scenarios in a client, and a dedicated server with two clients. See the file.
+apply from: rootProject.file('gradle/ldlib2-tests.gradle')
+
+// What only a development run uses stays out of the jar: the code that makes the examples' files and tests them in
+// a client (the files it made ship), and the model files those were imported from (a player's game reads the
+// import, never the model).
+tasks.named('jar', Jar) {
+    exclude 'com/lowdragmc/esexamples/dev/**'
+    exclude "assets/${mod_id}/es/sources/**"
+}
+
 // Dependencies that are only for running the game here, and that a mod depending on this one does not inherit.
 configurations {
     runtimeClasspath.extendsFrom localRuntime

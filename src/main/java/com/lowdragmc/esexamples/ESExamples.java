@@ -22,6 +22,7 @@ public final class ESExamples {
         // before anything is loaded that holds them, as EntityStudio registers its own from its constructor
         VehicleAccessors.register();
         EntityShapes.exclude(VehicleMovementComponent::isACar);
+        ExampleSounds.register(modBus);
         // queued work runs in mod order, so EntityStudio's registries are set up by the time ours go in
         modBus.addListener(FMLCommonSetupEvent.class, event -> event.enqueueWork(ExampleTypes::register));
         if (FMLEnvironment.dist.isClient()) {

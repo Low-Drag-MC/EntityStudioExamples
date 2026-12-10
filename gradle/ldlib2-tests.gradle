@@ -1,0 +1,107 @@
+// LDLib2's in-game test harnesses, wired for ModDevGradle. Inert unless asked for:
+//
+//   ./gradlew runClient -PldTest=group:es_examples -PldTestHeadless     scenarios in one client
+//   ./gradlew runMpTest -PldMpTest=group:es_examples -PldTestHeadless   a dedicated server and two clients
+//
+// LDLib2 ships the same wiring for NeoGradle (gradle/ldlib2-uitest.gradle, gradle/ldlib2-mptest.gradle in its
+// repository); this is that wiring in ModDevGradle's terms, cut to what this project uses. How a scenario is written:
+// LDLib2's uitest.md.
+
+def testOut = layout.buildDirectory.dir('ldlib2-uitest').get().asFile
+def mpOut = layout.buildDirectory.dir('ldlib2-mptest').get().asFile
+def mpHub = (findProperty('ldMpHub') ?: '').toString()
+def headless = hasProperty('ldTestHeadless')
+
+if (headless) {
+    // No window is shown. FML's early window stays on, which needs a display: on a machine with none, add
+    // `earlyWindowControl = false` to the run directory's config/fml.toml.
+    neoForge.runs.configureEach { run -> run.systemProperty 'ldlib2.uitest.headless', 'true' }
+}
+
+if (hasProperty('ldTest')) {
+    neoForge.runs.matching { it.name == 'client' }.configureEach { run ->
+        run.systemProperty 'ldlib2.uitest.run', property('ldTest').toString()
+        run.systemProperty 'ldlib2.uitest.exclude', (findProperty('ldTestExclude') ?: '').toString()
+        run.systemProperty 'ldlib2.uitest.out', testOut.absolutePath
+        run.systemProperty 'ldlib2.uitest.guiScale', (findProperty('ldTestGuiScale') ?: '2').toString()
+        run.systemProperty 'ldlib2.uitest.window', (findProperty('ldTestWindow') ?: '').toString()
+        run.systemProperty 'ldlib2.uitest.inputMode', 'SYNTHETIC'
+        run.systemProperty 'ldlib2.uitest.watchdogSec', (findProperty('ldTestWatchdogSec') ?: '120').toString()
+    }
+}
+
+// A dedicated server and one client per role, each in a directory of its own under runs/ (the orchestrator prepares
+// runs/mpServer). Launched by runMpTest as child builds; by hand they are an ordinary server and client.
+neoForge.runs {
+    mpServer {
+        server()
+        gameDirectory = file('runs/mpServer')
+        programArgument '--nogui'
+        systemProperty 'ldlib2.mptest.role', 'server'
+        systemProperty 'ldlib2.mptest.out', new File(mpOut, 'server').absolutePath
+        systemProperty 'ldlib2.mptest.hub', mpHub
+    }
+    ['A', 'B'].each { role ->
+        "mpClient$role" {
+            client()
+            gameDirectory = file("runs/mpClient$role")
+            programArguments.addAll('--username', "LDTest$role")
+            systemProperty 'ldlib2.mptest.role', role
+            systemProperty 'ldlib2.mptest.out', new File(mpOut, "client$role").absolutePath
+            systemProperty 'ldlib2.mptest.hub', mpHub
+        }
+    }
+}
+
+// Turns a report into the build's result; a missing report is a failure, as the client died before writing one.
+def verifyReport = { File reportFile, String what ->
+    if (!reportFile.exists()) {
+        throw new GradleException("$what: no report at $reportFile - the game died before the harness wrote one.")
+    }
+    def report = new groovy.json.JsonSlurper().parse(reportFile)
+    println "$what: ${report.totals.passed}/${report.totals.scenarios} scenarios passed, " +
+            "${report.totals.checks - report.totals.checksFailed}/${report.totals.checks} checks passed"
+    report.scenarios.findAll { it.status != 'PASS' }.each { scenario ->
+        println "  ${scenario.status} ${scenario.name}" + (scenario.error ? ": ${scenario.error.message}" : '')
+        scenario.steps.findAll { it.status != 'PASS' }.each { step ->
+            println "    step ${step.index} ${step.role ? '[' + step.role + '] ' : ''}${step.name} -> ${step.status}" +
+                    (step.error ? ": ${step.error.message}" : '')
+            step.checks?.findAll { !it.passed }?.each { check -> println "      check '${check.desc}'" }
+        }
+    }
+    if (report.status != 'PASS') {
+        throw new GradleException("$what ${report.status} - full report: $reportFile")
+    }
+}
+
+def testing = hasProperty('ldTest')
+tasks.register('ldlib2CleanUiTestReport') {
+    onlyIf { testing }
+    doLast { testOut.deleteDir() }
+}
+tasks.register('verifyUiTest') {
+    onlyIf { testing }
+    doLast { verifyReport(new File(testOut, 'report.json'), 'LDLib2 UI test') }
+}
+tasks.matching { it.name == 'runClient' }.configureEach {
+    dependsOn 'ldlib2CleanUiTestReport'
+    finalizedBy 'verifyUiTest'
+}
+
+tasks.register('runMpTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs LDLib2 multi-process scenarios: a dedicated server and a client per role.'
+    // the orchestrator touches no game class: LDLib2 and the JSON library it reports with
+    classpath = files(configurations.runtimeClasspath.filter { it.name.contains('gson') || it.name.startsWith('ldlib2') })
+    mainClass = 'com.lowdragmc.lowdraglib2.uitest.mp.MPTestOrchestrator'
+    args '--projectDir', projectDir.absolutePath,
+            '--out', mpOut.absolutePath,
+            '--selection', (findProperty('ldMpTest') ?: 'all').toString(),
+            '--clients', (findProperty('ldMpClients') ?: 'A,B').toString(),
+            '--headless', headless.toString()
+    ignoreExitValue = true
+    finalizedBy 'verifyMpTest'
+}
+tasks.register('verifyMpTest') {
+    doLast { verifyReport(new File(mpOut, 'report.json'), 'LDLib2 MP test') }
+}

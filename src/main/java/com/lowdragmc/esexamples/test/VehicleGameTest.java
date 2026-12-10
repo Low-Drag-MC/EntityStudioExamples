@@ -73,7 +73,11 @@ public final class VehicleGameTest {
             Vec3 moved = car.position().subtract(start);
             assertTrue(helper, "forward, along its nose: " + moved, moved.z > 2.0);
             assertEq(helper, "and straight", 0.0, moved.x, 0.3);
-            assertTrue(helper, "still going: " + mover.getForwardSpeed(), mover.getForwardSpeed() > 2f);
+            // what stopped it, if something did (seen once in a full run: moved, then at rest by tick 40)
+            assertTrue(helper, "still going: " + mover.getForwardSpeed() + " after " + moved + ", gear "
+                            + mover.getCurrentGear() + ", " + mover.getEngineRotationSpeed() + " rpm, in the air "
+                            + mover.isInAir() + ", at " + helper.relativePos(car.blockPosition()),
+                    mover.getForwardSpeed() > 2f);
             assertTrue(helper, "in a forward gear: " + mover.getCurrentGear(), mover.getTargetGear() >= 1);
             assertTrue(helper, "the engine turning: " + mover.getEngineRotationSpeed(),
                     mover.getEngineRotationSpeed() > 1000f);
@@ -367,7 +371,7 @@ public final class VehicleGameTest {
      * every forced chunk go when the batch ends). A forced chunk ticks its entities only once every chunk two out from
      * it is loaded, which the worker threads may take longer than a test to do on a new world: they are loaded here.
      */
-    private static void arena(GameTestHelper helper) {
+    static void arena(GameTestHelper helper) {
         for (int x = -14; x <= 8; x++) {
             for (int z = -4; z <= 24; z++) {
                 helper.setBlock(new BlockPos(x, GROUND - 1, z), Blocks.STONE);

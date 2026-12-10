@@ -204,6 +204,43 @@ public final class SeatsGameTest {
     }
 
     /**
+     * Sitting down in the driver's seat turns the rider to look the way the body faces, whichever way they looked as
+     * they got in, and only then; a passenger keeps their look.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theDriverIsFacedForwardAsTheySitAndAPassengerIsNot(GameTestHelper helper) {
+        StudioEntity car = car(helper, new BlockPos(4, 2, 3));
+        Pig driver = ExampleTests.pig(helper, new BlockPos(1, 2, 1));
+        Pig passenger = ExampleTests.pig(helper, new BlockPos(1, 2, 5));
+        driver.setYRot(car.getYRot() + 120f);
+        passenger.setYRot(car.getYRot() + 120f);
+        SeatLibrary.getIn(driver, car, null);
+        SeatLibrary.getIn(passenger, car, null);
+        ExampleTests.tick(car);
+        car.positionRider(driver);
+        car.positionRider(passenger);
+        assertEq(helper, "the driver looks ahead", 0f, Mth.wrapDegrees(driver.getYRot() - car.getYRot()), 1e-3f);
+        assertEq(helper, "and the head with it", 0f, Mth.wrapDegrees(driver.getYHeadRot() - car.getYRot()), 1e-3f);
+        assertEq(
+                helper,
+                "the passenger looks where they did",
+                120f,
+                Mth.wrapDegrees(passenger.getYRot() - car.getYRot()),
+                1e-3f);
+
+        driver.setYRot(car.getYRot() - 40f);
+        car.positionRider(driver);
+        assertEq(
+                helper,
+                "once: then the driver looks about freely",
+                -40f,
+                Mth.wrapDegrees(driver.getYRot() - car.getYRot()),
+                1e-3f);
+        helper.succeed();
+    }
+
+    /**
      * Getting out at the seat's exit when there is room there; beside the car on the seat's side when the exit is
      * walled in. Vanilla asks where to put the rider down only after it has taken them off, so the seat has to remember
      * who just left it.

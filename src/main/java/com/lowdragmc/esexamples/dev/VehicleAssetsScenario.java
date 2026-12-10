@@ -1,0 +1,642 @@
+package com.lowdragmc.esexamples.dev;
+
+import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.light.LightComponent;
+import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
+import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimLayerOverlayComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.esexamples.riding.DriverComponent;
+import com.lowdragmc.esexamples.riding.SeatComponent;
+import com.lowdragmc.esexamples.riding.SeatLibrary;
+import com.lowdragmc.esexamples.riding.SeatMontageComponent;
+import com.lowdragmc.esexamples.vehicle.TyreEffectsComponent;
+import com.lowdragmc.esexamples.vehicle.VehicleLightsComponent;
+import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.photon.client.fx.FXHelper;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/**
+ * The sports car's files made again ({@link VehicleAssets}), then the car put in the world and driven: what the files
+ * are for. Run it after changing the builder; it rewrites the committed files, and a run that changed nothing leaves
+ * them as they were.
+ */
+@LDLRegisterClient(
+        name = "es_examples_vehicle_assets",
+        group = "es_examples",
+        registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class VehicleAssetsScenario implements UIScenario {
+
+    private static final String BUILT = "vehicle.built";
+    private static final String CAR = "vehicle.car";
+    private static final String START = "vehicle.start";
+    private static final String WHEEL_LOOK = "vehicle.wheel_look";
+    private static final String WHEEL_RATE_HELD = "vehicle.wheel_rate_held";
+    private static final String WORE_BODY = "vehicle.wore_body";
+    private static final KeySpec FORWARD = KeySpec.vanilla("key.forward");
+    private static final KeySpec RIGHT = KeySpec.vanilla("key.right");
+    private static final KeySpec BACK = KeySpec.vanilla("key.back");
+    private static final KeySpec HANDBRAKE = KeySpec.vanilla("key.jump");
+    private static final KeySpec HEADLIGHTS = KeySpec.raw("key.keyboard.h");
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("es_examples", "world", "vehicle").scenarioTimeoutMs(300_000).settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        s.step("make the car's files", ctx -> {
+            VehicleAssets.Built built = VehicleAssets.build();
+            ctx.put(BUILT, built);
+            ctx.log("clips " + built.clips().keySet());
+            ctx.log("blueprint " + built.blueprint());
+        });
+        s.check("every clip the model was made with", ctx -> {
+            VehicleAssets.Built built = ctx.get(BUILT);
+            return built.clips().keySet().containsAll(java.util.List.of(
+                    "idle", "door_l_open_close", "door_r_open_close", "hood_open", "trunk_close"));
+        });
+        s.check("both prefabs are files", ctx -> PrefabLoader.fileFor(VehicleAssets.CAR).isFile()
+                && PrefabLoader.fileFor(VehicleAssets.PHYSICS_CAR).isFile());
+
+        s.setGameMode(GameType.CREATIVE).server("a flat road and the car on it", sc -> {
+            ServerPlayer player = sc.player();
+            BlockPos at = player.blockPosition();
+            var level = sc.level();
+            for (int x = -12; x <= 12; x++) {
+                for (int z = -12; z <= 40; z++) {
+                    level.setBlock(at.offset(x, -1, z), Blocks.STONE.defaultBlockState(), 2);
+                    for (int y = 0; y < 6; y++) {
+                        level.setBlock(at.offset(x, y, z), Blocks.AIR.defaultBlockState(), 2);
+                    }
+                }
+            }
+            player.connection.teleport(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, 0f, 10f);
+            sc.server().getCommands().performPrefixedCommand(
+                    player.createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                    "es spawn " + VehicleAssets.CAR);
+        });
+        s.timeoutMs(15_000).waitUntilServer("the car is built on the server", sc -> {
+            StudioEntity car = nearestCar(sc.player());
+            if (car == null || !(ESEntityRuntime.mover(car) instanceof VehicleMovementComponent)) {
+                return false;
+            }
+            sc.put(CAR, car.getId());
+            return true;
+        });
+        s.timeoutMs(15_000).waitUntil("and on the client, with its model and blueprint", ctx -> {
+            Entity car = clientCar(ctx);
+            AnimationBlueprintComponent graph = car == null ? null : ESEntityRuntime.find(car, AnimationBlueprintComponent.class);
+            return graph != null && graph.instance() != null;
+        });
+        s.settleMs(1500).check("the wheels stand on the ground where the model has them", ctx -> {
+            Entity car = clientCar(ctx);
+            ESObject wheel = object(car, "wheel_fl");
+            if (wheel == null) {
+                return false;
+            }
+            Vec3 at = wheel.levelPosition(1f);
+            double above = at.y - car.getY();
+            ctx.log("front left wheel " + above + " above the car's origin");
+            return Math.abs(above - 0.387) < 0.08;
+        });
+        s.screenshot("parked");
+        s.check("the engine idles, at its lowest pitch", ctx -> {
+            AudioComponent engine = engine(clientCar(ctx));
+            ctx.log("engine " + (engine == null ? "missing" : engine.isPlaying() + " at pitch " + engine.pitch));
+            return engine != null && engine.isPlaying() && Math.abs(engine.pitch - 0.6f) < 0.05f;
+        });
+
+        // the car was put down facing the player, so the player gets in looking out of the back of it
+        s.server("the player takes the driver's seat", sc -> {
+            Entity car = sc.level().getEntity(sc.<Integer>get(CAR));
+            sc.put(START, car.position());
+            SeatLibrary.getIn(sc.player(), car, null);
+        });
+        s.timeoutMs(5_000).waitUntil("the client sits in the car", ctx -> ctx.player().getVehicle() == clientCar(ctx));
+        s.timeoutMs(1_000).waitUntil("the driver's door opens and closes here too", ctx -> {
+            Entity car = clientCar(ctx);
+            ESObject seat = object(car, "driver_seat");
+            SeatMontageComponent doors = seat == null ? null : seat.getComponent(SeatMontageComponent.class);
+            AnimationBlueprintComponent graph = ESEntityRuntime.find(car, AnimationBlueprintComponent.class);
+            return doors != null && graph != null && graph.montageIsActive(doors.sitMontage().ref());
+        });
+        // the car's nose from where its wheels are: the entity's yaw is the driver's look once somebody drives it
+        s.settleMs(300).check("looking the way the car's nose points", ctx -> {
+            Vec3 nose = nose(clientCar(ctx));
+            double along = ctx.player().getViewVector(1f).multiply(1, 0, 1).normalize().dot(nose);
+            ctx.log("look " + along + " along the nose " + nose);
+            return along > 0.99;
+        });
+        s.check("hands level on the wheel while it is straight", ctx -> {
+            double tilt = handTilt(clientCar(ctx));
+            ctx.log("right hand " + tilt + " above the left");
+            return Math.abs(tilt) < 0.05;
+        });
+        s.screenshot("seated");
+
+        s.step("hold W", ctx -> ClientKeys.hold(FORWARD, 1f));
+        // the drawn wheel turns at the movement's rate: the pose is between two ticks, so the time between two looks a
+        // tick or so apart is in ticks and parts of one, and the turn is compared as an angle, within half a turn
+        // either way. The car is gathering speed, so the rate is the mean of the two looks'. Early, while it is slow:
+        // a wheel turning near a whole turn a tick would look still. A correction from the server between the looks
+        // puts the wheel where the server has it, not where its rate took it, so a pair across one is taken again;
+        // only that: the first pair without one is the one judged
+        s.waitMs(500).timeoutMs(1_500).waitUntil("two looks at the front wheel, a tick apart", ctx -> {
+            Entity car = clientCar(ctx);
+            VehicleMovementComponent mover = (VehicleMovementComponent) ESEntityRuntime.mover(car);
+            // the car's own tick count, which the wheel's drawing samples by: the level's time here is set to the
+            // server's every second, which can step it back between two looks
+            WheelLook now = new WheelLook(
+                    posedTurn(car, "wheel_fl"),
+                    car.tickCount + (double) FrameTime.partialTicks(),
+                    mover.wheel(0).omega,
+                    mover.correctionsApplied());
+            WheelLook before = ctx.get(WHEEL_LOOK);
+            if (now.turn() == null) {
+                return false;
+            }
+            if (before == null || before.corrections() != now.corrections()) {
+                if (before != null) {
+                    ctx.log("a correction came between the looks; looking again");
+                }
+                ctx.put(WHEEL_LOOK, now);
+                return false;
+            }
+            double ticks = now.time() - before.time();
+            if (ticks < 1.0) {
+                return false;
+            }
+            double mean = (before.rate() + now.rate()) / 2.0;
+            float drawn = (float) Math.toDegrees(before.turn().difference(now.turn(), new Quaternionf()).angle());
+            double expected = Math.abs(Mth.wrapDegrees(Math.toDegrees(mean) * ticks / 20.0));
+            ctx.log("drawn turned " + drawn + "° in " + ticks + " ticks; at " + before.rate() + " to " + now.rate()
+                    + " rad/s that is " + expected + "°, at " + mover.getForwardSpeed() + " m/s");
+            ctx.put(WHEEL_RATE_HELD, drawn > 5f && Math.abs(drawn - expected) < Math.max(15.0, expected * 0.15));
+            return true;
+        });
+        s.check("the wheels roll at the movement's rate", ctx -> Boolean.TRUE.equals(ctx.get(WHEEL_RATE_HELD)));
+        s.waitMs(2000).check("the engine's pitch rises with the revs", ctx -> {
+            VehicleMovementComponent mover = (VehicleMovementComponent) ESEntityRuntime.mover(clientCar(ctx));
+            AudioComponent engine = engine(clientCar(ctx));
+            ctx.log("speed " + mover.getForwardSpeed() + " m/s, engine " + mover.getEngineRotationSpeed() + " rpm, gear "
+                    + mover.getCurrentGear() + ", pitch " + (engine == null ? "-" : engine.pitch));
+            return engine != null && engine.pitch > 0.8f;
+        });
+        s.screenshot("driving");
+        s.step("let go", ctx -> ClientKeys.clearOverrides());
+        s.checkServer("it drove forward", sc -> {
+            Entity car = sc.level().getEntity(sc.<Integer>get(CAR));
+            Vec3 start = sc.get(START);
+            Vec3 moved = car.position().subtract(start);
+            Vec3 nose = nose(car);
+            sc.log("moved " + moved.horizontalDistance() + ", " + moved.dot(nose) + " of it along the nose");
+            return moved.dot(nose) > 5;
+        });
+
+        s.step("hold D", ctx -> ClientKeys.hold(RIGHT, 1f));
+        s.waitMs(800).check("the steering wheel turns right", ctx -> {
+            Entity car = clientCar(ctx);
+            VehicleMovementComponent mover = (VehicleMovementComponent) ESEntityRuntime.mover(car);
+            double tilt = handTilt(car);
+            ctx.log("steering " + mover.getSteeringInput() + ", right hand " + tilt + " above the left");
+            // turned clockwise as the driver sees it: the right hand goes down, the left up
+            return mover.getSteeringInput() > 0.5f && tilt < -0.1;
+        });
+        s.check("the left hand goes round with it, the right only a little, then slides", ctx -> {
+            Entity car = clientCar(ctx);
+            float steering = ((VehicleMovementComponent) ESEntityRuntime.mover(car)).getSteeringInput();
+            Quaternionf wheel = posedTurn(car, "steering_wheel");
+            Quaternionf left = posedTurn(car, "grip_l");
+            Quaternionf right = posedTurn(car, "grip_r");
+            if (wheel == null || left == null || right == null) {
+                return false;
+            }
+            double leftBehind = Math.toDegrees(wheel.difference(left, new Quaternionf()).angle());
+            double rightBehind = Math.toDegrees(wheel.difference(right, new Quaternionf()).angle());
+            double turned = VehicleAssets.STEERING_WHEEL_LOCK * steering;
+            double slid = Math.max(0.0, turned - VehicleAssets.HAND_FOLLOWS_DOWN);
+            ctx.log("wheel turned " + turned + "°; the left hand " + leftBehind + "° behind it, the right "
+                    + rightBehind + "° (" + slid + "° expected)");
+            return turned > 60.0 && leftBehind < 1.0 && Math.abs(rightBehind - slid) < 2.0;
+        });
+        s.screenshot("steering");
+        s.step("let go", ctx -> ClientKeys.clearOverrides());
+
+        // ---- the tyres: a handbrake turn at speed slides the rear ones
+        s.check("the game reads the tyre effects just made", ctx -> {
+            for (ResourceLocation id : List.of(VehicleFx.TYRE_SMOKE, VehicleFx.SKID_MARK)) {
+                CompoundTag made;
+                try {
+                    made = VehicleFx.written(id);
+                } catch (IOException e) {
+                    ctx.log(id + " cannot be read back: " + e);
+                    return false;
+                }
+                if (made == null || !made.equals(FXHelper.readTag(id, false))) {
+                    // Photon reads the build's copy of the resources, taken as the game was launched
+                    ctx.log(id + " was made again: the game reads it from the next launch, so run this again");
+                    return false;
+                }
+            }
+            return true;
+        });
+        s.step("watch from behind", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        s.step("hold W", ctx -> ClientKeys.hold(FORWARD, 1f));
+        s.waitMs(1500).step("turn hard and pull the handbrake", ctx -> {
+            ClientKeys.hold(RIGHT, 1f);
+            ClientKeys.hold(HANDBRAKE, 1f);
+        });
+        s.timeoutMs(3_000).waitUntil("a rear tyre slides, smokes and marks the ground", ctx -> {
+            for (TyreEffectsComponent tyre : tyres(clientCar(ctx))) {
+                if (tyre.isSliding() && tyre.getSmokeRate() > 0f) {
+                    FxPlayer smoke = effect(tyre, "smoke");
+                    FxPlayer laying = effect(tyre, "skid_marks");
+                    boolean smoking = smoke != null && smoke.instance() != null;
+                    boolean marking = laying != null && laying.isPlaying();
+                    ctx.log(tyre.owner().name() + " smokes " + tyre.getSmokeRate() + " a tick, its effect playing "
+                            + smoking + ", laying marks " + marking);
+                    return smoking && marking;
+                }
+            }
+            return false;
+        });
+        s.waitMs(400).screenshot("handbrake turn");
+        s.step("let go", ctx -> ClientKeys.clearOverrides());
+        s.timeoutMs(6_000).waitUntil("the marks are let go once the tyres grip", ctx -> {
+            for (TyreEffectsComponent tyre : tyres(clientCar(ctx))) {
+                FxPlayer laying = effect(tyre, "skid_marks");
+                if (tyre.isSliding() || laying == null || laying.isPlaying()) {
+                    return false;
+                }
+            }
+            return true;
+        });
+        s.screenshot("marks left behind");
+
+        // ---- the lamps
+        s.step("hold W", ctx -> ClientKeys.hold(FORWARD, 1f));
+        s.waitMs(1000).step("brake", ctx -> {
+            ClientKeys.clearOverrides();
+            ClientKeys.hold(BACK, 1f);
+        });
+        s.waitMs(300).check("the brake lights are lit while it brakes", ctx -> lights(clientCar(ctx)).areBrakeLightsLit());
+        s.screenshot("braking");
+        s.step("let go", ctx -> ClientKeys.clearOverrides());
+        s.waitMs(500).check("and out once it stops braking", ctx -> !lights(clientCar(ctx)).areBrakeLightsLit());
+
+        s.server("night", sc -> sc.level().setDayTime(18_000));
+        // the server tells the clients the time once a second
+        s.timeoutMs(3_000).waitUntil("night here too", ctx -> ctx.level().getDayTime() % 24_000 > 13_000);
+        s.step("press H", ctx -> ClientKeys.hold(HEADLIGHTS, 1f));
+        s.ticks(3).step("let go of H", ctx -> ClientKeys.clearOverrides());
+        s.timeoutMs(2_000).waitUntil("the headlights come on", ctx -> headlightsShining(clientCar(ctx)) == 2);
+        s.checkServer("as the server has it", sc -> lights(sc.level().getEntity(sc.<Integer>get(CAR))).areHeadlightsOn());
+        s.step("watch from the front", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+        s.settleMs(300).screenshot("headlights");
+        s.step("watch from the seat", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON));
+        s.settleMs(300).screenshot("headlights from the seat");
+        s.step("press H again", ctx -> ClientKeys.hold(HEADLIGHTS, 1f));
+        s.ticks(3).step("let go of H", ctx -> ClientKeys.clearOverrides());
+        s.timeoutMs(2_000).waitUntil("and go off", ctx -> headlightsShining(clientCar(ctx)) == 0
+                && !lights(clientCar(ctx)).areHeadlightsOn());
+        s.server("day", sc -> sc.level().setDayTime(6_000));
+
+        // ---- the driver: worn by the player, its key gets in and out, its layer puts the hands on the wheel
+        s.server("out of the car, and the driver put on", sc -> {
+            ServerPlayer player = sc.player();
+            SeatLibrary.getOut(player);
+            boolean wore = IESEntity.of(player).esMounts().stream()
+                    .anyMatch(mount -> mount.id().equals(DefaultPlayerBody.MOUNT));
+            sc.put(WORE_BODY, wore);
+            if (!wore) {
+                command(sc, "es mount @s " + DefaultPlayerBody.MOUNT + " " + PlayerPrefab.ID_STRING);
+            }
+            command(sc, "es mount @s " + DriverAssets.MOUNT + " " + DriverAssets.DRIVER);
+        });
+        // the body's blueprint runs only while the body is drawn, which the player's own is not in first person; and the
+        // dashboard is drawn only with the GUI, which the harness hides
+        s.step("watch from behind, the GUI shown", ctx -> {
+            Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            Minecraft.getInstance().options.hideGui = false;
+        });
+        s.timeoutMs(10_000).waitUntil("the driver is worn here", ctx ->
+                ctx.player().getVehicle() == null && ESEntityRuntime.find(ctx.player(), DriverComponent.class) != null);
+        s.timeoutMs(3_000).waitUntil("its layer linked into the body's blueprint", ctx -> handsLayer(ctx) != null);
+        s.check("on foot: no dashboard, the hands free", ctx -> {
+            DriverComponent driver = driver(ctx);
+            float holding = handsVariable(ctx, DriverComponent.HANDS_ON_WHEEL);
+            ctx.log("dashboard " + driver.isDashboardShown() + ", HandsOnWheel " + holding);
+            return !driver.isDashboardShown() && holding == 0f;
+        });
+        s.step("press G", ctx -> ClientKeys.hold(DriverAssets.GET_IN_KEY, 1f));
+        s.ticks(3).step("let go of G", ctx -> ClientKeys.clearOverrides());
+        s.timeoutMs(5_000).waitUntil("in the driver's seat", ctx -> {
+            SeatComponent seat = SeatLibrary.getSeat(ctx.player());
+            return ctx.player().getVehicle() == clientCar(ctx) && seat != null && seat.driver;
+        });
+        s.checkServer("as the server has it", sc -> {
+            SeatComponent seat = SeatLibrary.getSeat(sc.player());
+            return seat != null && seat.driver;
+        });
+        s.timeoutMs(2_000).waitUntil("the dashboard is up", ctx -> driver(ctx).isDashboardShown()
+                && hud(ctx).isWidgetVisible());
+        s.settleMs(500).check("the hands are on the wheel", ctx -> handsReach(ctx, 0.03));
+        s.step("watch from the front", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+        s.settleMs(300).screenshot("hands on the wheel");
+
+        // from the seat, where the player is not drawn: the dashboard goes on
+        s.step("watch from the seat", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON));
+        s.step("hold W", ctx -> ClientKeys.hold(FORWARD, 1f));
+        s.waitMs(1500).check("the dashboard reads the car", ctx -> {
+            VehicleMovementComponent mover = (VehicleMovementComponent) ESEntityRuntime.mover(clientCar(ctx));
+            String speed = reading(ctx, DriverComponent.SPEED);
+            String gear = reading(ctx, DriverComponent.GEAR);
+            String rpm = reading(ctx, DriverComponent.RPM);
+            ctx.log("dashboard " + speed + " km/h, gear " + gear + ", " + rpm + " rpm; the car " + mover.getForwardSpeedKmh()
+                    + " km/h, gear " + mover.getCurrentGear() + ", " + mover.getEngineRotationSpeed() + " rpm");
+            return speed != null && rpm != null
+                    && Math.abs(Integer.parseInt(speed) - Math.abs(mover.getForwardSpeedKmh())) < 3f
+                    && Integer.parseInt(speed) > 10
+                    && DriverComponent.gearName(mover.getCurrentGear()).equals(gear)
+                    && Math.abs(Integer.parseInt(rpm) - mover.getEngineRotationSpeed()) < 300f;
+        });
+        s.screenshot("dashboard");
+        s.step("steer while it rolls, watched from the front", ctx -> {
+            ClientKeys.clearOverrides();
+            ClientKeys.hold(RIGHT, 1f);
+            Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+        });
+        // the wheel turning moves the points under the hands, the right's only as far as an arm reaches round the rim;
+        // a frame behind is a few hundredths of a block
+        s.waitMs(800).check("the hands stay on the wheel as it turns", ctx ->
+                Math.abs(handTilt(clientCar(ctx))) > 0.1 && handsReach(ctx, 0.06));
+        s.screenshot("hands turning the wheel");
+        s.step("pull the handbrake", ctx -> {
+            ClientKeys.clearOverrides();
+            ClientKeys.hold(HANDBRAKE, 1f);
+        });
+        s.timeoutMs(8_000).waitUntilServer("the car stops", sc -> {
+            Entity car = sc.level().getEntity(sc.<Integer>get(CAR));
+            return Math.abs(((VehicleMovementComponent) ESEntityRuntime.mover(car)).getForwardSpeed()) < 0.05f;
+        });
+        s.step("let go", ctx -> ClientKeys.clearOverrides());
+
+        s.step("press G again", ctx -> ClientKeys.hold(DriverAssets.GET_IN_KEY, 1f));
+        s.ticks(3).step("let go of G again", ctx -> ClientKeys.clearOverrides());
+        s.timeoutMs(5_000).waitUntil("out of the car", ctx -> ctx.player().getVehicle() == null);
+        s.checkServer("as the server has it", sc -> !sc.player().isPassenger());
+        s.settleMs(200).check("the dashboard is down and the hands let go", ctx -> {
+            float holding = handsVariable(ctx, DriverComponent.HANDS_ON_WHEEL);
+            ctx.log("dashboard " + driver(ctx).isDashboardShown() + ", HandsOnWheel " + holding);
+            return !driver(ctx).isDashboardShown() && holding == 0f;
+        });
+
+        s.teardownServer("the driver", sc -> {
+            command(sc, "es unmount @s " + DriverAssets.MOUNT);
+            if (Boolean.FALSE.equals(sc.get(WORE_BODY))) {
+                command(sc, "es unmount @s " + DefaultPlayerBody.MOUNT);
+            }
+        });
+        s.teardown("keys", ctx -> ClientKeys.clearOverrides());
+        s.teardown("the GUI hidden again", ctx -> Minecraft.getInstance().options.hideGui = true);
+        s.teardown("first person", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON));
+        s.teardownServer("the car", sc -> {
+            Integer id = sc.get(CAR);
+            Entity car = id == null ? null : sc.level().getEntity(id);
+            if (car != null) {
+                car.ejectPassengers();
+                car.discard();
+            }
+            sc.level().setDayTime(6_000);
+        });
+    }
+
+    static void command(ServerContext sc, String command) {
+        sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4), command);
+    }
+
+    static DriverComponent driver(TestContext ctx) {
+        DriverComponent driver = ESEntityRuntime.find(ctx.player(), DriverComponent.class);
+        if (driver == null) {
+            throw new IllegalStateException("the player wears no driver");
+        }
+        return driver;
+    }
+
+    static HUDComponent hud(TestContext ctx) {
+        HUDComponent hud = driver(ctx).owner().getComponent(HUDComponent.class);
+        if (hud == null) {
+            throw new IllegalStateException("the driver has no HUD");
+        }
+        return hud;
+    }
+
+    /** A label's text on the dashboard, or null before it is built. */
+    @Nullable
+    static String reading(TestContext ctx, String id) {
+        ModularUI ui = hud(ctx).userWidget();
+        return ui != null && ui.getElementById(id) instanceof Label label ? label.getValue().getString() : null;
+    }
+
+    /** The driver's hands layer as it runs in the body's blueprint, or null until it is linked. */
+    @Nullable
+    static AnimGraphInstance handsLayer(TestContext ctx) {
+        DriverComponent driver = ESEntityRuntime.find(ctx.player(), DriverComponent.class);
+        AnimLayerOverlayComponent overlay =
+                driver == null ? null : driver.owner().getComponent(AnimLayerOverlayComponent.class);
+        AnimationBlueprintComponent body = ESEntityRuntime.find(ctx.player(), AnimationBlueprintComponent.class);
+        return overlay == null || body == null ? null : body.linkedInstances().get(overlay.blueprintRef());
+    }
+
+    static float handsVariable(TestContext ctx, String name) {
+        AnimGraphInstance layer = handsLayer(ctx);
+        int slot = layer == null ? -1 : layer.paramIndex(name);
+        return slot < 0 ? Float.NaN : layer.getParam(slot);
+    }
+
+    /**
+     * Whether both posed hands are within {@code tolerance} blocks of their targets, compared in the rig's frame: the
+     * pose is the last frame's, and the targets hardly move against the driver from one frame to the next.
+     */
+    static boolean handsReach(TestContext ctx, double tolerance) {
+        Entity player = ctx.player();
+        SeatComponent seat = SeatLibrary.getSeat(player);
+        AnimationBlueprintComponent body = ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
+        Skeleton skeleton = body == null ? null : body.poseSkeleton();
+        ModelPose pose = body == null ? null : body.modelPose();
+        if (seat == null || skeleton == null || pose == null || body.poseRoot() == null
+                || seat.getLeftHand() == null || seat.getRightHand() == null) {
+            ctx.log("nothing to compare: seat " + seat + ", pose " + pose);
+            return false;
+        }
+        float partialTicks = FrameTime.partialTicks();
+        Vec3 origin = player.getPosition(partialTicks);
+        Matrix4f toRig = body.poseRoot()
+                .levelMatrix(new Matrix4f(), partialTicks, origin.x, origin.y, origin.z)
+                .invert();
+        boolean reach = true;
+        for (String side : List.of("l", "r")) {
+            Vec3 target = ("l".equals(side) ? seat.getLeftHand() : seat.getRightHand()).levelPosition(partialTicks);
+            Vector3f wanted = toRig.transformPosition(
+                    (float) (target.x - origin.x), (float) (target.y - origin.y), (float) (target.z - origin.z),
+                    new Vector3f());
+            int joint = skeleton.indexOf("hand_" + side);
+            Vector3f posed = pose.matrix(joint).getTranslation(new Vector3f());
+            Vector3f shoulder = pose.matrix(skeleton.indexOf("upper_arm_" + side)).getTranslation(new Vector3f());
+            Vector3f elbow = pose.matrix(skeleton.indexOf("lower_arm_" + side)).getTranslation(new Vector3f());
+            float miss = posed.distance(wanted);
+            ctx.log("hand_" + side + " at " + posed + ", its target " + wanted + ": " + miss + " off; the arm reaches "
+                    + (shoulder.distance(elbow) + elbow.distance(posed)) + ", the target is " + shoulder.distance(wanted)
+                    + " from the shoulder");
+            reach &= joint >= 0 && miss < tolerance;
+        }
+        return reach;
+    }
+
+    @Nullable
+    static StudioEntity nearestCar(ServerPlayer player) {
+        StudioEntity best = null;
+        for (StudioEntity each : player.level().getEntitiesOfClass(
+                StudioEntity.class, player.getBoundingBox().inflate(16))) {
+            if (best == null || each.distanceTo(player) < best.distanceTo(player)) {
+                best = each;
+            }
+        }
+        return best;
+    }
+
+    @Nullable
+    static Entity clientCar(TestContext ctx) {
+        for (Entity each : ctx.level().entitiesForRendering()) {
+            if (each instanceof StudioEntity && ESEntityRuntime.mover(each) instanceof VehicleMovementComponent) {
+                return each;
+            }
+        }
+        return null;
+    }
+
+    /** Which way the car's nose points, level: from the middle of its back wheels to the middle of its front ones. */
+    static Vec3 nose(Entity car) {
+        Vec3 front = object(car, "wheel_fl").levelPosition(1f).add(object(car, "wheel_fr").levelPosition(1f));
+        Vec3 back = object(car, "wheel_rl").levelPosition(1f).add(object(car, "wheel_rr").levelPosition(1f));
+        return front.subtract(back).multiply(1, 0, 1).normalize();
+    }
+
+    /** A wheel as drawn, when (in ticks), how fast the movement turned it then, and the corrections it had had. */
+    record WheelLook(@Nullable Quaternionf turn, double time, double rate, int corrections) {}
+
+    /** How a bone is turned in the posed model, or null with no pose yet. */
+    @Nullable
+    static Quaternionf posedTurn(Entity car, String bone) {
+        AnimationBlueprintComponent graph = ESEntityRuntime.find(car, AnimationBlueprintComponent.class);
+        Skeleton skeleton = graph == null ? null : graph.poseSkeleton();
+        ModelPose pose = graph == null ? null : graph.modelPose();
+        int joint = skeleton == null ? -1 : skeleton.indexOf(bone);
+        return pose == null || joint < 0 ? null : pose.matrix(joint).getNormalizedRotation(new Quaternionf());
+    }
+
+    /** How far the right hand target is above the left, along the car's up: zero for a wheel held straight. */
+    static double handTilt(Entity car) {
+        Vec3 left = object(car, "hand_target_l").levelPosition(1f);
+        Vec3 right = object(car, "hand_target_r").levelPosition(1f);
+        Quaternionf turn = ESEntityRuntime.instance(car, ESMount.BODY).root().levelRotation(1f);
+        Vector3f up = turn.transform(new Vector3f(0f, 1f, 0f));
+        return right.subtract(left).dot(new Vec3(up.x, up.y, up.z));
+    }
+
+    @Nullable
+    static AudioComponent engine(@Nullable Entity car) {
+        ESObject engine = object(car, "engine");
+        return engine == null ? null : engine.getComponent(AudioComponent.class);
+    }
+
+    static List<TyreEffectsComponent> tyres(@Nullable Entity car) {
+        PrefabInstance tree = car == null ? null : ESEntityRuntime.instance(car, ESMount.BODY);
+        return tree == null
+                ? List.of()
+                : tree.root().getComponentsInChildren(TyreEffectsComponent.class, new ArrayList<>());
+    }
+
+    @Nullable
+    static FxPlayer effect(TyreEffectsComponent tyre, String child) {
+        ESObject object = tyre.owner() == null ? null : tyre.owner().findByPath(child);
+        return object == null ? null : object.getComponent(FxPlayer.class);
+    }
+
+    static VehicleLightsComponent lights(@Nullable Entity car) {
+        VehicleLightsComponent lights = car == null ? null : ESEntityRuntime.find(car, VehicleLightsComponent.class);
+        if (lights == null) {
+            throw new IllegalStateException("the car has no lights");
+        }
+        return lights;
+    }
+
+    /** How many of the headlights' beams shine. */
+    static int headlightsShining(@Nullable Entity car) {
+        ESObject lamps = object(car, "headlights");
+        int on = 0;
+        if (lamps != null) {
+            for (LightComponent light : lamps.getComponentsInChildren(LightComponent.class, new ArrayList<>())) {
+                on += light.isEnabled() ? 1 : 0;
+            }
+        }
+        return on;
+    }
+
+    @Nullable
+    static ESObject object(@Nullable Entity car, String name) {
+        PrefabInstance tree = car == null ? null : ESEntityRuntime.instance(car, ESMount.BODY);
+        if (tree == null) {
+            return null;
+        }
+        for (ESObject each : tree.root().findAllByName(name)) {
+            return each;
+        }
+        return null;
+    }
+}

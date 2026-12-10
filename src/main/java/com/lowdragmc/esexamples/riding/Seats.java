@@ -225,15 +225,21 @@ public final class Seats {
         if (passenger instanceof LivingEntity living) {
             living.setYBodyRot(yaw);
         }
-        if (seat.turnLookWithBody) {
-            float last = seat.lastYaw();
-            if (!Float.isNaN(last)) {
-                float turned = Mth.wrapDegrees(yaw - last);
-                passenger.setYRot(passenger.getYRot() + turned);
-                passenger.setYHeadRot(passenger.getYHeadRot() + turned);
+        float last = seat.lastYaw();
+        if (Float.isNaN(last)) {
+            if (seat.driver) {
+                // taking the wheel faces the rider the way the body goes, as a controller possessing a pawn takes the
+                // pawn's rotation: a driver who got in from the side would otherwise steer looking out of the window
+                passenger.yRotO = yaw;
+                passenger.setYRot(yaw);
+                passenger.setYHeadRot(yaw);
             }
-            seat.setLastYaw(yaw);
+        } else if (seat.turnLookWithBody) {
+            float turned = Mth.wrapDegrees(yaw - last);
+            passenger.setYRot(passenger.getYRot() + turned);
+            passenger.setYHeadRot(passenger.getYHeadRot() + turned);
         }
+        seat.setLastYaw(yaw);
         clampLook(seat, passenger, yaw);
         return true;
     }

@@ -1,0 +1,308 @@
+package com.lowdragmc.esexamples.test;
+
+import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
+import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
+import static com.lowdragmc.esexamples.test.VehicleGameTest.GROUND;
+import static com.lowdragmc.esexamples.test.VehicleGameTest.START;
+import static com.lowdragmc.esexamples.test.VehicleGameTest.input;
+
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.MountStates;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.esexamples.ESExamples;
+import com.lowdragmc.esexamples.ExampleTypes;
+import com.lowdragmc.esexamples.riding.DriverComponent;
+import com.lowdragmc.esexamples.riding.SeatComponent;
+import com.lowdragmc.esexamples.riding.SeatLibrary;
+import com.lowdragmc.esexamples.riding.SeatMontageComponent;
+import com.lowdragmc.esexamples.vehicle.FlipResetComponent;
+import com.lowdragmc.esexamples.vehicle.VehicleImpactComponent;
+import com.lowdragmc.esexamples.vehicle.VehicleLightsComponent;
+import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import java.util.Objects;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The shipped sports car, as its prefab file has it: the model, the movement and the seats agreeing with each other.
+ * {@link VehicleGameTest} drives a car made in the test, which has no model to disagree with.
+ */
+@GameTestHolder(ESExamples.MOD_ID)
+public final class SportsCarGameTest {
+
+    static final ResourceLocation CAR = ResourceLocation.fromNamespaceAndPath(ESExamples.MOD_ID, "vehicle/sports_car");
+    static final ResourceLocation DRIVER = ResourceLocation.fromNamespaceAndPath(ESExamples.MOD_ID, "vehicle/driver");
+
+    private SportsCarGameTest() {}
+
+    /**
+     * Put down facing west, its nose (the front wheels) points west, its driver sits facing west, and the throttle takes
+     * it west. A model, movement and seat that disagree on which way is forward make a car that is driven backward.
+     */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_faces", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theCarItsDrivingAndItsDriverFaceOneWay(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 90f);
+        PrefabInstance tree = ESEntityRuntime.instance(car, ESMount.BODY);
+        assertTrue(helper, "the prefab is built", tree != null);
+        Vec3 west = Vec3.directionFromRotation(0f, 90f);
+        Vec3 nose = middle(tree, "wheel_fl", "wheel_fr")
+                .subtract(middle(tree, "wheel_rl", "wheel_rr"))
+                .normalize();
+        assertTrue(helper, "the nose points the way it was put down: " + nose, nose.dot(west) > 0.99);
+
+        Pig pig = ExampleTests.pig(helper, new BlockPos(2, GROUND, 6));
+        assertTrue(helper, "a rider gets in", SeatLibrary.getIn(pig, car, null));
+        ExampleTests.tick(car);
+        car.positionRider(pig);
+        Vec3 looks = Vec3.directionFromRotation(0f, pig.yBodyRot);
+        assertTrue(helper, "and sits facing the nose: " + looks, looks.dot(nose) > 0.99);
+        SeatLibrary.getOut(pig);
+        pig.discard();
+
+        Vec3 start = car.position();
+        input(car).setThrottleInput(1f);
+        helper.runAfterDelay(30, () -> {
+            Vec3 moved = car.position().subtract(start);
+            assertTrue(helper, "the throttle takes it the way the nose points: " + moved, moved.dot(nose) > 2.0);
+            VehicleGameTest.finish(helper);
+        });
+    }
+
+    /** Getting in opens and closes the door on the seat's side, played by the server, which sends it on. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_door", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void gettingInPlaysTheDoorOnTheSeatsSide(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f);
+        PrefabInstance tree = ESEntityRuntime.instance(car, ESMount.BODY);
+        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(car, AnimationBlueprintComponent.class);
+        assertTrue(helper, "the car has its blueprint on the server", tree != null && blueprint != null);
+        String left = door(tree, "driver_seat");
+        String right = door(tree, "right_seat");
+        assertTrue(helper, "the two sides open different doors: " + left + " / " + right,
+                !left.isEmpty() && !right.isEmpty() && !left.equals(right) && left.equals(door(tree, "left_seat")));
+        Pig pig = ExampleTests.pig(helper, new BlockPos(2, GROUND, 6));
+        assertTrue(helper, "nothing plays before", !blueprint.isAnyMontagePlaying());
+        assertTrue(helper, "a rider gets in", SeatLibrary.getIn(pig, car, null));
+        assertTrue(helper, "the left door, for the driver's seat",
+                blueprint.montageIsActive(left) && !blueprint.montageIsActive(right));
+        // getting out plays the same door: only once the first has played out does a second play show
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "the door has shut", !blueprint.montageIsActive(left)))
+                .thenExecute(() -> {
+                    SeatLibrary.getOut(pig);
+                    assertTrue(helper, "and again getting out", blueprint.montageIsActive(left));
+                    pig.discard();
+                    VehicleGameTest.finish(helper);
+                });
+    }
+
+    /**
+     * On its roof, the car is put back on its wheels on the second check that finds it so: higher, level, facing as it
+     * faced, still. The driver's key does it at once.
+     */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_flip", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCarOnItsRoofIsPutBackOnItsWheels(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 90f);
+        FlipResetComponent reset = ESEntityRuntime.find(car, FlipResetComponent.class);
+        assertTrue(helper, "the car can be reset", reset != null);
+        reset.checkInterval = 0.5f;
+        VehicleMovementComponent mover = VehicleGameTest.mover(car);
+        // turned over where it stands: the driving mode takes on a turn it did not make
+        helper.runAfterDelay(5, () -> mover.state().roll = 180f);
+        helper.runAfterDelay(12, () -> assertTrue(helper, "upside down", reset.isFlipped()));
+        helper.runAfterDelay(40, () -> {
+            assertTrue(helper, "back on its wheels: roll " + mover.state().roll, !reset.isFlipped());
+            assertEq(helper, "level", 0.0, mover.state().roll, 5.0);
+            assertEq(helper, "facing as it faced", 90.0, MovementUtils.wrapDegrees(mover.state().yaw), 10.0);
+            mover.state().roll = 180f;
+        });
+        helper.runAfterDelay(45, () -> {
+            assertTrue(helper, "over again", reset.isFlipped());
+            reset.resetVehicle();
+        });
+        helper.runAfterDelay(48, () -> {
+            assertTrue(helper, "and asked, at once", !reset.isFlipped());
+            VehicleGameTest.finish(helper);
+        });
+    }
+
+    /** The headlights are the server's: switched there, kept through a save. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_lights", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void theHeadlightsAreSwitchedAndSaved(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f);
+        VehicleLightsComponent lights = ESEntityRuntime.find(car, VehicleLightsComponent.class);
+        assertTrue(helper, "the car has lights, off", lights != null && !lights.areHeadlightsOn());
+        lights.setHeadlights(true);
+        assertTrue(helper, "on", lights.areHeadlightsOn());
+        CompoundTag saved = car.saveWithoutId(new CompoundTag());
+        car.discard();
+        StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), START);
+        loaded.load(saved);
+        ESLevelRuntime.tick(loaded);
+        MountStates.applyPending(loaded);
+        VehicleLightsComponent back = ESEntityRuntime.find(loaded, VehicleLightsComponent.class);
+        assertTrue(helper, "still on once loaded", back != null && back.areHeadlightsOn());
+        VehicleGameTest.finish(helper);
+    }
+
+    /** Below the speed that hurts, the car runs into the pig and the pig is not hurt. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_impact_slow", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void belowItsSpeedTheCarHurtsNobody(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f);
+        VehicleImpactComponent impact = ESEntityRuntime.find(car, VehicleImpactComponent.class);
+        assertTrue(helper, "the car has a bumper", impact != null);
+        impact.minimumSpeed = 1000f;
+        Pig victim = ExampleTests.pig(helper, new BlockPos(2, GROUND, 12));
+        float full = victim.getHealth();
+        double startZ = victim.getZ();
+        input(car).setThrottleInput(1f);
+        helper.onEachTick(() -> {
+            assertEq(helper, "the pig unhurt", full, victim.getHealth(), 1e-3);
+            if (victim.getZ() > startZ + 1.0 || car.getZ() > startZ) {
+                // pushed along by the car, or passed by it: the bumper went through where the pig was
+                VehicleGameTest.finish(helper);
+            }
+        });
+    }
+
+    /** Driven into a pig fast, the car hurts it and throws it ahead; the pig riding in it is never hurt by it. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_impact", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void runningIntoAPigHurtsItByTheSpeed(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f);
+        Pig rider = ExampleTests.pig(helper, new BlockPos(-2, GROUND, 2));
+        SeatLibrary.getIn(rider, car, null);
+        Pig victim = ExampleTests.pig(helper, new BlockPos(2, GROUND, 16));
+        // enough to live through it: a body killed by the blow is not pushed (as by any of ours)
+        Objects.requireNonNull(victim.getAttribute(Attributes.MAX_HEALTH)).setBaseValue(100.0);
+        victim.setHealth(100f);
+        VehicleMovementComponent mover = VehicleGameTest.mover(car);
+        input(car).setThrottleInput(1f);
+        helper.onEachTick(() -> {
+            if (victim.getHealth() < 100f) {
+                float speed = mover.getForwardSpeed();
+                float taken = 100f - victim.getHealth();
+                assertTrue(helper, "hurt by the car's speed less the least that hurts: " + taken + " at " + speed,
+                        taken > 0.5f * (speed - 3f) && taken < 1.5f * (speed - 3f));
+                assertTrue(helper, "thrown ahead of the car: " + victim.getDeltaMovement(),
+                        victim.getDeltaMovement().z > 0.1);
+                assertEq(helper, "the rider untouched", rider.getMaxHealth(), rider.getHealth(), 1e-3);
+                VehicleGameTest.finish(helper);
+            }
+        });
+    }
+
+    /**
+     * The shipped driver, worn: its key does nothing with no car in reach, gets into the one in reach (not a nearer
+     * one out of it) at the driver's seat, and gets out again. Worn by a pig: a mock player has no connection to send
+     * its prefabs down, and what the key does on the server is the same for any wearer.
+     */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_driver", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void theDriversKeyGetsIntoTheCarInReachAndOut(GameTestHelper helper) {
+        StudioEntity first = sportsCar(helper, 0f);
+        StudioEntity second = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, GROUND, 18));
+        second.setPrefabRef(CAR);
+        ESLevelRuntime.tick(second);
+        Pig wearer = ExampleTests.pig(helper, new BlockPos(2, GROUND, 10));
+        try {
+            IESEntity.of(wearer).addESMount(new ESMount("driver", DRIVER, ESMountFlags.NONE));
+            ESLevelRuntime.tick(wearer);
+            DriverComponent driver = ESEntityRuntime.find(wearer, DriverComponent.class);
+            assertTrue(helper, "the driver is worn", driver != null);
+
+            // halfway between the two, more than its reach from either
+            Vec3 between = helper.absoluteVec(new Vec3(2.5, GROUND, 10.5));
+            wearer.moveTo(between.x, between.y, between.z, 0f, 0f);
+            assertTrue(helper, "with neither in reach the key does nothing: " + reaches(wearer, first, second),
+                    !driver.getInOrOut());
+            assertTrue(helper, "and the wearer stays on foot", !wearer.isPassenger());
+
+            Vec3 nearSecond = helper.absoluteVec(new Vec3(2.5, GROUND, 15.5));
+            wearer.moveTo(nearSecond.x, nearSecond.y, nearSecond.z, 0f, 0f);
+            assertTrue(helper, "the key gets in: " + reaches(wearer, first, second), driver.getInOrOut());
+            assertEq(helper, "into the car in reach", second, wearer.getVehicle());
+            SeatComponent seat = SeatLibrary.getSeat(wearer);
+            assertTrue(helper, "at the wheel", seat != null && seat.driver);
+
+            assertTrue(helper, "the key again gets out", driver.getInOrOut());
+            assertTrue(helper, "and the wearer is on foot", !wearer.isPassenger());
+        } finally {
+            wearer.discard();
+            first.discard();
+            second.discard();
+        }
+        VehicleGameTest.finish(helper);
+    }
+
+    /** How far each car's box is from the wearer's eyes, for a failure's message. */
+    private static String reaches(Entity wearer, Entity... cars) {
+        StringBuilder out = new StringBuilder();
+        for (Entity car : cars) {
+            out.append(String.format("%.2f ", Math.sqrt(car.getBoundingBox().distanceToSqr(wearer.getEyePosition()))));
+        }
+        return out.toString().trim();
+    }
+
+    /** The shipped car on a floor of its own at {@link VehicleGameTest#START}, facing {@code yaw}. */
+    static StudioEntity sportsCar(GameTestHelper helper, float yaw) {
+        ExampleTypes.register();
+        VehicleGameTest.arena(helper);
+        StudioEntity car = helper.spawn(ESEntities.STUDIO_ENTITY.get(), START);
+        car.setYRot(yaw);
+        car.setPrefabRef(CAR);
+        ESLevelRuntime.tick(car);
+        return car;
+    }
+
+    /** The door a seat opens as somebody sits in it. */
+    private static String door(PrefabInstance tree, String seat) {
+        ESObject object = find(tree, seat);
+        SeatMontageComponent montages = object == null ? null : object.getComponent(SeatMontageComponent.class);
+        return montages == null ? "" : montages.sitMontage().ref();
+    }
+
+    /** Halfway between two of the car's objects, in the level. */
+    private static Vec3 middle(PrefabInstance tree, String a, String b) {
+        return position(tree, a).add(position(tree, b)).scale(0.5);
+    }
+
+    private static Vec3 position(PrefabInstance tree, String name) {
+        ESObject object = find(tree, name);
+        if (object == null) {
+            throw new IllegalStateException("the car has no " + name);
+        }
+        return object.levelPosition();
+    }
+
+    @Nullable
+    static ESObject find(PrefabInstance tree, String name) {
+        for (ESObject each : tree.root().findAllByName(name)) {
+            return each;
+        }
+        return null;
+    }
+}
