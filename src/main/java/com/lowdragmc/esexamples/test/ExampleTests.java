@@ -1,0 +1,94 @@
+package com.lowdragmc.esexamples.test;
+
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityTicker;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
+import com.lowdragmc.esexamples.ESExamples;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.level.block.Blocks;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * What this mod's GameTests share: assertions, a floor, a pig that stays put, and a body made of a prefab built in
+ * code — the way any mod would give an entity a body: a prefab registered by name ({@link Prefabs}) worn as the
+ * entity's body.
+ */
+public final class ExampleTests {
+
+    private static final AtomicInteger NEXT = new AtomicInteger();
+
+    private ExampleTests() {}
+
+    public static void assertEq(GameTestHelper helper, String label, @Nullable Object expected, @Nullable Object actual) {
+        if (!Objects.equals(expected, actual)) {
+            helper.fail(label + ": expected " + expected + ", got " + actual);
+        }
+    }
+
+    /** Negated, so a NaN fails rather than passes. */
+    public static void assertEq(GameTestHelper helper, String label, double expected, double actual, double epsilon) {
+        if (!(Math.abs(expected - actual) <= epsilon)) {
+            helper.fail(label + ": expected " + expected + " (±" + epsilon + "), got " + actual);
+        }
+    }
+
+    public static void assertTrue(GameTestHelper helper, String label, boolean condition) {
+        if (!condition) {
+            helper.fail(label + ": expected true");
+        }
+    }
+
+    /** Stone under the test's corner, as far as its bodies travel. */
+    public static void buildFloor(GameTestHelper helper, int sizeX, int sizeZ) {
+        for (int x = -1; x <= sizeX; x++) {
+            for (int z = -1; z <= sizeZ; z++) {
+                helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+            }
+        }
+    }
+
+    /** A pig with nothing to do, so it stays where a test puts it and vanilla's physics still run on it. */
+    public static Pig pig(GameTestHelper helper, BlockPos at) {
+        if (helper.getBlockState(at.below()).isAir()) {
+            helper.setBlock(at.below(), Blocks.STONE);
+        }
+        Pig pig = helper.spawn(EntityType.PIG, at);
+        pig.goalSelector.removeAllGoals(goal -> true);
+        return pig;
+    }
+
+    /**
+     * Gives {@code entity} the prefab {@code build} makes as its body, built at once rather than on its next tick.
+     *
+     * @return the body's tree, or null if it did not build
+     */
+    @Nullable
+    public static PrefabInstance giveBody(Entity entity, Supplier<ESObject> build) {
+        ResourceLocation id =
+                ResourceLocation.fromNamespaceAndPath(ESExamples.MOD_ID, "test/body_" + NEXT.incrementAndGet());
+        Prefabs.register(id, build);
+        IESEntity.of(entity).addESMount(new ESMount(ESMount.BODY, id, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        return ESEntityRuntime.instance(entity, ESMount.BODY);
+    }
+
+    /** One tick of an entity and of the prefabs on it, as the level runs them: the entity, then its trees. */
+    public static void tick(Entity entity) {
+        entity.tick();
+        ESEntityTicker.tickTrees(entity);
+    }
+}

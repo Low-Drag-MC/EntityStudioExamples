@@ -44,6 +44,12 @@ neoForge {
             programArgument '--nogui'
         }
 
+        // Runs this mod's GameTests on a server of its own and exits: ./gradlew runGameTestServer
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+
         configureEach {
             systemProperty 'forge.logging.markers', 'REGISTRIES'
             // The editor reads and saves this mod's files in the source folder, so what is made here is what is
@@ -65,17 +71,23 @@ configurations {
     runtimeClasspath.extendsFrom localRuntime
 }
 
-// On 1.21.1 a dev run loads only mods from the classpath, not plain libraries: EntityStudio's model importer would
-// fail on the first import with NoClassDefFoundError (jglTF). Listed again here, at the version EntityStudio resolved.
-configurations.additionalRuntimeClasspath {
-    shouldResolveConsistentlyWith(configurations.runtimeClasspath)
-}
-
 dependencies {
     // LDLib2, KilaGraph, Photon and MineBox3D come along as EntityStudio's own dependencies.
     implementation "com.lowdragmc.entitystudio:entitystudio-${minecraft_version}:${es_version}"
+    // What makes an @ScriptCallable method of this mod a node: a member table per class, written at compile time.
+    annotationProcessor "com.lowdragmc.entitystudio:entitystudio-script-processor:${es_version}"
 
-    additionalRuntimeClasspath 'de.javagl:jgltf-model'
+    // The parts that need no game (the car's simulation, the sweeps) are tested on their own: ./gradlew test
+    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.10.0'
+    testImplementation 'org.junit.jupiter:junit-jupiter-params:5.10.0'
+    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.10.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.0'
+    // the game's own maths library, which those parts use; the game is not on the test classpath to bring it
+    testImplementation 'org.joml:joml:1.10.5'
+}
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
 }
 
 // Fills the properties above into neoforge.mods.toml.
