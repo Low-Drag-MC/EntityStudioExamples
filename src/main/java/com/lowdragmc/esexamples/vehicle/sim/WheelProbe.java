@@ -16,6 +16,9 @@ import org.joml.Vector3d;
  * body's own collision decides what happens at the wall. With {@code maxClimb} 0 an edge keeps its own normal, as in
  * Unreal.
  *
+ * <p>A rigid body the world offers besides its boxes ({@link BlockBoxes#probeBodies}) is met as Unreal's trace meets
+ * one, with its own normal: the climbing rule is for blocks, whose tops are level.
+ *
  * @implNote Unreal's trace (ChaosWheeledVehicleMovementComponent.cpp:235-245, 478-499;
  *     {@code UpdateWorldRaycastLocation}, SuspensionSystem.h:164-172) runs from {@code rest - axis * MaxRaise} (raised
  *     a further radius for a sphere) to {@code rest + axis * (MaxDrop + radius)}. That end is kept for both shapes, so
@@ -82,13 +85,23 @@ public final class WheelProbe {
                 bestFriction[0] = friction;
             }
         });
+        // a rigid body nearer than the blocks: its own normal, whatever it is, since its faces need not be level
+        boolean onABody = world.probeBodies(start, end, sphere ? radius : 0, candidate)
+                && (!found[0] || candidate.t < best.t);
+        if (onABody) {
+            found[0] = true;
+            best.t = candidate.t;
+            best.normal.set(candidate.normal);
+            best.point.set(candidate.point);
+            bestFriction[0] = 1;
+        }
         if (!found[0]) {
             return;
         }
         out.blockingHit = true;
         out.friction = bestFriction[0];
         out.normal.set(best.normal);
-        if (maxClimb > 0 && best.normal.y < 1 - 1e-9) {
+        if (!onABody && maxClimb > 0 && best.normal.y < 1 - 1e-9) {
             // a step's edge or side, not its top: ground all the same, under the wheel (see the class comment)
             body.up(out.normal);
         }

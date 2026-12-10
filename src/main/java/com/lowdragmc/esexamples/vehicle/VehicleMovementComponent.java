@@ -8,7 +8,9 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.movement.MoveEnd;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.PhysicsBodyTarget;
 import com.lowdragmc.esexamples.ExampleTypes;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleAeroSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleArcadeSettings;
@@ -26,6 +28,7 @@ import com.lowdragmc.esexamples.vehicle.sim.WheelStatus;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 /**
  * A wheeled car's mover: an engine, a gearbox, a differential and steering driving wheels on springs, every number of
@@ -33,8 +36,11 @@ import org.jetbrains.annotations.Nullable;
  * component sends them), and it drives the body with them, predicted on the driver's machine and checked by the
  * server like any mover.
  *
- * <p>Moves the body itself, without the physics engine (see {@link VehicleDrivingMode}): the entity's own collision is
- * switched off, and the body's box in the chassis settings collides instead, turned as the car is turned.
+ * <p>The entity's own collision is switched off, and the body's box in the chassis settings collides instead, turned as
+ * the car is turned. On the default backend the car moves itself without the physics ({@link VehicleDrivingMode}),
+ * and its box follows it in the physics ({@link FollowerBody}), so a player cannot walk into it and a crate is pushed
+ * aside. On the physics backend ({@code Rigid Bodies} set to the physics) the box is a rigid body the physics moves
+ * ({@link VehiclePhysicsTarget}): the car bounces off a wall, and is knocked about by whatever hits it.
  *
  * <p>A correction also compares the car's heading: a car can be in the right place facing the wrong way, which shows
  * only a moment later, a long way off.
@@ -68,6 +74,12 @@ public class VehicleMovementComponent extends MovementComponent {
     private final transient VehicleRuntime runtime = new VehicleRuntime();
     private final transient WheelStatus status = new WheelStatus();
 
+    /** On the server, the box of a car moved without the physics, in the physics; null otherwise. */
+    @Nullable
+    private transient FollowerBody follower;
+
+    private final transient Quaternionf followerTurn = new Quaternionf();
+
     public static ESComponentType declare() {
         return ESComponentType.of(TYPE, VehicleMovementComponent::new).category(ExampleTypes.VEHICLE_CATEGORY);
     }
@@ -93,8 +105,69 @@ public class VehicleMovementComponent extends MovementComponent {
         }
         // the body's box collides in the mode; the entity's own box would only be in the way of it
         entity.noPhysics = true;
-        runtime.bind(entity.level(), entity);
+        runtime.bind(entity.level(), entity,
+                target() instanceof VehiclePhysicsTarget physical && physical.isFor(entity) ? physical : null);
         env.blackboard.set(VehicleRuntime.KEY, runtime);
+    }
+
+    /**
+     * Whether {@code entity} is a car's body, which gets no proxy among the level's rigid bodies: its box is there
+     * already, turned as the car is, a rigid body on the physics backend and its follower otherwise. The entity's own
+     * would be an upright box in the middle of the car, which what falls on the car would land on.
+     */
+    public static boolean isACar(Entity entity) {
+        return DrivenEntities.drivingMover(entity) instanceof VehicleMovementComponent;
+    }
+
+    /** On the physics backend, the car's body is a rigid body that turns over ({@link VehiclePhysicsTarget}). */
+    @Override
+    @Nullable
+    protected PhysicsBodyTarget createPhysicsTarget(Entity entity) {
+        return VehiclePhysicsTarget.create(entity, state);
+    }
+
+    @Override
+    public String physicsBodyName() {
+        return VehiclePhysicsTarget.NAME;
+    }
+
+    /**
+     * After the tick, on the server: a car moved without the physics has its box there all the same, following it
+     * ({@link FollowerBody}); a car in the physics is its own body.
+     */
+    @Override
+    public void updateTick(float deltaSeconds) {
+        super.updateTick(deltaSeconds);
+        Entity entity = hostEntity();
+        if (entity == null || entity.level().isClientSide) {
+            return;
+        }
+        VehicleMoveBlock block = state.peek(VehicleMoveBlock.TYPE);
+        if (movesInThePhysics() || block == null || !block.placed || !ownsTarget()) {
+            dropFollower();
+            return;
+        }
+        if (follower == null || !follower.isFor(entity)) {
+            dropFollower();
+            follower = FollowerBody.create(entity, followerTurn.set(block.rotation));
+            if (follower == null) {
+                return;
+            }
+        }
+        follower.follow(simulation().config().chassis, followerTurn.set(block.rotation), block.linearVelocity);
+    }
+
+    @Override
+    public void onDisable() {
+        super.onDisable();
+        dropFollower();
+    }
+
+    private void dropFollower() {
+        if (follower != null) {
+            follower.destroy();
+            follower = null;
+        }
     }
 
     @Override

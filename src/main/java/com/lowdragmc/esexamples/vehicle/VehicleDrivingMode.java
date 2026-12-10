@@ -32,8 +32,10 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
 /**
- * A car driven without a physics engine: the wheels, engine and gearbox are the car's simulation, and the body is
- * moved here, as a rigid body of its own that slides along whatever it meets.
+ * A car driven: the wheels, engine and gearbox are the car's simulation. On the physics backend the body is a rigid
+ * body of the level's physics, and the frame only hands the driver's controls to the steps after it, which put the
+ * car's forces on the body ({@link VehiclePhysicsTarget}). Otherwise the body is moved here, without the physics, as a
+ * rigid body of its own that slides along whatever it meets; the rest of this is about that one.
  *
  * <p>Each tick, three steps of a sixtieth of a second, as the physics engine would take: the simulation probes the
  * wheels and works out every force, the body is integrated under them and gravity, the suspension's hard stops push it
@@ -136,6 +138,18 @@ public class VehicleDrivingMode implements MovementMode {
         proposed.angularPitch = 0f;
         proposed.angularRoll = 0f;
         VehicleRuntime rt = env.blackboard.tryGet(VehicleRuntime.KEY, VehicleRuntime.class);
+        VehiclePhysicsTarget physical = rt == null ? null : rt.physical();
+        if (physical != null) {
+            // a body in the physics, which the steps after the frame move: the frame hands them the controls
+            if (rt.bound() && input.dt > 1e-6f) {
+                try {
+                    drivePhysics(rt, physical, state, input, settings);
+                } finally {
+                    rt.releaseObstacles();
+                }
+            }
+            return;
+        }
         if (rt == null || !rt.bound() || !MovementUtils.isWorldUp(env.up) || input.dt <= 1e-6f) {
             // a copy that cannot see the world, or a world turned on its side, which the car does not drive in
             state.velocity.zero();
@@ -206,29 +220,7 @@ public class VehicleDrivingMode implements MovementMode {
             return;
         }
 
-        // the driver's request, once a tick
-        VehicleIntent intent = input.peekIntentBlock(VehicleIntent.TYPE);
-        if (intent == null) {
-            intent = VehicleIntent.TYPE.defaults();
-        }
-        RawInputs raw = rt.raw;
-        raw.throttle = intent.throttle;
-        raw.brake = intent.brake;
-        raw.steering = intent.steering;
-        raw.pitch = intent.pitch;
-        raw.roll = intent.roll;
-        raw.yaw = intent.yaw;
-        raw.handbrake = intent.handbrake;
-        // a lever changes one gear as it goes down, however long it is held
-        raw.gearUp = intent.gearUp && !block.gearUpHeld;
-        raw.gearDown = intent.gearDown && !block.gearDownHeld;
-        block.gearUpHeld = intent.gearUp;
-        block.gearDownHeld = intent.gearDown;
-        raw.parked = intent.parked;
-        if (intent.targetGear != VehicleIntent.NO_GEAR) {
-            sim.requestGear(st, intent.targetGear);
-        }
-        sim.updateInputs(st, raw, b, gravity, input.dt, rt.control);
+        sim.updateInputs(st, readControls(rt, sim, block, input), b, gravity, input.dt, rt.control);
 
         if (st.sleeping && groundMoved(sim, st, b, rt)) {
             st.wake();
@@ -268,6 +260,78 @@ public class VehicleDrivingMode implements MovementMode {
         proposed.angularYaw = MovementUtils.wrapDegrees(rt.angles.x - state.yaw) / dt;
         proposed.angularPitch = MovementUtils.wrapDegrees(rt.angles.y - state.pitch) / dt;
         proposed.angularRoll = MovementUtils.wrapDegrees(rt.angles.z - state.roll) / dt;
+    }
+
+    /**
+     * A car the physics moves: the body read as the frame's start left it, the driver's request turned into the
+     * controls as the car applies them, sleep settled with the physics, and all of it handed to the steps after the
+     * frame, which put the car's forces on the body ({@link VehiclePhysicsTarget}). The car's first frame puts its
+     * springs where the ground holds them, as the kinematic car's does.
+     *
+     * @implNote Unreal's {@code ProcessSleeping} starts from whether the physics has the body awake: a body it woke (a
+     *     hit) wakes the car, one it put to sleep puts the car to sleep; and the car's own decision puts the body to
+     *     sleep or wakes it ({@code SetSleeping}).
+     */
+    private static void drivePhysics(VehicleRuntime rt, VehiclePhysicsTarget physical, MoveState state,
+            MoveInput input, SharedSettings settings) {
+        VehicleSimulation sim = rt.simulation(settings, true);
+        VehicleConfig config = sim.config();
+        VehicleMoveBlock block = state.block(VehicleMoveBlock.TYPE);
+        block.fit(config.wheels.size());
+        VehicleState st = block.sim;
+        physical.fit(sim);
+        BodyState b = rt.body.state;
+        physical.read(b);
+        Vector3d gravity = rt.gravity.set(VehiclePhysicsTarget.GRAVITY);
+        boolean placing = !block.placed;
+        block.placed = true;
+        rt.gatherBlocks(b.position.x, b.position.y, b.position.z, reach(config, b.linearVelocity, input.dt), true);
+        if (placing) {
+            physical.seed(block);
+            sim.placeOnGround(st, b, rt.blocks());
+        }
+        if (physical.isAwake()) {
+            if (st.sleeping) {
+                st.wake();
+            }
+        } else {
+            st.sleeping = true;
+        }
+        sim.updateInputs(st, readControls(rt, sim, block, input), b, gravity, input.dt, rt.control);
+        if (st.sleeping && groundMoved(sim, st, b, rt)) {
+            st.wake();
+        }
+        physical.setAwake(!st.sleeping);
+        physical.frame(sim, block, rt.control, rt.blocks());
+    }
+
+    /**
+     * The driver's request, once a tick, as the simulation takes it: a gear lever changes one gear as it goes down,
+     * however long it is held, and a gear asked for by number is asked of the gearbox.
+     */
+    private static RawInputs readControls(VehicleRuntime rt, VehicleSimulation sim, VehicleMoveBlock block,
+            MoveInput input) {
+        VehicleIntent intent = input.peekIntentBlock(VehicleIntent.TYPE);
+        if (intent == null) {
+            intent = VehicleIntent.TYPE.defaults();
+        }
+        RawInputs raw = rt.raw;
+        raw.throttle = intent.throttle;
+        raw.brake = intent.brake;
+        raw.steering = intent.steering;
+        raw.pitch = intent.pitch;
+        raw.roll = intent.roll;
+        raw.yaw = intent.yaw;
+        raw.handbrake = intent.handbrake;
+        raw.gearUp = intent.gearUp && !block.gearUpHeld;
+        raw.gearDown = intent.gearDown && !block.gearDownHeld;
+        block.gearUpHeld = intent.gearUp;
+        block.gearDownHeld = intent.gearDown;
+        raw.parked = intent.parked;
+        if (intent.targetGear != VehicleIntent.NO_GEAR) {
+            sim.requestGear(block.sim, intent.targetGear);
+        }
+        return raw;
     }
 
     /**

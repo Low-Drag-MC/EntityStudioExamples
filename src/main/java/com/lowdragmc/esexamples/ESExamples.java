@@ -2,6 +2,8 @@ package com.lowdragmc.esexamples;
 
 import com.lowdragmc.esexamples.client.ExamplesClient;
 import com.lowdragmc.esexamples.vehicle.VehicleAccessors;
+import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
+import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -19,6 +21,7 @@ public final class ESExamples {
     public ESExamples(IEventBus modBus, ModContainer container) {
         // before anything is loaded that holds them, as EntityStudio registers its own from its constructor
         VehicleAccessors.register();
+        EntityShapes.exclude(VehicleMovementComponent::isACar);
         // queued work runs in mod order, so EntityStudio's registries are set up by the time ours go in
         modBus.addListener(FMLCommonSetupEvent.class, event -> event.enqueueWork(ExampleTypes::register));
         if (FMLEnvironment.dist.isClient()) {

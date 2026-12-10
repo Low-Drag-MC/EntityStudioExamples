@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.core.movement.sweep.BoxList;
 import com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox;
 import com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover;
 import com.lowdragmc.entitystudio.core.movement.sweep.SweepHit;
-import com.lowdragmc.entitystudio.runtime.movement.base.MineBox3DObstacles;
 import com.lowdragmc.esexamples.vehicle.sim.BlockBoxes;
 import com.lowdragmc.esexamples.vehicle.sim.ControlInputs;
 import com.lowdragmc.esexamples.vehicle.sim.RawInputs;
@@ -21,7 +20,15 @@ import com.lowdragmc.esexamples.vehicle.sim.VehicleSimulation;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleSteeringSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleTransmissionSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleWheelsSettings;
+import com.lowdragmc.esexamples.vehicle.sim.SweepMath;
 import com.lowdragmc.esexamples.vehicle.sim.WheelHit;
+import com.lowdragmc.minebox3d.mc.LevelPhysics;
+import com.lowdragmc.minebox3d.mc.entity.EntityCollisions;
+import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
+import com.lowdragmc.minebox3d.physics.Body;
+import com.lowdragmc.minebox3d.physics.CastHits;
+import com.lowdragmc.minebox3d.physics.Geometry;
+import com.lowdragmc.minebox3d.physics.PhysicsWorld;
 import java.util.Arrays;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -36,7 +43,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
 /**
@@ -76,8 +85,28 @@ public final class VehicleRuntime {
     private double originX;
     private double originY;
     private double originZ;
-    private final BlockBoxes blocks = this::collect;
+    private final BlockBoxes blocks = new BlockBoxes() {
+        @Override
+        public void collect(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,
+                Visitor visitor) {
+            VehicleRuntime.this.collect(minX, minY, minZ, maxX, maxY, maxZ, visitor);
+        }
+
+        @Override
+        public boolean probeBodies(Vector3dc start, Vector3dc end, double radius, SweepMath.Hit out) {
+            return VehicleRuntime.this.probeBodies(start, end, radius, out);
+        }
+    };
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+
+    // ---- the rigid bodies, asked of the physics as the wheels probe
+    /** Whether the wheels stand on the bodies the physics moves, as well as on those that do not move by themselves. */
+    private boolean wheelsMeetMovingBodies;
+
+    private final CastHits bodyHits = new CastHits();
+    private final Vector3f hitNormal = new Vector3f();
+    private final Vector3d hitPoint = new Vector3d();
+    private static final Quaternionfc UNTURNED = new Quaternionf();
 
     // ---- the car as its settings stand
     @Nullable
@@ -105,14 +134,29 @@ public final class VehicleRuntime {
     final Vector3f angles = new Vector3f();
     final Vector3f delta = new Vector3f();
 
-    /** For this tick, the body the car is and the level it is in. */
-    public void bind(Level level, Entity entity) {
+    @Nullable
+    private VehiclePhysicsTarget physical;
+
+    /**
+     * For this tick, the body the car is, the level it is in, and on the physics backend the rigid body that moves it.
+     */
+    public void bind(Level level, Entity entity, @Nullable VehiclePhysicsTarget physical) {
         this.level = level;
         this.entity = entity;
+        this.physical = physical;
     }
 
     boolean bound() {
         return level != null && entity != null;
+    }
+
+    /**
+     * The rigid body the physics moves the car as, on the physics backend; null for a car moved without it. The mode's
+     * executor is the mover's wrapper round its target, not the target, so the mover says which it is.
+     */
+    @Nullable
+    VehiclePhysicsTarget physical() {
+        return physical;
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -178,13 +222,43 @@ public final class VehicleRuntime {
     // the world
 
     /**
-     * Gathers what is solid in the box around {@code (x, y, z)} out to {@code reach}: block collision shapes as the
-     * car's body sees them, each with its friction, and the shapes of the entities a body may stand on. Then lays the
-     * same out for the body's sweeps, relative to that point, with the world border and the rigid bodies.
+     * Gathers for a car moved without the physics what is solid in the box around {@code (x, y, z)} out to
+     * {@code reach}: block collision shapes as the car's body sees them, each with its friction, and the shapes of the
+     * entities a body may stand on. Then lays the same out for the body's sweeps, relative to that point, with the world
+     * border and the rigid bodies that stop it ({@link RigidWalls}).
      */
     void gather(double x, double y, double z, double reach) {
-        boxCount = 0;
+        // the bodies the physics moves are pushed aside by the car's own (FollowerBody), not driven onto
+        gatherBlocks(x, y, z, reach, false);
         obstacles.clear();
+        Level level = this.level;
+        Entity entity = this.entity;
+        if (level == null || entity == null) {
+            return;
+        }
+        AABB region = new AABB(x - reach, y - reach, z - reach, x + reach, y + reach, z + reach);
+        for (int i = 0; i < boxCount; i++) {
+            int at = i * 7;
+            obstacles.add(boxes[at] - x, boxes[at + 1] - y, boxes[at + 2] - z, boxes[at + 3] - x, boxes[at + 4] - y,
+                    boxes[at + 5] - z);
+        }
+        WorldBorder border = level.getWorldBorder();
+        if (border.isInsideCloseToBorder(entity, region)) {
+            border.getCollisionShape().forAllBoxes((a, b, c, d, e, f) ->
+                    obstacles.add(a - x, b - y, c - z, d - x, e - y, f - z));
+        }
+        obstacles.setExtra(RigidWalls.at(level, x, y, z, entity));
+    }
+
+    /**
+     * Gathers what is solid in the box around {@code (x, y, z)} out to {@code reach} for the wheels' probes alone: block
+     * collision shapes as the car's body sees them, each with its friction, and the shapes of the entities a body may
+     * stand on. The rigid bodies round the car are asked of the physics as the wheels probe: every one when
+     * {@code meetMovingBodies}, otherwise only those that do not move by themselves.
+     */
+    void gatherBlocks(double x, double y, double z, double reach, boolean meetMovingBodies) {
+        wheelsMeetMovingBodies = meetMovingBodies;
+        boxCount = 0;
         originX = x;
         originY = y;
         originZ = z;
@@ -237,24 +311,12 @@ public final class VehicleRuntime {
         for (VoxelShape shape : level.getEntityCollisions(entity, region)) {
             shape.forAllBoxes((a, b, c, d, e, f) -> add(a, b, c, d, e, f, 1.0));
         }
-
-        for (int i = 0; i < boxCount; i++) {
-            int at = i * 7;
-            obstacles.add(boxes[at] - x, boxes[at + 1] - y, boxes[at + 2] - z, boxes[at + 3] - x, boxes[at + 4] - y,
-                    boxes[at + 5] - z);
-        }
-        WorldBorder border = level.getWorldBorder();
-        if (border.isInsideCloseToBorder(entity, region)) {
-            border.getCollisionShape().forAllBoxes((a, b, c, d, e, f) ->
-                    obstacles.add(a - x, b - y, c - z, d - x, e - y, f - z));
-        }
-        obstacles.setExtra(MineBox3DObstacles.at(level, x, y, z, null, entity));
     }
 
     /** Done with this tick's sweeps: the rigid bodies' source holds the level only while a move is under way. */
     void releaseObstacles() {
         obstacles.setExtra(null);
-        MineBox3DObstacles.release();
+        RigidWalls.release();
     }
 
     /** Where the body's sweeps measure from: the point {@link #gather} gathered around. */
@@ -270,9 +332,64 @@ public final class VehicleRuntime {
         return originZ;
     }
 
-    /** The gathered blocks, for the wheels' probes. */
+    /** The gathered blocks, and the rigid bodies round the car as {@link #gatherBlocks} said, for the wheels' probes. */
     BlockBoxes blocks() {
         return blocks;
+    }
+
+    /**
+     * The nearest rigid body a wheel's probe meets, besides the car's own: a ball of {@code radius} cast from
+     * {@code start} to {@code end}, or a ray. What the probe starts in or touches is not met, as a block it starts in
+     * is not.
+     */
+    private boolean probeBodies(Vector3dc start, Vector3dc end, double radius, SweepMath.Hit out) {
+        Level level = this.level;
+        Entity entity = this.entity;
+        LevelPhysics physics = level == null ? null : LevelPhysics.existing(level);
+        if (entity == null || physics == null || !physics.world().isOpen()) {
+            return false;
+        }
+        PhysicsWorld world = physics.world();
+        try (PhysicsWorld.Use use = world.tryUse()) {
+            if (use == null) {
+                return false;
+            }
+            float tx = (float) (end.x() - start.x());
+            float ty = (float) (end.y() - start.y());
+            float tz = (float) (end.z() - start.z());
+            int count = radius > 0
+                    ? world.castShape(new Geometry.Sphere(0, 0, 0, (float) radius), start.x(), start.y(), start.z(),
+                            UNTURNED, tx, ty, tz, EntityCollisions.FILTER, bodyHits)
+                    : world.castRay(start.x(), start.y(), start.z(), tx, ty, tz, EntityCollisions.FILTER, bodyHits);
+            long own = EntityShapes.tagOf(entity);
+            int best = -1;
+            for (int i = 0; i < count; i++) {
+                Body body = bodyHits.body(i);
+                if (body == null
+                        || bodyHits.isTerrain(i)
+                        || bodyHits.fraction(i) <= 0
+                        || body.tag() == own
+                        || body.ignoredTag() == own
+                        || !wheelsMeetMovingBodies && RigidWalls.movedByThePhysics(body)) {
+                    continue;
+                }
+                if (best < 0 || bodyHits.fraction(i) < bodyHits.fraction(best)) {
+                    best = i;
+                }
+            }
+            if (best < 0) {
+                return false;
+            }
+            out.t = bodyHits.fraction(best);
+            bodyHits.normal(best, hitNormal);
+            out.normal.set(hitNormal.x, hitNormal.y, hitNormal.z);
+            if (out.normal.lengthSquared() < 1e-12) {
+                return false;
+            }
+            out.normal.normalize();
+            out.point.set(bodyHits.point(best, hitPoint));
+            return true;
+        }
     }
 
     private void collect(double minX, double minY, double minZ, double maxX, double maxY, double maxZ,

@@ -56,9 +56,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class VehicleGameTest {
 
     /** The floor's top, in the test's blocks; the car stands on it. */
-    private static final int GROUND = 2;
+    static final int GROUND = 2;
 
-    private static final BlockPos START = new BlockPos(2, GROUND, 2);
+    static final BlockPos START = new BlockPos(2, GROUND, 2);
 
     private VehicleGameTest() {}
 
@@ -255,9 +255,15 @@ public final class VehicleGameTest {
      * which is about three times a real car's.
      */
     static StudioEntity car(GameTestHelper helper, Consumer<VehicleMovementComponent> tune) {
+        return car(helper, 0f, tune);
+    }
+
+    /** {@link #car(GameTestHelper, Consumer)} facing {@code yaw}, degrees: 0 is south, 90 west. */
+    static StudioEntity car(GameTestHelper helper, float yaw, Consumer<VehicleMovementComponent> tune) {
         ExampleTypes.register();
         arena(helper);
         StudioEntity car = helper.spawn(ESEntities.STUDIO_ENTITY.get(), START);
+        car.setYRot(yaw);
         ExampleTests.giveBody(car, () -> {
             ESObject root = new ESObject("Car");
             VehicleMovementComponent mover = new VehicleMovementComponent();
@@ -389,13 +395,13 @@ public final class VehicleGameTest {
     }
 
     /** Takes the floor and everything on it away again, then passes. */
-    private static void finish(GameTestHelper helper) {
+    static void finish(GameTestHelper helper) {
         clear(helper);
         helper.succeed();
     }
 
     /** Takes the floor and everything on it away again. */
-    private static void clear(GameTestHelper helper) {
+    static void clear(GameTestHelper helper) {
         for (int x = -14; x <= 8; x++) {
             for (int z = -4; z <= 24; z++) {
                 for (int y = GROUND - 1; y <= GROUND + 3; y++) {
