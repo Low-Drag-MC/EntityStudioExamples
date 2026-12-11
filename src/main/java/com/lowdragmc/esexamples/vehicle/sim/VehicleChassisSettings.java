@@ -8,16 +8,14 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.joml.Vector3f;
 
 /**
- * The car's body: mass, size, air drag, when it may fall asleep, which systems run, and how high a step its wheels
- * climb.
+ * The car's body: mass, air drag, when it may fall asleep, which systems run, and how high a step its wheels climb. Its
+ * shape is not here: it is the colliders of the rigid body on the car's prefab, which its inertia and centre of mass
+ * come from as well, this mass and these scales over them ({@link VehicleMassProperties#over}).
  *
  * @implNote Unreal {@code UChaosVehicleMovementComponent} vehicle setup (defaults
  *     ChaosVehicleMovementComponent.cpp:601-649) and the system switches of
- *     {@code UChaosWheeledVehicleMovementComponent} (ChaosWheeledVehicleMovementComponent.cpp:1125-1141). Unreal
- *     takes the inertia and centre of mass from the body's collision shapes; here they come from a box of
- *     {@link #chassisWidth} x {@link #chassisHeight} x {@link #chassisLength} (see {@link VehicleMassProperties}), so
- *     {@link #chassisLength} is ours. So is {@link #maxClimb}, see {@link WheelProbe}, and the collision box, which
- *     stands in for the body's collision shapes where the body is moved without a physics engine.
+ *     {@code UChaosWheeledVehicleMovementComponent} (ChaosWheeledVehicleMovementComponent.cpp:1125-1141); its width and
+ *     height are only the air's ({@code ComputeConstants}, :1653). {@link #maxClimb} is ours, see {@link WheelProbe}.
  */
 public class VehicleChassisSettings implements MovementSettings {
 
@@ -48,10 +46,6 @@ public class VehicleChassisSettings implements MovementSettings {
     @Configurable(name = "es_examples.vehicle.chassis.height", tips = "es_examples.vehicle.chassis.height.tips")
     @ConfigNumber(range = {0.01, 100}, wheel = 0.05)
     public float chassisHeight = 1.4f;
-
-    @Configurable(name = "es_examples.vehicle.chassis.length", tips = "es_examples.vehicle.chassis.length.tips")
-    @ConfigNumber(range = {0.01, 100}, wheel = 0.05)
-    public float chassisLength = 4f;
 
     @Configurable(name = "es_examples.vehicle.chassis.drag_coefficient",
             tips = "es_examples.vehicle.chassis.drag_coefficient.tips")
@@ -93,19 +87,6 @@ public class VehicleChassisSettings implements MovementSettings {
     @ConfigNumber(range = {0, 2}, wheel = 0.05)
     public float maxClimb = 0.5f;
 
-    /**
-     * The box the body collides as, from its origin in its own frame (x left, y up, z forward): one corner and the
-     * other. Its bottom is no lower than {@link #maxClimb} above the ground, or the front of the body meets a step
-     * before the wheels can climb it.
-     */
-    @Configurable(name = "es_examples.vehicle.chassis.collision_min",
-            tips = "es_examples.vehicle.chassis.collision_min.tips")
-    public Vector3f collisionMin = new Vector3f(-0.9f, 0.5f, -2f);
-
-    @Configurable(name = "es_examples.vehicle.chassis.collision_max",
-            tips = "es_examples.vehicle.chassis.collision_max.tips")
-    public Vector3f collisionMax = new Vector3f(0.9f, 1.4f, 2f);
-
     @Override
     public MovementSettingsType<?> type() {
         return TYPE;
@@ -125,7 +106,6 @@ public class VehicleChassisSettings implements MovementSettings {
             inertiaTensorScale.set(from.inertiaTensorScale);
             chassisWidth = from.chassisWidth;
             chassisHeight = from.chassisHeight;
-            chassisLength = from.chassisLength;
             dragCoefficient = from.dragCoefficient;
             downforceCoefficient = from.downforceCoefficient;
             sleepThreshold = from.sleepThreshold;
@@ -135,8 +115,6 @@ public class VehicleChassisSettings implements MovementSettings {
             mechanicalSimEnabled = from.mechanicalSimEnabled;
             legacyWheelFrictionPosition = from.legacyWheelFrictionPosition;
             maxClimb = from.maxClimb;
-            collisionMin.set(from.collisionMin);
-            collisionMax.set(from.collisionMax);
         }
     }
 }

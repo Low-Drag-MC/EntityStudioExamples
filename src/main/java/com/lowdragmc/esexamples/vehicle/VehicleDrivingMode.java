@@ -12,8 +12,6 @@ import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
-import com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox;
-import com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.esexamples.vehicle.sim.BodyState;
 import com.lowdragmc.esexamples.vehicle.sim.RawInputs;
@@ -39,9 +37,9 @@ import org.joml.Vector3d;
  *
  * <p>Each tick, three steps of a sixtieth of a second, as the physics engine would take: the simulation probes the
  * wheels and works out every force, the body is integrated under them and gravity, the suspension's hard stops push it
- * out of the ground, and the body's box is swept through the blocks to where it may go. A turn that would put the box
- * into something is not taken. Then the whole tick's move goes to the executor, which moves the entity, and the turn
- * to the solver, which turns the mover.
+ * out of the ground, and the body's colliders (its rigid body's, as boxes) are swept through the blocks to where they
+ * may go. A turn that would put them into something is not taken. Then the whole tick's move goes to the executor,
+ * which moves the entity, and the turn to the solver, which turns the mover.
  *
  * <p>What carries from tick to tick is the mover's state, the body's exact turn and spin included
  * ({@link VehicleMoveBlock}), so a replay drives the same car again. Whatever changed the mover from outside since the
@@ -53,8 +51,8 @@ import org.joml.Vector3d;
  * @implNote Unreal has no kinematic vehicle: its car is a rigid body the physics engine moves, and the simulation
  *     only adds forces ({@code UChaosVehicleSimulation::TickVehicle}). The three steps and the order inside each are
  *     the physics engine's ({@code p.Chaos.Vehicles...} at its default 60 Hz fixed step; the forces before the
- *     integration, the suspension's constraint after). The body's sweep is ES's for a body standing any way up
- *     ({@link OrientedMover}).
+ *     integration, the suspension's constraint after). The body's sweep is ES's for a box standing any way up
+ *     ({@code OrientedMover}), for several boxes at once ({@link VehicleSweep}).
  */
 public class VehicleDrivingMode implements MovementMode {
 
@@ -172,6 +170,7 @@ public class VehicleDrivingMode implements MovementMode {
             MoveExecutor executor,
             MoveExecutor.SweepResult scratch) {
         VehicleSimulation sim = rt.simulation(settings, true);
+        rt.weigh(sim);
         VehicleConfig config = sim.config();
         VehicleMoveBlock block = state.block(VehicleMoveBlock.TYPE);
         block.fit(config.wheels.size());
@@ -211,7 +210,7 @@ public class VehicleDrivingMode implements MovementMode {
         b.linearVelocity.set(block.linearVelocity);
         b.angularVelocity.set(block.angularVelocity);
 
-        rt.gather(b.position.x, b.position.y, b.position.z, reach(config, b.linearVelocity, input.dt));
+        rt.gather(b.position.x, b.position.y, b.position.z, reach(rt, config, b.linearVelocity, input.dt));
 
         // A car's first tick puts it down and moves nothing. A loaded car's tree runs once before its save is poured
         // in; a step then would move it from a car at rest, and the save would carry on from the wrong place.
@@ -244,7 +243,7 @@ public class VehicleDrivingMode implements MovementMode {
             rt.stepRotation.set(b.rotation);
             body.integrate(gravity, VehicleSimulation.STEP);
             sim.solveHardStops(st, body, VehicleSimulation.STEP);
-            collide(config.chassis, rt, b);
+            collide(rt, b);
         }
 
         // the tick's move to the world, and the body's turn to the solver
@@ -279,13 +278,13 @@ public class VehicleDrivingMode implements MovementMode {
         VehicleMoveBlock block = state.block(VehicleMoveBlock.TYPE);
         block.fit(config.wheels.size());
         VehicleState st = block.sim;
-        physical.fit(sim);
+        rt.weigh(sim);
         BodyState b = rt.body.state;
         physical.read(b);
         Vector3d gravity = rt.gravity.set(VehiclePhysicsTarget.GRAVITY);
         boolean placing = !block.placed;
         block.placed = true;
-        rt.gatherBlocks(b.position.x, b.position.y, b.position.z, reach(config, b.linearVelocity, input.dt), true);
+        rt.gatherBlocks(b.position.x, b.position.y, b.position.z, reach(rt, config, b.linearVelocity, input.dt), true);
         if (placing) {
             physical.seed(block);
             sim.placeOnGround(st, b, rt.blocks());
@@ -335,15 +334,15 @@ public class VehicleDrivingMode implements MovementMode {
     }
 
     /**
-     * Sweeps the body's box from where the step began to where the integration put it, keeping what the blocks allow.
-     * A turn that would put the box further into something than it already was is not taken, and the spin stops: the
-     * box is swept, not turned, so a turn into a wall would go straight through it.
+     * Sweeps the body's colliders from where the step began to where the integration put it, keeping what the blocks
+     * allow. A turn that would put them further into something than they already were is not taken, and the spin
+     * stops: they are swept, not turned, so a turn into a wall would go straight through it.
      */
-    private static void collide(VehicleChassisSettings chassis, VehicleRuntime rt, BodyState b) {
+    private static void collide(VehicleRuntime rt, BodyState b) {
         // the centre of mass as the integration left it, to put the origin back around it if the turn is refused
         b.centerOfMassWorld(rt.com);
-        double before = penetration(chassis, rt, rt.stepStart, rt.stepRotation);
-        double after = penetration(chassis, rt, rt.stepStart, b.rotation);
+        double before = place(rt, rt.stepStart, rt.stepRotation).penetration(rt.obstacles);
+        double after = place(rt, rt.stepStart, b.rotation).penetration(rt.obstacles);
         if (after > before + TURN_PENETRATION) {
             b.rotation.set(rt.stepRotation);
             b.angularVelocity.zero();
@@ -354,9 +353,8 @@ public class VehicleDrivingMode implements MovementMode {
         double dx = b.position.x - rt.stepStart.x;
         double dy = b.position.y - rt.stepStart.y;
         double dz = b.position.z - rt.stepStart.z;
-        OrientedBox box = place(chassis, rt, rt.stepStart, b.rotation);
-        OrientedMover.Result result = rt.moved;
-        OrientedMover.move(box, rt.obstacles, dx, dy, dz, 0.0, false, result);
+        VehicleSweep result = place(rt, rt.stepStart, b.rotation);
+        result.move(rt.obstacles, dx, dy, dz);
         double bx = dx - result.mx;
         double by = dy - result.my;
         double bz = dz - result.mz;
@@ -380,47 +378,10 @@ public class VehicleDrivingMode implements MovementMode {
         return velocity > 0 ? Math.max(0, Math.min(velocity, kept)) : Math.min(0, Math.max(velocity, kept));
     }
 
-    /** How deep the box of a body at {@code origin} turned by {@code rotation} is in what it touches; 0 when free. */
-    private static double penetration(VehicleChassisSettings chassis, VehicleRuntime rt, Vector3d origin,
-            Quaterniond rotation) {
-        OrientedBox box = place(chassis, rt, origin, rotation);
-        if (!rt.obstacles.sweep(box, 0.0, 0.0, 0.0, rt.hit) || !rt.hit.startPenetrating) {
-            return 0.0;
-        }
-        return rt.hit.depth;
-    }
-
-    /** The body's box for a body at {@code origin} turned by {@code rotation}, relative to the gathered point. */
-    private static OrientedBox place(VehicleChassisSettings chassis, VehicleRuntime rt, Vector3d origin,
-            Quaterniond rotation) {
-        OrientedBox box = rt.box;
-        Vector3d axis = rt.scratch;
-        rotation.transform(axis.set(1, 0, 0));
-        box.axes[0] = axis.x;
-        box.axes[1] = axis.y;
-        box.axes[2] = axis.z;
-        rotation.transform(axis.set(0, 1, 0));
-        box.axes[3] = axis.x;
-        box.axes[4] = axis.y;
-        box.axes[5] = axis.z;
-        rotation.transform(axis.set(0, 0, 1));
-        box.axes[6] = axis.x;
-        box.axes[7] = axis.y;
-        box.axes[8] = axis.z;
-        float minX = Math.min(chassis.collisionMin.x, chassis.collisionMax.x);
-        float minY = Math.min(chassis.collisionMin.y, chassis.collisionMax.y);
-        float minZ = Math.min(chassis.collisionMin.z, chassis.collisionMax.z);
-        float maxX = Math.max(chassis.collisionMin.x, chassis.collisionMax.x);
-        float maxY = Math.max(chassis.collisionMin.y, chassis.collisionMax.y);
-        float maxZ = Math.max(chassis.collisionMin.z, chassis.collisionMax.z);
-        box.e0 = (maxX - minX) * 0.5;
-        box.e1 = (maxY - minY) * 0.5;
-        box.e2 = (maxZ - minZ) * 0.5;
-        rotation.transform(axis.set((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5));
-        box.x = origin.x - rt.originX() + axis.x;
-        box.y = origin.y - rt.originY() + axis.y;
-        box.z = origin.z - rt.originZ() + axis.z;
-        return box;
+    /** The body's colliders for a body at {@code origin} turned by {@code rotation}, relative to the gathered point. */
+    private static VehicleSweep place(VehicleRuntime rt, Vector3d origin, Quaterniond rotation) {
+        return rt.sweep.place(rt.shape, origin.x - rt.originX(), origin.y - rt.originY(), origin.z - rt.originZ(),
+                rotation);
     }
 
     /**
@@ -446,12 +407,12 @@ public class VehicleDrivingMode implements MovementMode {
     }
 
     /**
-     * How far around the body the blocks are gathered: past its box and its wheels at their lowest, plus however far
-     * it may go in a tick at the speed it starts with, twice over for what the tick may add.
+     * How far around the body the blocks are gathered: past its colliders and its wheels at their lowest, plus however
+     * far it may go in a tick at the speed it starts with, twice over for what the tick may add.
      */
-    private static double reach(VehicleConfig config, Vector3d velocity, float dt) {
+    private static double reach(VehicleRuntime rt, VehicleConfig config, Vector3d velocity, float dt) {
         VehicleChassisSettings chassis = config.chassis;
-        double far = Math.max(chassis.collisionMin.length(), chassis.collisionMax.length());
+        double far = rt.shape.reach;
         for (WheelSetup w : config.wheels) {
             far = Math.max(far, w.restPosition.length() + w.wheelRadius + w.maxLength() + chassis.maxClimb);
         }

@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
@@ -63,6 +64,7 @@ import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -476,7 +478,38 @@ public final class VehicleAssets {
         bumper(root);
         flipReset(root);
         tyreEffects(root, mover.settings().get(VehicleWheelsSettings.TYPE).wheels);
+        // after the mover: a body that follows the car goes where this tick's move put it
+        body(root);
         return root;
+    }
+
+    /**
+     * The car's body to the physics: a rigid body at the root, and under it the car's shape in three boxes, the body
+     * from bumper to bumper, the nose under the lamps and the cabin, half a block up whatever the scale so that a half
+     * slab goes under it, as the wheels climb one. On the physics backend the mover takes it as the car's body, which
+     * the physics moves; otherwise it follows the car, so a player cannot walk into the car and a crate is pushed aside,
+     * and the car sweeps the same boxes through the world itself.
+     */
+    static void body(ESObject root) {
+        ESObject collision = new ESObject("collision");
+        // on the real car, in the model's frame (front -Z): half its width, bottom and top, front and back
+        float bottom = 0.5f / MODEL_SCALE;
+        collision.addComponent(box(1.1f, bottom, 0.77f, -2.14f, 1.91f));
+        collision.addComponent(box(1.06f, bottom, 0.6f, -2.4f, -2.14f));
+        collision.addComponent(box(0.83f, 0.77f, 1.14f, -0.91f, 1.54f));
+        root.addChild(collision);
+        root.addComponent(new RigidBodyComponent());
+    }
+
+    /** A box of the car's body, given on the real car; made at the model's scale. */
+    private static ColliderComponent box(float halfWidth, float bottom, float top, float front, float back) {
+        ColliderComponent box = ColliderComponent.withProfile(
+                CollisionProfiles.PHYSICS_ACTOR,
+                EsShape.box(halfWidth * MODEL_SCALE, (top - bottom) * 0.5f * MODEL_SCALE,
+                        (back - front) * 0.5f * MODEL_SCALE),
+                false);
+        box.offset().set(0f, (bottom + top) * 0.5f * MODEL_SCALE, (front + back) * 0.5f * MODEL_SCALE);
+        return box;
     }
 
     /**
@@ -686,18 +719,17 @@ public final class VehicleAssets {
     static void tune(VehicleMovementComponent mover) {
         VehicleChassisSettings chassis = mover.settings().get(VehicleChassisSettings.TYPE);
         chassis.mass = 1500;
-        // the real car's: these are its frontal area for the drag and its box for the turning inertia, which grown
-        // would make a car of the same mass slower and heavier to turn
+        // the real car's frontal area for the drag, which grown would make the car slower
         chassis.chassisWidth = 2.2f;
         chassis.chassisHeight = 1.15f;
-        chassis.chassisLength = 4.36f;
+        // its body's boxes are the real car's grown, which at the same mass would turn as much heavier as the square of
+        // the growth: the real car's turning
+        float real = 1f / (MODEL_SCALE * MODEL_SCALE);
+        chassis.inertiaTensorScale.set(real, real, real);
         chassis.dragCoefficient = 0.31f;
         chassis.centerOfMassOverrideEnabled = true;
         // between the axles, a little above the wheels' centres
         chassis.centerOfMassOverride.set(0f, 0.5f * MODEL_SCALE, 0.09f * MODEL_SCALE);
-        // half a block up whatever the scale, so a half slab goes under it
-        chassis.collisionMin.set(-1.05f * MODEL_SCALE, 0.5f, -1.9f * MODEL_SCALE);
-        chassis.collisionMax.set(1.05f * MODEL_SCALE, 1.15f * MODEL_SCALE, 2.38f * MODEL_SCALE);
 
         VehicleEngineSettings engine = mover.settings().get(VehicleEngineSettings.TYPE);
         engine.torqueCurve = Curves.of(0, 300, 1000, 450, 3500, 750, 6000, 700, 7000, 600);

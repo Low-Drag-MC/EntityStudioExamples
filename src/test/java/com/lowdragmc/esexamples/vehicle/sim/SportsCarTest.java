@@ -147,7 +147,7 @@ class SportsCarTest {
     void halfSlabIsClimbedGraduallyByTheHardStop() {
         VehicleConfig config = TestCars.sportsCar(SweepShape.SPHERECAST);
         BlockBoxes world = TestCars.floorWith(1, new double[] {-5, 0, 0.6, 5, 0.5, 5});
-        VehicleSimulation sim = new VehicleSimulation(config);
+        VehicleSimulation sim = TestCars.weighedAsABox(new VehicleSimulation(config));
         VehicleState st = sim.newState();
         RigidBody body = new RigidBody(sim.massProperties());
         body.state.position.set(0, RIDE_HEIGHT, 0);

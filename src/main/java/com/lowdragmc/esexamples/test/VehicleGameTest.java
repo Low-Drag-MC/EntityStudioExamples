@@ -3,7 +3,10 @@ package com.lowdragmc.esexamples.test;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
@@ -11,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.MountStates;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.esexamples.ESExamples;
 import com.lowdragmc.esexamples.ExampleTypes;
@@ -59,6 +63,12 @@ public final class VehicleGameTest {
     static final int GROUND = 2;
 
     static final BlockPos START = new BlockPos(2, GROUND, 2);
+
+    /** How far the test car's body reaches ahead of its origin and behind it. */
+    static final float HALF_LENGTH = 2.2f;
+
+    /** How high the test car's body reaches above its origin. */
+    static final float ROOF = 1.4f;
 
     private VehicleGameTest() {}
 
@@ -183,7 +193,7 @@ public final class VehicleGameTest {
         input(car).setThrottleInput(1f);
         helper.runAfterDelay(60, () -> {
             VehicleMovementComponent mover = mover(car);
-            double front = car.getZ() + chassis(mover).collisionMax.z;
+            double front = car.getZ() + HALF_LENGTH;
             assertTrue(helper, "against the wall, not through it: front " + front + ", wall " + wall,
                     front <= wall + 0.05 && front > wall - 0.5);
             assertTrue(helper, "not on it: " + (car.getY() - ground), car.getY() - ground < 0.3);
@@ -275,6 +285,14 @@ public final class VehicleGameTest {
             tune.accept(mover);
             root.addComponent(mover);
             root.addComponent(new VehicleInputComponent());
+            // its body: one box, half a block up, as long as the car
+            ESObject collision = new ESObject("collision");
+            ColliderComponent box = ColliderComponent.withProfile(
+                    CollisionProfiles.PHYSICS_ACTOR, EsShape.box(0.9f, (ROOF - 0.5f) / 2f, HALF_LENGTH), false);
+            box.offset().set(0f, (ROOF + 0.5f) / 2f, 0f);
+            collision.addComponent(box);
+            root.addChild(collision);
+            root.addComponent(new RigidBodyComponent());
             return root;
         });
         return car;
@@ -284,12 +302,9 @@ public final class VehicleGameTest {
         VehicleChassisSettings chassis = chassis(mover);
         chassis.mass = 1500;
         chassis.chassisHeight = 1.44f;
-        chassis.chassisLength = 4.4f;
         chassis.dragCoefficient = 0.31f;
         chassis.centerOfMassOverrideEnabled = true;
         chassis.centerOfMassOverride.set(0f, 0.6f, 0f);
-        chassis.collisionMin.set(-0.9f, 0.5f, -2.2f);
-        chassis.collisionMax.set(0.9f, 1.4f, 2.2f);
 
         VehicleEngineSettings engine = mover.settings().get(VehicleEngineSettings.TYPE);
         engine.torqueCurve = Curves.of(0, 300, 1000, 450, 3500, 750, 6000, 700, 7000, 600);

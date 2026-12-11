@@ -14,8 +14,26 @@ final class TestCars {
     static final double G = 9.81;
     /** Friction of an ordinary surface. */
     static final double GROUND_FRICTION = 0.7;
+    /** How long the body the cars are weighed as is, metres: the sports car's. */
+    static final double BODY_LENGTH = 4.4;
 
     private TestCars() {}
+
+    /**
+     * {@code sim}'s car weighed as a solid box its chassis's width and height and {@link #BODY_LENGTH} long, its origin
+     * in the middle — where the game weighs it by its rigid body's colliders — with its settings over that.
+     */
+    static VehicleSimulation weighedAsABox(VehicleSimulation sim) {
+        VehicleChassisSettings c = sim.config().chassis;
+        double m = c.mass;
+        double w = c.chassisWidth;
+        double h = c.chassisHeight;
+        double l = BODY_LENGTH;
+        VehicleMassProperties box = new VehicleMassProperties(m, new Vector3d(), new Vector3d(
+                m / 12.0 * (h * h + l * l), m / 12.0 * (w * w + l * l), m / 12.0 * (w * w + h * h)));
+        sim.weigh(VehicleMassProperties.over(c, box, new Vector3d()));
+        return sim;
+    }
 
     /**
      * Settings are floats, so a value worked out from them agrees with the same arithmetic done by hand in doubles to
@@ -29,13 +47,12 @@ final class TestCars {
      * The sports car of the vehicle template, in metres, newtons and seconds: 1500 kg, 750 N m, 7000 RPM, five
      * automatic gears, rear-wheel drive, a steering linkage, front tyres 0.39 m with grip 3, rear 0.40 m with grip 4.
      * What the template leaves to its assets is ours: the torque curve's shape, the wheel layout (1.6 m track, 2.7 m
-     * wheelbase, centre of mass 0.2 m above the rear wheel centres) and the 4.4 m body length.
+     * wheelbase, centre of mass 0.2 m above the rear wheel centres) and the 4.4 m body length ({@link #weighedAsABox}).
      */
     static VehicleConfig sportsCar(SweepShape shape) {
         VehicleConfig c = new VehicleConfig();
         c.chassis.mass = 1500;
         c.chassis.chassisHeight = 1.44f;
-        c.chassis.chassisLength = 4.4f;
         c.chassis.dragCoefficient = 0.31f;
         c.chassis.legacyWheelFrictionPosition = true;
 
@@ -132,7 +149,7 @@ final class TestCars {
         int steps;
 
         Driver(VehicleConfig config, BlockBoxes world) {
-            this.sim = new VehicleSimulation(config);
+            this.sim = weighedAsABox(new VehicleSimulation(config));
             this.state = sim.newState();
             this.body = new RigidBody(sim.massProperties());
             this.world = world;

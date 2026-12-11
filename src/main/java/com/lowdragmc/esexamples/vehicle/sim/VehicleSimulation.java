@@ -125,7 +125,9 @@ public final class VehicleSimulation {
             halfTrack = Math.max(halfTrack, Math.abs(w.restPosition.x));
         }
         ackermann = new SteeringSim.Ackermann(halfTrack * 2, halfBase * 2);
-        massProperties = VehicleMassProperties.of(config.chassis);
+        if (massProperties == null) {
+            massProperties = VehicleMassProperties.unweighed(config.chassis);
+        }
 
         // sampled as Unreal's FillEngineSetup, FillSteeringSetup and the wheels' setup do (see Curves)
         torqueGraph = Curves.normalised(config.engine.torqueCurve, config.engine.maxRPM);
@@ -141,8 +143,14 @@ public final class VehicleSimulation {
         return torqueGraph;
     }
 
+    /** What the car weighs, as last weighed ({@link #weigh}); until then {@link VehicleMassProperties#unweighed}. */
     public VehicleMassProperties massProperties() {
         return massProperties;
+    }
+
+    /** Weighs the car: its body's mass, centre and inertia, the car's settings over them. */
+    public void weigh(VehicleMassProperties properties) {
+        massProperties = properties;
     }
 
     /** Mass resting on each wheel's spring, kg. */

@@ -3,9 +3,10 @@ package com.lowdragmc.esexamples.test;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
 import static com.lowdragmc.esexamples.test.VehicleGameTest.GROUND;
+import static com.lowdragmc.esexamples.test.VehicleGameTest.HALF_LENGTH;
+import static com.lowdragmc.esexamples.test.VehicleGameTest.ROOF;
 import static com.lowdragmc.esexamples.test.VehicleGameTest.START;
 import static com.lowdragmc.esexamples.test.VehicleGameTest.car;
-import static com.lowdragmc.esexamples.test.VehicleGameTest.chassis;
 import static com.lowdragmc.esexamples.test.VehicleGameTest.input;
 import static com.lowdragmc.esexamples.test.VehicleGameTest.mover;
 
@@ -159,7 +160,7 @@ public final class VehiclePhysicsGameTest {
         input(car).setThrottleInput(1f);
         helper.runAfterDelay(60, () -> {
             VehicleMovementComponent mover = mover(car);
-            double front = car.getZ() + chassis(mover).collisionMax.z;
+            double front = car.getZ() + HALF_LENGTH;
             assertTrue(helper, "it got there: front " + front + ", wall " + wall, car.getZ() - start.z > 1.0);
             assertTrue(helper, "not through it: front " + front + ", wall " + wall, front <= wall + 0.1);
             assertTrue(helper, "not on it: " + (car.getY() - ground), car.getY() - ground < 0.3);
@@ -282,7 +283,7 @@ public final class VehiclePhysicsGameTest {
                 0.3f, BodyType.DYNAMIC));
         helper.runAfterDelay(50, () -> {
             Vector3d at = crate[0].position(new Vector3d());
-            double roof = car.getY() + chassis(mover(car)).collisionMax.y;
+            double roof = car.getY() + ROOF;
             assertEq(helper, "on the roof: crate " + at + ", roof " + roof, roof + 0.3, at.y, 0.1);
             finish(helper);
         });
@@ -302,7 +303,7 @@ public final class VehiclePhysicsGameTest {
         input(car).setThrottleInput(1f);
         helper.runAfterDelay(60, () -> {
             VehicleMovementComponent mover = mover(car);
-            double front = car.getZ() + chassis(mover).collisionMax.z;
+            double front = car.getZ() + HALF_LENGTH;
             assertTrue(helper, "against it, not through it: front " + front + ", wall " + wall,
                     front <= wall + 0.05 && front > wall - 0.5);
             assertTrue(helper, "stopped: " + mover.getForwardSpeed(), Math.abs(mover.getForwardSpeed()) < 1.5f);

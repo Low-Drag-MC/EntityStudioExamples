@@ -2,9 +2,7 @@ package com.lowdragmc.esexamples.vehicle;
 
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.sweep.BoxList;
-import com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox;
-import com.lowdragmc.entitystudio.core.movement.sweep.OrientedMover;
-import com.lowdragmc.entitystudio.core.movement.sweep.SweepHit;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.esexamples.vehicle.sim.BlockBoxes;
 import com.lowdragmc.esexamples.vehicle.sim.ControlInputs;
 import com.lowdragmc.esexamples.vehicle.sim.RawInputs;
@@ -16,6 +14,7 @@ import com.lowdragmc.esexamples.vehicle.sim.VehicleConfig;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleDifferentialSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleEngineSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleInputSettings;
+import com.lowdragmc.esexamples.vehicle.sim.VehicleMassProperties;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleSimulation;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleSteeringSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleTransmissionSettings;
@@ -119,9 +118,9 @@ public final class VehicleRuntime {
     final RawInputs raw = new RawInputs();
     final ControlInputs control = new ControlInputs();
     final BoxList obstacles = new BoxList();
-    final OrientedBox box = new OrientedBox();
-    final OrientedMover.Result moved = new OrientedMover.Result();
-    final SweepHit hit = new SweepHit();
+    /** The car's colliders, in the car's frame, as {@link #weigh} last read them. */
+    final VehicleBody.Boxes shape = new VehicleBody.Boxes();
+    final VehicleSweep sweep = new VehicleSweep();
     final WheelHit wheelHit = new WheelHit();
     final Vector3d gravity = new Vector3d();
     final Vector3d start = new Vector3d();
@@ -137,13 +136,19 @@ public final class VehicleRuntime {
     @Nullable
     private VehiclePhysicsTarget physical;
 
+    @Nullable
+    private RigidBodyComponent rigid;
+
     /**
-     * For this tick, the body the car is, the level it is in, and on the physics backend the rigid body that moves it.
+     * For this tick, the body the car is, the level it is in, on the physics backend the target that moves it there, and
+     * the rigid body at the root of its prefab, whose colliders are the car's.
      */
-    public void bind(Level level, Entity entity, @Nullable VehiclePhysicsTarget physical) {
+    public void bind(Level level, Entity entity, @Nullable VehiclePhysicsTarget physical,
+            @Nullable RigidBodyComponent rigid) {
         this.level = level;
         this.entity = entity;
         this.physical = physical;
+        this.rigid = rigid;
     }
 
     boolean bound() {
@@ -192,6 +197,29 @@ public final class VehicleRuntime {
         return simulation;
     }
 
+    /**
+     * {@code sim} told what the car weighs: what its rigid body's colliders weigh, with the car's chassis settings over
+     * that, as the body is weighed on the physics backend; and the colliders read for the body's sweeps. A car with no
+     * rigid body, or none with a collider, has nothing to sweep and is weighed as before.
+     */
+    void weigh(VehicleSimulation sim) {
+        RigidBodyComponent rigid = this.rigid;
+        if (rigid == null) {
+            shape.count = 0;
+            shape.reach = 0;
+            return;
+        }
+        shape.of(rigid.shapes());
+        if (physical != null) {
+            physical.fit(sim);
+            return;
+        }
+        VehicleMassProperties properties = VehicleBody.weigh(sim.config().chassis, rigid);
+        if (properties != null) {
+            sim.weigh(properties);
+        }
+    }
+
     private static <T> T orDefault(@Nullable T found, T fallback) {
         return found != null ? found : fallback;
     }
@@ -228,7 +256,7 @@ public final class VehicleRuntime {
      * border and the rigid bodies that stop it ({@link RigidWalls}).
      */
     void gather(double x, double y, double z, double reach) {
-        // the bodies the physics moves are pushed aside by the car's own (FollowerBody), not driven onto
+        // the bodies the physics moves are pushed aside by the car's own rigid body, following it, not driven onto
         gatherBlocks(x, y, z, reach, false);
         obstacles.clear();
         Level level = this.level;

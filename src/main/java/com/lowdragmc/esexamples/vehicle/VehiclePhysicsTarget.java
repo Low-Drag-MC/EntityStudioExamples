@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.PhysicsBodyTarget;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.esexamples.vehicle.sim.BlockBoxes;
 import com.lowdragmc.esexamples.vehicle.sim.BodyState;
 import com.lowdragmc.esexamples.vehicle.sim.ControlInputs;
@@ -14,15 +15,9 @@ import com.lowdragmc.esexamples.vehicle.sim.VehicleChassisSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleMassProperties;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleSimulation;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleState;
-import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
-import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import com.lowdragmc.minebox3d.physics.Body;
-import com.lowdragmc.minebox3d.physics.BodyDef;
-import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.MassData;
-import com.lowdragmc.minebox3d.physics.Shape;
-import com.lowdragmc.minebox3d.physics.ShapeDef;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -34,11 +29,15 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * A car the physics moves: its body a rigid body of the level's physics, free to turn over, its chassis box the shape,
- * its mass, centre of mass and inertia the car's. Before each of the physics' steps the car's simulation probes the
- * wheels and puts its forces on the body (springs, tyres, the air); after it, the suspension's hard stops push the body
- * out of the ground. Between the frames the physics moves it: it bounces off a wall, spins when it is hit, is pushed
- * by whatever the physics pushes.
+ * A car the physics moves: its body the rigid body at the root of its prefab, free to turn over, shaped by the
+ * colliders under it and weighed as the car's settings say over what they weigh ({@link #onWeighed}). Before each of
+ * the physics' steps the car's simulation probes the wheels and puts its forces on the body (springs, tyres, the air);
+ * after it, the suspension's hard stops push the body out of the ground. Between the frames the physics moves it: it
+ * bounces off a wall, spins when it is hit, is pushed by whatever the physics pushes.
+ *
+ * <p>The body is taken from the rigid body component rather than made ({@link RigidBodyComponent#takeForMover}): while
+ * this holds it, the component neither moves the entity nor its object, and the mover puts the entity where the body
+ * is. Given back, it is the component's again.
  *
  * <p>The mover's frame (the driving mode) hands it the driver's controls once a tick ({@link #frame}), and reads the
  * body at the frame's start ({@link #pull}): the entity is put where the body is, the mover turned as it is, the car's
@@ -49,15 +48,16 @@ import org.joml.Vector3fc;
  * teleport, a turn set by a script, a save poured in) takes the body with it. A frame that changed the mover's velocity
  * (a launch) hands that to the body.
  *
- * @implNote Unreal's car is a rigid body of the physics scene, and its simulation adds forces from the physics thread
- *     before each step ({@code UChaosVehicleSimulation::TickVehicle}, ChaosVehicleMovementComponent.cpp:144-188); the
- *     hard stops are its suspension constraint's, inside the solver. Here they come after the step as a correction of
- *     the pose, as {@link RigidBody} makes them for the kinematic car.
+ * <p>The body faces the other way from the car ({@link VehicleBody}): its turn is the car's, half round.
+ *
+ * @implNote Unreal's car is the rigid body of the primitive it moves ({@code UpdatedPrimitive}), and its simulation
+ *     adds forces from the physics thread before each step ({@code UChaosVehicleSimulation::TickVehicle},
+ *     ChaosVehicleMovementComponent.cpp:144-188); the hard stops are its suspension constraint's, inside the solver.
+ *     Here they come after the step as a correction of the pose, as {@link RigidBody} makes them for the kinematic
+ *     car.
  */
-public final class VehiclePhysicsTarget extends PhysicsBodyTarget implements LevelPhysics.TickListener {
-
-    /** What the car's body is named, on every side: how a client tells it apart ({@code physicsBodyName}). */
-    public static final String NAME = "es_examples:vehicle_body";
+public final class VehiclePhysicsTarget extends PhysicsBodyTarget
+        implements LevelPhysics.TickListener, RigidBodyComponent.MoverHold {
 
     /**
      * How far the mover's angles may be from those it was given at the frame's start before it is taken that something
@@ -76,18 +76,26 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget implements Lev
     private final Entity entity;
     private final EntityMovementTarget looks;
     private final LevelPhysics physics;
-    private final Body body;
+    private final RigidBodyComponent rigid;
 
     @Nullable
-    private Shape box;
+    private Body body;
 
-    private final Vector3f shapedMin = new Vector3f(Float.NaN);
-    private final Vector3f shapedMax = new Vector3f(Float.NaN);
-    private final MassData mass = new MassData();
-    private double weighedMass = Double.NaN;
-    private final Vector3d weighedCentre = new Vector3d(Double.NaN);
-    private final Vector3d weighedInertia = new Vector3d(Double.NaN);
     private boolean destroyed;
+
+    // ---- the weighing: the car's settings it was last weighed by, and what that made of it, in the car's frame
+    private VehicleChassisSettings chassis;
+    private float weighedMass = Float.NaN;
+    private boolean weighedOverride;
+    private final Vector3f weighedCentre = new Vector3f(Float.NaN);
+    private final Vector3f weighedScale = new Vector3f(Float.NaN);
+
+    @Nullable
+    private VehicleMassProperties weighed;
+
+    /** What the car's simulation weighs it as: {@link #weighed}, or with nothing to weigh by, what it had. */
+    @Nullable
+    private VehicleMassProperties carMass;
 
     // ---- what the last frame handed the steps
     @Nullable
@@ -121,48 +129,57 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget implements Lev
     private final Forces forces = new Forces();
     private final Vector3d position = new Vector3d();
     private final Quaternionf rotation = new Quaternionf();
+    private final Quaternionf carTurn = new Quaternionf();
     private final Quaterniond rotationD = new Quaterniond();
     private final Vector3f vector = new Vector3f();
     private final Vector3f angles = new Vector3f();
 
-    private VehiclePhysicsTarget(Entity entity, LevelPhysics physics, Quaternionf rotation) {
+    private VehiclePhysicsTarget(
+            Entity entity, LevelPhysics physics, RigidBodyComponent rigid, VehicleChassisSettings chassis) {
         this.entity = entity;
         this.looks = new EntityMovementTarget(entity);
         this.physics = physics;
-        body = physics.createBody(new BodyDef()
-                .type(BodyType.DYNAMIC)
-                .position(entity.getX(), entity.getY(), entity.getZ())
-                .rotation(rotation)
-                .name(NAME));
-        body.setTag(EntityShapes.tagOf(entity));
-        LevelBodies.setIgnoredEntity(body, entity);
-        LevelBodies.setSynced(body, true);
-        placed.set(entity.getX(), entity.getY(), entity.getZ());
-        tickSeen = entity.tickCount - 1;
-        physics.addTickListener(this);
+        this.rigid = rigid;
+        this.chassis = chassis;
     }
 
     /**
-     * The body for {@code entity}, turned as the mover's {@code state} has it, in its level's physics; null where there
-     * is none.
+     * The body of {@code mover}'s car for {@code entity}, turned as the mover's {@code state} has it: the rigid body at
+     * the root of its prefab, taken. Null where there is none, or no physics.
      */
     @Nullable
-    static VehiclePhysicsTarget create(Entity entity, MoveState state) {
+    static VehiclePhysicsTarget create(VehicleMovementComponent mover, Entity entity, MoveState state) {
         LevelPhysics physics;
         try {
             physics = LevelPhysics.of(entity.level());
         } catch (WrongThreadException wrong) {
             return null;
         }
-        if (physics == null) {
+        RigidBodyComponent rigid = RigidBodyComponent.rootOf(mover);
+        if (physics == null || rigid == null) {
             return null;
         }
+        VehiclePhysicsTarget target =
+                new VehiclePhysicsTarget(entity, physics, rigid, mover.simulation().config().chassis);
+        Body body = rigid.takeForMover(target);
+        if (body == null) {
+            return null;
+        }
+        target.body = body;
         VehicleMoveBlock block = state.peek(VehicleMoveBlock.TYPE);
         Quaternionf turn = block != null && block.placed
                 ? new Quaternionf((float) block.rotation.x, (float) block.rotation.y, (float) block.rotation.z,
                         (float) block.rotation.w)
                 : Orientation.toQuaternion(state.yaw, state.pitch, state.roll, new Quaternionf());
-        return new VehiclePhysicsTarget(entity, physics, turn.normalize());
+        // a body as the car's own was made: where the entity is, turned as the car is, at rest
+        body.setTransform(entity.getX(), entity.getY(), entity.getZ(),
+                VehicleBody.bodyTurn(turn.normalize(), new Quaternionf()), true);
+        body.setLinearVelocity(0, 0, 0);
+        body.setAngularVelocity(0, 0, 0);
+        target.placed.set(entity.getX(), entity.getY(), entity.getZ());
+        target.tickSeen = entity.tickCount - 1;
+        physics.addTickListener(target);
+        return target;
     }
 
     @Override
@@ -182,10 +199,7 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget implements Lev
 
     @Override
     public boolean isFor(Entity entity) {
-        return !destroyed
-                && entity == this.entity
-                && body.isValid()
-                && LevelPhysics.existing(entity.level()) == physics;
+        return isValid() && entity == this.entity && LevelPhysics.existing(entity.level()) == physics;
     }
 
     @Override
@@ -195,13 +209,56 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget implements Lev
         }
         destroyed = true;
         physics.removeTickListener(this);
-        if (body.isValid()) {
-            body.destroy();
-        }
+        rigid.giveBack(this);
     }
 
     private boolean isValid() {
-        return !destroyed && body.isValid();
+        return !destroyed && body != null && body.isValid() && rigid.isHeldBy(this) && rigid.currentBody() == body;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // the weight
+
+    /**
+     * The body weighed by its colliders and its own settings: weighed again as the car's say over that, and kept in the
+     * car's frame for the car's simulation.
+     */
+    @Override
+    public void onWeighed(MassData data) {
+        VehicleChassisSettings c = chassis;
+        weighedMass = c.mass;
+        weighedOverride = c.centerOfMassOverrideEnabled;
+        weighedCentre.set(c.centerOfMassOverride);
+        weighedScale.set(c.inertiaTensorScale);
+        if (!VehicleBody.weighable(data)) {
+            weighed = null; // nothing to weigh by: the car's simulation keeps what it had
+            return;
+        }
+        VehicleBody.weighOver(c, data, rigid.centerOfMassNudge());
+        weighed = VehicleBody.inCarFrame(data);
+    }
+
+    /**
+     * The body weighed again where the car's settings that weigh it changed, and the car's simulation told what it
+     * weighs.
+     */
+    void fit(VehicleSimulation sim) {
+        if (!isValid()) {
+            return;
+        }
+        VehicleChassisSettings c = sim.config().chassis;
+        if (c != chassis
+                || c.mass != weighedMass
+                || c.centerOfMassOverrideEnabled != weighedOverride
+                || !c.centerOfMassOverride.equals(weighedCentre)
+                || !c.inertiaTensorScale.equals(weighedScale)) {
+            chassis = c;
+            rigid.reweigh();
+        }
+        if (weighed != null) {
+            sim.weigh(weighed);
+        }
+        carMass = sim.massProperties();
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -235,19 +292,19 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget implements Lev
         if (putElsewhere || carChanged || turnedElsewhere) {
             Vector3f linear = body.linearVelocity(new Vector3f());
             Vector3f angular = body.angularVelocity(new Vector3f());
-            body.rotation(rotation);
+            carTurnOf(carTurn);
             if (carChanged) {
-                rotation.set((float) block.rotation.x, (float) block.rotation.y, (float) block.rotation.z,
+                carTurn.set((float) block.rotation.x, (float) block.rotation.y, (float) block.rotation.z,
                         (float) block.rotation.w).normalize();
                 linear.set(block.linearVelocity);
                 angular.set(block.angularVelocity);
             } else if (turnedElsewhere) {
-                Orientation.toQuaternion(state.yaw, state.pitch, state.roll, rotation);
+                Orientation.toQuaternion(state.yaw, state.pitch, state.roll, carTurn);
             }
             Vector3d at = putElsewhere
                     ? position.set(entity.getX(), entity.getY(), entity.getZ())
                     : body.position(position);
-            body.setTransform(at.x, at.y, at.z, rotation, true);
+            body.setTransform(at.x, at.y, at.z, VehicleBody.bodyTurn(carTurn, rotation), true);
             body.setLinearVelocity(linear.x, linear.y, linear.z);
             body.setAngularVelocity(angular.x, angular.y, angular.z);
             if (carChanged && block.sim.sleeping) {
@@ -266,15 +323,15 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget implements Lev
         state.velocity.set(velocity);
         pulledVelocity.set(velocity);
         entity.setDeltaMovement(velocity.x * TICK_SECONDS, velocity.y * TICK_SECONDS, velocity.z * TICK_SECONDS);
-        body.rotation(rotation);
-        Orientation.yawPitchRollOf(rotation, angles);
+        carTurnOf(carTurn);
+        Orientation.yawPitchRollOf(carTurn, angles);
         state.yaw = angles.x;
         state.pitch = angles.y;
         state.roll = angles.z;
         written.yaw = state.yaw;
         written.pitch = state.pitch;
         written.roll = state.roll;
-        written.rotation.set(rotation.x, rotation.y, rotation.z, rotation.w);
+        written.rotation.set(carTurn.x, carTurn.y, carTurn.z, carTurn.w);
         written.linear.set(velocity.x, velocity.y, velocity.z);
         Vector3f angular = body.angularVelocity(new Vector3f());
         written.angular.set(angular.x, angular.y, angular.z);
@@ -284,6 +341,11 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget implements Lev
             block.linearVelocity.set(written.linear);
             entity.setOnGround(!block.sim.inAir);
         }
+    }
+
+    /** The car's turn, as its body's is now. */
+    private Quaternionf carTurnOf(Quaternionf dest) {
+        return VehicleBody.carTurn(body.rotation(rotation), dest);
     }
 
     /**
@@ -308,25 +370,22 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget implements Lev
         block.angularVelocity.set(written.angular);
     }
 
-    /** The body's box and mass made the car's as {@code sim} has them, where they are not already. */
-    void fit(VehicleSimulation sim) {
-        if (isValid()) {
-            reshapeIfChanged(sim.config().chassis);
-            weighIfChanged(sim.massProperties());
-        }
-    }
-
     /** The car as it stands now, read off the body, into {@code out}. */
     void read(BodyState out) {
         body.position(out.position);
-        body.rotation(rotation);
-        out.rotation.set(rotation.x, rotation.y, rotation.z, rotation.w).normalize();
+        carTurnOf(carTurn);
+        out.rotation.set(carTurn.x, carTurn.y, carTurn.z, carTurn.w).normalize();
         Vector3f v = body.linearVelocity(vector);
         out.linearVelocity.set(v.x, v.y, v.z);
         v = body.angularVelocity(vector);
         out.angularVelocity.set(v.x, v.y, v.z);
-        out.mass = mass.mass > 0 ? mass.mass : 1;
-        out.centerOfMass.set(mass.centerX, mass.centerY, mass.centerZ);
+        VehicleMassProperties w = carMass;
+        out.mass = w != null && w.mass > 0 ? w.mass : 1;
+        if (w != null) {
+            out.centerOfMass.set(w.centerOfMass);
+        } else {
+            out.centerOfMass.zero();
+        }
     }
 
     /** Whether the physics has the body awake: asleep only when the car put it to sleep, or it came to rest itself. */
@@ -359,7 +418,7 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget implements Lev
         if (!isValid()) {
             return;
         }
-        float m = mass.mass > 0 ? mass.mass : 1;
+        float m = body.mass() > 0 ? body.mass() : 1;
         body.applyLinearImpulseToCenter(m * vx, m * vy, m * vz);
     }
 
@@ -456,12 +515,12 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget implements Lev
     @Override
     public void afterStep(LevelPhysics physics, int step, float timeStep) {
         VehicleState st = stepping();
-        if (st == null || st.sleeping) {
+        if (st == null || st.sleeping || carMass == null) {
             return;
         }
         BodyState b = hardStops.state;
         read(b);
-        hardStops.inertia.set(weighedInertia);
+        hardStops.inertia.set(carMass.inertia);
         double x = b.position.x;
         double y = b.position.y;
         double z = b.position.z;
@@ -470,9 +529,9 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget implements Lev
         if (b.position.x == x && b.position.y == y && b.position.z == z && b.rotation.equals(rotationD)) {
             return;
         }
-        rotation.set((float) b.rotation.x, (float) b.rotation.y, (float) b.rotation.z, (float) b.rotation.w)
+        carTurn.set((float) b.rotation.x, (float) b.rotation.y, (float) b.rotation.z, (float) b.rotation.w)
                 .normalize();
-        body.correctTransform(b.position.x, b.position.y, b.position.z, rotation, true);
+        body.correctTransform(b.position.x, b.position.y, b.position.z, VehicleBody.bodyTurn(carTurn, rotation), true);
         body.setLinearVelocity((float) b.linearVelocity.x, (float) b.linearVelocity.y, (float) b.linearVelocity.z);
         body.setAngularVelocity(
                 (float) b.angularVelocity.x, (float) b.angularVelocity.y, (float) b.angularVelocity.z);
@@ -511,47 +570,6 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget implements Lev
                 body.applyTorque((float) t.x(), (float) t.y(), (float) t.z());
             }
         }
-    }
-
-    // ---------------------------------------------------------------------------------------------------------------
-    // shape and mass
-
-    private void reshapeIfChanged(VehicleChassisSettings chassis) {
-        Vector3f min = chassis.collisionMin;
-        Vector3f max = chassis.collisionMax;
-        if (box != null && min.equals(shapedMin) && max.equals(shapedMax)) {
-            return;
-        }
-        shapedMin.set(min);
-        shapedMax.set(max);
-        if (box != null) {
-            box.destroy(false);
-        }
-        ShapeDef def = new ShapeDef();
-        // the car's own mass, not the box's
-        def.updateBodyMass = false;
-        // the tags are asked of a pair only where one of its shapes asks the custom filter (Body.setIgnoredTag)
-        def.enableCustomFiltering = true;
-        box = body.createShape(def, FollowerBody.boxOf(chassis));
-        weighedMass = Double.NaN;
-    }
-
-    private void weighIfChanged(VehicleMassProperties properties) {
-        if (properties.mass == weighedMass
-                && properties.centerOfMass.equals(weighedCentre)
-                && properties.inertia.equals(weighedInertia)) {
-            return;
-        }
-        weighedMass = properties.mass;
-        weighedCentre.set(properties.centerOfMass);
-        weighedInertia.set(properties.inertia);
-        mass.set((float) properties.mass, (float) properties.centerOfMass.x, (float) properties.centerOfMass.y,
-                (float) properties.centerOfMass.z);
-        mass.inertia.identity()
-                .m00((float) properties.inertia.x)
-                .m11((float) properties.inertia.y)
-                .m22((float) properties.inertia.z);
-        body.setMassData(mass);
     }
 
     // ---------------------------------------------------------------------------------------------------------------

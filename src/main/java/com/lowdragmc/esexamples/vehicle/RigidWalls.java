@@ -18,8 +18,8 @@ import org.joml.Vector3f;
 
 /**
  * The rigid bodies in a kinematic car's way: those that do not move by themselves (static and kinematic ones), which
- * stop it as blocks do. A body the physics moves is not in its way: the car's own body ({@link FollowerBody}) pushes
- * it aside, as anything moved kinematically pushes what the physics moves, however heavy.
+ * stop it as blocks do. A body the physics moves is not in its way: the car's own rigid body, following it without
+ * simulating, pushes it aside, as anything moved kinematically pushes what the physics moves, however heavy.
  *
  * <p>Told apart on a client too, where what the server simulates is a copy that follows it: the driver's client must
  * stop where the server stops.

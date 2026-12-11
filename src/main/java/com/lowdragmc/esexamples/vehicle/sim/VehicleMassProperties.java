@@ -1,17 +1,21 @@
 package com.lowdragmc.esexamples.vehicle.sim;
 
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 /**
- * Mass, centre of mass and principal inertia of the car body, from the chassis settings: a solid box of the chassis'
- * width, height and length, scaled per axis by the inertia scale.
+ * Mass, centre of mass and principal inertia of the car body: its rigid body's, as that body weighs its colliders, with
+ * the car's mass, inertia scale and centre-of-mass override over them ({@link #over}).
  *
- * @implNote Unreal takes the inertia and centre of mass from the body's collision shapes, then applies the mass, the
- *     inertia scale and the centre-of-mass override ({@code UpdateMassProperties}, ChaosVehicleMovementComponent.cpp:
- *     1624-1648). With no collision shapes to read, a box stands in; without an override the centre of mass is the
- *     body's origin.
+ * @implNote Unreal's car weighs the body it moves over again whenever that body is weighed
+ *     ({@code UpdateMassProperties}, ChaosVehicleMovementComponent.cpp:1624-1648): its mass for the body's, the body's
+ *     inertia times the ratio of the two and the car's inertia scale, the centre of mass at the override with the body's
+ *     own offset added.
  */
 public final class VehicleMassProperties {
+
+    /** How far out the mass of a car not yet weighed is taken to be, metres: a ball this big. */
+    private static final double UNWEIGHED_RADIUS = 1.0;
 
     public final double mass;
     /** Body-local. */
@@ -25,18 +29,31 @@ public final class VehicleMassProperties {
         this.inertia = inertia;
     }
 
-    public static VehicleMassProperties of(VehicleChassisSettings c) {
-        double m = c.mass;
-        double w = c.chassisWidth;
-        double h = c.chassisHeight;
-        double l = c.chassisLength;
+    /**
+     * The car's, weighed over its body's {@code body} as {@code c} says, both in the car's frame; {@code nudge} the
+     * body's own centre-of-mass offset, which an override is moved by as well.
+     */
+    public static VehicleMassProperties over(VehicleChassisSettings c, VehicleMassProperties body, Vector3dc nudge) {
+        double ratio = body.mass > 0 ? c.mass / body.mass : 1.0;
         Vector3d inertia = new Vector3d(
-                m / 12.0 * (h * h + l * l) * c.inertiaTensorScale.x,
-                m / 12.0 * (w * w + l * l) * c.inertiaTensorScale.y,
-                m / 12.0 * (w * w + h * h) * c.inertiaTensorScale.z);
+                body.inertia.x * c.inertiaTensorScale.x * ratio,
+                body.inertia.y * c.inertiaTensorScale.y * ratio,
+                body.inertia.z * c.inertiaTensorScale.z * ratio);
+        Vector3d com = c.centerOfMassOverrideEnabled
+                ? new Vector3d(c.centerOfMassOverride.x, c.centerOfMassOverride.y, c.centerOfMassOverride.z).add(nudge)
+                : new Vector3d(body.centerOfMass);
+        return new VehicleMassProperties(c.mass, com, inertia);
+    }
+
+    /**
+     * A car whose body has not been weighed: its mass as a ball of {@link #UNWEIGHED_RADIUS}, its centre of mass where
+     * the override puts it or at its origin. A car the game runs is weighed by its rigid body before each of its ticks.
+     */
+    public static VehicleMassProperties unweighed(VehicleChassisSettings c) {
+        double moment = 0.4 * c.mass * UNWEIGHED_RADIUS * UNWEIGHED_RADIUS;
         Vector3d com = c.centerOfMassOverrideEnabled
                 ? new Vector3d(c.centerOfMassOverride.x, c.centerOfMassOverride.y, c.centerOfMassOverride.z)
                 : new Vector3d();
-        return new VehicleMassProperties(m, com, inertia);
+        return new VehicleMassProperties(c.mass, com, new Vector3d(moment));
     }
 }

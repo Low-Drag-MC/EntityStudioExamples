@@ -50,9 +50,12 @@ with the lights on; sit a second player in the passenger seat.
 They differ in one setting, the movement's backend. Both are the same car on the same springs and tyres, and both lean
 into turns and under braking; what differs is what moves the body:
 
-- `sports_car` works its body out in the movement and moves itself against the blocks, as a mob does. A body in the
-  physics world goes along with it, so physics objects bump off it and players cannot walk into it.
-- `sports_car_physics` is a rigid body in the physics world, pushed by its wheels: it also pushes and is pushed by
+Its body's shape is three box colliders under a rigid body at the prefab's root, which you can see and change in the
+editor; both cars collide with them and are weighed by them.
+
+- `sports_car` works its body out in the movement and sweeps those boxes against the blocks itself, as a mob does. Its
+  rigid body goes along with it in the physics world, so physics objects bump off it and players cannot walk into it.
+- `sports_car_physics` hands its rigid body to the physics world, pushed by its wheels: it also pushes and is pushed by
   physics objects.
 
 ### Where things are
@@ -61,7 +64,7 @@ into turns and under braking; what differs is what moves the body:
 | --- | --- |
 | `vehicle/VehicleMovementComponent` | The car's movement: engine, gearbox, differential, steering, wheels, suspension and tyres, run by the server and predicted by the driver |
 | `vehicle/sim/` | The car itself as plain Java, tested without a game |
-| `vehicle/VehiclePhysicsTarget`, `FollowerBody` | The physics backend's rigid body, and the body that goes along with the other car |
+| `vehicle/VehiclePhysicsTarget`, `VehicleBody`, `VehicleSweep` | The physics backend's hold on the car's rigid body, how the car is weighed by it, and the other car's sweep of its boxes |
 | `vehicle/anim/WheelControllerNode` | An animation node of the mod's own: each wheel turned, steered and dropped as the movement has it |
 | `riding/` | Seats (who sits where, who drives, where they get out), the doors, and the driver the player wears |
 | `vehicle/*Component` | Input, lights, engine sound, tyre smoke and marks, hitting creatures, getting back on its wheels |
