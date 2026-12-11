@@ -9,8 +9,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
+import com.lowdragmc.esexamples.riding.SeatComponent;
+import com.lowdragmc.esexamples.riding.Seats;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 
 /**
  * A car's controls: the driver's keys, read as the pedals, the wheel and the gear lever, and sent with each request as
@@ -60,6 +63,15 @@ public class VehicleInputComponent extends PlayerInputComponent {
     @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
     private AssetRef gearDownAction = AssetRef.EMPTY;
 
+    /**
+     * Parked while nobody sits in its driver's seat, so an empty car is not pushed away; let go the moment somebody sits
+     * there — anybody, a mob too, which steers nothing. A body without a driver's seat is not parked by it.
+     */
+    @Configurable(
+            name = "es_examples.vehicle_input.park_without_driver",
+            tips = "es_examples.vehicle_input.park_without_driver.tips")
+    private boolean parkWithoutDriver = true;
+
     // the held levels
     private transient float throttle;
     private transient float brake;
@@ -103,7 +115,7 @@ public class VehicleInputComponent extends PlayerInputComponent {
         out.set(VehicleIntent.HANDBRAKE, handbrake);
         out.set(VehicleIntent.GEAR_UP, gearUp);
         out.set(VehicleIntent.GEAR_DOWN, gearDown);
-        out.set(VehicleIntent.PARKED, parked);
+        out.set(VehicleIntent.PARKED, parked || parkWithoutDriver && nobodyInDriversSeat());
         if (targetGear != VehicleIntent.NO_GEAR) {
             out.block(VehicleIntent.TYPE).targetGear = targetGear;
             targetGear = VehicleIntent.NO_GEAR;
@@ -142,6 +154,12 @@ public class VehicleInputComponent extends PlayerInputComponent {
             gearDownKey = held;
             gearDown = held;
         }
+    }
+
+    private boolean nobodyInDriversSeat() {
+        Entity body = hostEntity();
+        SeatComponent seat = body == null ? null : Seats.driverSeat(body);
+        return seat != null && seat.isFree();
     }
 
     private float level(AssetRef action) {
@@ -218,5 +236,11 @@ public class VehicleInputComponent extends PlayerInputComponent {
     @ScriptCallable(keywords = {"park", "handbrake"})
     public void setParked(boolean on) {
         parked = on;
+    }
+
+    /** Whether the car is parked while its driver's seat is empty: off to drive it from a script with nobody in it. */
+    @ScriptCallable(keywords = {"park", "handbrake", "driver"})
+    public void setParkWithoutDriver(boolean on) {
+        parkWithoutDriver = on;
     }
 }

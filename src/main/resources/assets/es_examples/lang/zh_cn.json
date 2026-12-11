@@ -85,6 +85,8 @@
   "es_examples.vehicle_input.gear_up": "升挡动作",
   "es_examples.vehicle_input.gear_down": "降挡动作",
   "es_examples.vehicle_input.gear.tips": "按下时换挡的动作。自动挡的车会自己换挡，这里留空就行。",
+  "es_examples.vehicle_input.park_without_driver": "没人驾驶时拉手刹",
+  "es_examples.vehicle_input.park_without_driver.tips": "驾驶座空着时手刹是拉着的，车不会被人推走；一有人坐进驾驶座就松开。要用脚本开一辆没人坐的车时把它关掉。",
 
   "es_examples:vehicle_movement": "载具移动",
   "es.component.es_examples:vehicle_movement.tooltip": "把实体当成一辆有轮子的车来开：引擎、变速箱和转向带动装在弹簧上的轮子，所有数值都在下面设置。",

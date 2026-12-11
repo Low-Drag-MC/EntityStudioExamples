@@ -25,9 +25,12 @@ import com.lowdragmc.esexamples.riding.SeatComponent;
 import com.lowdragmc.esexamples.riding.SeatLibrary;
 import com.lowdragmc.esexamples.riding.SeatMontageComponent;
 import com.lowdragmc.esexamples.vehicle.FlipResetComponent;
+import com.lowdragmc.entitystudio.runtime.movement.PhysicsBodyTarget;
 import com.lowdragmc.esexamples.vehicle.VehicleImpactComponent;
+import com.lowdragmc.esexamples.vehicle.VehicleInputComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleLightsComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
+import com.lowdragmc.minebox3d.physics.Body;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -82,7 +85,7 @@ public final class SportsCarGameTest {
         pig.discard();
 
         Vec3 start = car.position();
-        input(car).setThrottleInput(1f);
+        drivenByHand(car).setThrottleInput(1f);
         helper.runAfterDelay(30, () -> {
             Vec3 moved = car.position().subtract(start);
             assertTrue(helper, "the throttle takes it the way the nose points: " + moved, moved.dot(nose) > 2.0);
@@ -173,7 +176,7 @@ public final class SportsCarGameTest {
         StudioEntity car = sportsCar(helper, 0f, prefab);
         VehicleMovementComponent mover = VehicleGameTest.mover(car);
         helper.runAfterDelay(5, () -> {
-            input(car).setThrottleInput(1f);
+            drivenByHand(car).setThrottleInput(1f);
             input(car).setSteeringInput(-1f);
         });
         helper.runAfterDelay(15, () -> {
@@ -200,6 +203,73 @@ public final class SportsCarGameTest {
                     most - least < 0.02f);
             VehicleGameTest.finish(helper);
         });
+    }
+
+    /**
+     * With nobody in its driver's seat the car is parked: pushed along its length it hardly moves, where free to roll
+     * anybody walking into it pushes it away. Somebody sits at the wheel and it rolls as pushed; they get out and it is
+     * parked again.
+     */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_parked", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void anEmptyCarIsParkedTillSomebodySitsAtTheWheel(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f, PHYSICS_CAR);
+        VehicleMovementComponent mover = VehicleGameTest.mover(car);
+        if (!(mover.target() instanceof PhysicsBodyTarget physical)) {
+            helper.fail("the car is not in the physics: Box3D is not available?");
+            return;
+        }
+        // a push of 1.5 m/s^2 along +z, about a player walking into it
+        float push = physical.body().mass() * 1.5f / 20f;
+        boolean[] pushing = new boolean[1];
+        helper.onEachTick(() -> {
+            Body body = mover.target() instanceof PhysicsBodyTarget now ? now.body() : null;
+            if (pushing[0] && body != null && body.isValid()) {
+                body.applyLinearImpulseToCenter(0f, 0f, push);
+            }
+        });
+        double[] from = new double[1];
+        Pig rider = ExampleTests.pig(helper, new BlockPos(-2, GROUND, 2));
+        helper.startSequence()
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    from[0] = car.getZ();
+                    pushing[0] = true;
+                })
+                .thenIdle(30)
+                .thenExecute(() -> {
+                    pushing[0] = false;
+                    double moved = car.getZ() - from[0];
+                    assertTrue(helper, "nobody at the wheel, parked: pushed " + moved, Math.abs(moved) < 0.15);
+                    assertTrue(helper, "somebody gets in", SeatLibrary.getIn(rider, car, null));
+                    SeatComponent seat = SeatLibrary.getSeat(rider);
+                    assertTrue(helper, "at the wheel", seat != null && seat.driver);
+                })
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    from[0] = car.getZ();
+                    pushing[0] = true;
+                })
+                .thenIdle(30)
+                .thenExecute(() -> {
+                    pushing[0] = false;
+                    double moved = car.getZ() - from[0];
+                    assertTrue(helper, "with somebody at the wheel it rolls: pushed " + moved, moved > 0.6);
+                    SeatLibrary.getOut(rider);
+                    rider.discard();
+                })
+                .thenIdle(30)
+                .thenExecute(() -> {
+                    from[0] = car.getZ();
+                    pushing[0] = true;
+                })
+                .thenIdle(30)
+                .thenExecute(() -> {
+                    pushing[0] = false;
+                    double moved = car.getZ() - from[0];
+                    assertTrue(helper, "out again, parked again: pushed " + moved, Math.abs(moved) < 0.15);
+                    VehicleGameTest.finish(helper);
+                });
     }
 
     /** The headlights are the server's: switched there, kept through a save. */
@@ -233,7 +303,7 @@ public final class SportsCarGameTest {
         Pig victim = ExampleTests.pig(helper, new BlockPos(2, GROUND, 12));
         float full = victim.getHealth();
         double startZ = victim.getZ();
-        input(car).setThrottleInput(1f);
+        drivenByHand(car).setThrottleInput(1f);
         helper.onEachTick(() -> {
             assertEq(helper, "the pig unhurt", full, victim.getHealth(), 1e-3);
             if (victim.getZ() > startZ + 1.0 || car.getZ() > startZ) {
@@ -320,6 +390,13 @@ public final class SportsCarGameTest {
             out.append(String.format("%.2f ", Math.sqrt(car.getBoundingBox().distanceToSqr(wearer.getEyePosition()))));
         }
         return out.toString().trim();
+    }
+
+    /** Its input, to drive it by hand with nobody in its driver's seat, which would park it. */
+    private static VehicleInputComponent drivenByHand(StudioEntity car) {
+        VehicleInputComponent input = input(car);
+        input.setParkWithoutDriver(false);
+        return input;
     }
 
     /** The shipped car on a floor of its own at {@link VehicleGameTest#START}, facing {@code yaw}. */
