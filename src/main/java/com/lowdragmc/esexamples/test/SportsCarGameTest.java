@@ -30,6 +30,7 @@ import com.lowdragmc.esexamples.vehicle.VehicleImpactComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleInputComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleLightsComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
+import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.physics.Body;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -38,8 +39,11 @@ import net.minecraft.nbt.CompoundTag;
 import java.util.Objects;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -268,6 +272,76 @@ public final class SportsCarGameTest {
                     pushing[0] = false;
                     double moved = car.getZ() - from[0];
                     assertTrue(helper, "out again, parked again: pushed " + moved, Math.abs(moved) < 0.15);
+                    VehicleGameTest.finish(helper);
+                });
+    }
+
+    /**
+     * Parked, the car is a wall to whoever walks into it: they stop at it and it does not move at all, where its brakes
+     * alone let a push held on it creep it along. Somebody at the wheel, it is pushed again.
+     */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_parked_wall", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void aParkedCarIsAWallToWhoeverWalksIntoIt(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f, PHYSICS_CAR);
+        VehicleMovementComponent mover = VehicleGameTest.mover(car);
+        if (!(mover.target() instanceof PhysicsBodyTarget physical)) {
+            helper.fail("the car is not in the physics: Box3D is not available?");
+            return;
+        }
+        // walking at the car's front from ahead of it, a little faster than a player sprints
+        ArmorStand walker =
+                helper.spawn(EntityType.ARMOR_STAND, new Vec3(START.getX() + 0.5, GROUND, START.getZ() + 9.5));
+        boolean[] walking = new boolean[1];
+        helper.onEachTick(() -> {
+            if (walking[0] && walker.isAlive()) {
+                walker.move(MoverType.SELF, new Vec3(0, -0.1, -0.3));
+            }
+        });
+        double[] car0 = new double[1];
+        double[] walker0 = new double[1];
+        Pig driver = ExampleTests.pig(helper, new BlockPos(-2, GROUND, 2));
+        helper.startSequence()
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    assertTrue(
+                            helper,
+                            "parked, entities do not push it",
+                            !LevelBodies.pushedByEntities(physical.body()));
+                    car0[0] = car.getZ();
+                    walker0[0] = walker.getZ();
+                    walking[0] = true;
+                })
+                .thenIdle(30)
+                .thenExecute(() -> {
+                    walking[0] = false;
+                    double walked = walker0[0] - walker.getZ();
+                    double moved = car.getZ() - car0[0];
+                    assertTrue(helper, "the walker came up to the car: walked " + walked, walked > 1);
+                    assertTrue(
+                            helper,
+                            "and stopped at its front, " + (walker.getZ() - car.getZ()) + " ahead of it",
+                            walker.getZ() - car.getZ() > 2);
+                    assertTrue(helper, "the parked car stood: moved " + moved, Math.abs(moved) < 0.01);
+                    assertTrue(helper, "somebody gets in", SeatLibrary.getIn(driver, car, null));
+                })
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    assertTrue(
+                            helper,
+                            "somebody at the wheel, entities push it",
+                            LevelBodies.pushedByEntities(physical.body()));
+                    car0[0] = car.getZ();
+                    walking[0] = true;
+                })
+                .thenIdle(30)
+                .thenExecute(() -> {
+                    walking[0] = false;
+                    double moved = car.getZ() - car0[0];
+                    assertTrue(helper, "pushed back by the walker: moved " + moved, moved < -0.3);
+                    SeatLibrary.getOut(driver);
+                    driver.discard();
+                    walker.discard();
                     VehicleGameTest.finish(helper);
                 });
     }

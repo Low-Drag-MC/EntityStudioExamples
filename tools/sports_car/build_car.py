@@ -206,6 +206,15 @@ for m in bpy.data.materials:
         p.inputs['Metallic'].default_value = 0
         m.surface_render_method = 'BLENDED'
 
+# the paint's flakes are a fine noise normal map meant to glint under the clear coat, which is gone: without the coat
+# they only roughen the paint into plastic. The metal under them, which Blender writes as no metallic factor, stays
+for name in ('Paint 1 Carmine', 'Paint 2 Carmine'):
+    m = bpy.data.materials[name]
+    normal = principled(m).inputs['Normal']
+    assert normal.is_linked, name + ' has no flakes to take off'
+    for link in list(normal.links):
+        m.node_tree.links.remove(link)
+
 # the lamps are lit at run time (brake, headlights), so they are dark in the file: an emissive written here stays lit
 # under a shader pack whatever the game says
 def lamp(name, base):

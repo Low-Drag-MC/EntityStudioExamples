@@ -15,6 +15,7 @@ import com.lowdragmc.esexamples.vehicle.sim.VehicleChassisSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleMassProperties;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleSimulation;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleState;
+import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.MassData;
@@ -82,6 +83,8 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget
     private Body body;
 
     private boolean destroyed;
+    /** Whether it is parked and entities stop at it ({@link #standAgainstPushes}) */
+    private boolean unpushable;
 
     // ---- the weighing: the car's settings it was last weighed by, and what that made of it, in the car's frame
     private VehicleChassisSettings chassis;
@@ -209,6 +212,9 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget
         }
         destroyed = true;
         physics.removeTickListener(this);
+        if (unpushable && body != null && body.isValid()) {
+            LevelBodies.setPushedByEntities(body, null);
+        }
         rigid.giveBack(this);
     }
 
@@ -357,6 +363,23 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget
         this.block = block;
         this.world = world;
         this.control.copyFrom(control);
+        standAgainstPushes(control.parking);
+    }
+
+    /**
+     * Parked, entities walking into the car stop at it rather than push it: its handbrake only damps how fast the
+     * wheels slide, so a push held on it creeps it along however hard the brake is. Driven off, they push it again.
+     *
+     * @implNote Unreal's parked car creeps too (the brake is a damper, {@code FSimpleWheelSim}'s), and stays put only
+     *     asleep, which a push wakes it from.
+     */
+    private void standAgainstPushes(boolean parked) {
+        if (parked == unpushable || !isValid()) {
+            return;
+        }
+        unpushable = parked;
+        // the body's own say is unset (RigidBodyComponent leaves it), so a dynamic body is pushed
+        LevelBodies.setPushedByEntities(body, parked ? Boolean.FALSE : null);
     }
 
     /**
