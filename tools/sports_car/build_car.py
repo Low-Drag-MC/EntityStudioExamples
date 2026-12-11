@@ -13,7 +13,7 @@ os.makedirs(OUT_DIR, exist_ok=True)
 # the car is built at this many times its real size: a player is 1.8 blocks tall with a head half a block across, and
 # seated in the real-sized car the head stood out of the roof. Everything is measured on the real car and scaled when
 # the bones and the meshes are made; dev/VehicleAssets.MODEL_SCALE is the same number
-SCALE = 1.5
+SCALE = 1.75
 report = {'scale': SCALE}
 
 bpy.ops.wm.read_factory_settings(use_empty=True)

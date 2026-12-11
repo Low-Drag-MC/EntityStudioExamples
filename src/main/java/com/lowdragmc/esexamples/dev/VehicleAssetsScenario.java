@@ -230,7 +230,9 @@ public class VehicleAssetsScenario implements UIScenario {
                 return false;
             }
             double mean = (before.rate() + now.rate()) / 2.0;
-            float drawn = (float) Math.toDegrees(before.turn().difference(now.turn(), new Quaternionf()).angle());
+            // a rotation and its quaternion's negation are the same turn, and angle() of the negation is 360 less it
+            float drawn = Math.abs(Mth.wrapDegrees((float) Math.toDegrees(
+                    before.turn().difference(now.turn(), new Quaternionf()).angle())));
             double expected = Math.abs(Mth.wrapDegrees(Math.toDegrees(mean) * ticks / 20.0));
             ctx.log("drawn turned " + drawn + "° in " + ticks + " ticks; at " + before.rate() + " to " + now.rate()
                     + " rad/s that is " + expected + "°, at " + mover.getForwardSpeed() + " m/s");

@@ -135,9 +135,11 @@ public final class VehicleAssets {
     /**
      * How many times its real size the model is built at ({@code SCALE} in {@code tools/sports_car/build_car.py}): a
      * player is 1.8 blocks tall with a head half a block across, and seated in the real-sized car the head stood out
-     * of the roof. The car's measurements below are the real car's, times this.
+     * of the roof. The car's measurements below are the real car's, times this. At 1.5 it still stood out of the glass
+     * a little: a seated head's top is 1.27 above its seat, and the roof over the head's half block, from the
+     * driver's seat to the back seat, clears it from about this.
      */
-    public static final float MODEL_SCALE = 1.5f;
+    public static final float MODEL_SCALE = 1.75f;
 
     public static final ResourceLocation CAR = ResourceLocation.fromNamespaceAndPath(NS, "vehicle/sports_car");
     public static final ResourceLocation PHYSICS_CAR =
@@ -159,14 +161,20 @@ public final class VehicleAssets {
      */
     public static final float HAND_FOLLOWS_DOWN = 20f;
     /**
-     * And how far up. The wheel is as much larger as the car and the player's arm is not: at a full lock the top of the
-     * rim is 0.65 from the shoulder, and the arm reaches it up to about this.
+     * And how far up. The wheel is as much larger as the car and the player's arm is not: the arm reaches the rim up to
+     * about this (at a full lock the hand's place there is 0.52 from the shoulder, the arm 0.53).
      */
     public static final float HAND_FOLLOWS_UP = 35f;
     /** How far below level the headlights point, degrees. */
     private static final float HEADLIGHT_DIP = 6f;
     /** How far above a seat a seated player's eyes are: a player's 1.62, less the 0.6 its hips are above its feet. */
     private static final float SEATED_EYES = 1.62f - 0.6f;
+    /**
+     * How much nearer the wheel the driver sits than the model's seat, blocks: the player does not grow with the car,
+     * so at 1.75 the wheel was out of a seated player's reach, and the driver's seat is moved up as a driver moves it.
+     * The roof over the head is still above it there (the windscreen comes down in front).
+     */
+    private static final float DRIVER_NEARER_WHEEL = 0.1f;
 
     /** The wheels in the order the car's movement lists them, and the bones that show them. */
     public static final List<String> WHEEL_BONES = List.of("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr");
@@ -518,10 +526,16 @@ public final class VehicleAssets {
         String left = montages.get("door_l");
         String right = montages.get("door_r");
         SeatComponent driver = seat(
-                root, "seat_driver", "driver_seat", true, exit(root, "exit_driver", -1.75f, -0.45f), left);
-        seat(root, "seat_left", "left_seat", false, exit(root, "exit_left", -1.75f, 0.1f), left);
-        seat(root, "seat_right", "right_seat", false, exit(root, "exit_right", 1.75f, 0.1f), right);
-        seat(root, "seat_rear", "rear_seat", false, exit(root, "exit_rear", 1.75f, 0.7f), right);
+                root,
+                "seat_driver",
+                "driver_seat",
+                true,
+                exit(root, "exit_driver", -1.75f, -0.45f),
+                left,
+                DRIVER_NEARER_WHEEL);
+        seat(root, "seat_left", "left_seat", false, exit(root, "exit_left", -1.75f, 0.1f), left, 0f);
+        seat(root, "seat_right", "right_seat", false, exit(root, "exit_right", 1.75f, 0.1f), right, 0f);
+        seat(root, "seat_rear", "rear_seat", false, exit(root, "exit_rear", 1.75f, 0.7f), right, 0f);
         driver.setLeftHand(new ESObjectRef(bone(root, "hand_target_l")));
         driver.setRightHand(new ESObjectRef(bone(root, "hand_target_r")));
     }
@@ -530,10 +544,13 @@ public final class VehicleAssets {
      * A seat on an object of its own under the model's seat bone, turned a half turn. A bone standing upright in
      * Blender with no roll has its Z toward the car's front, and an object faces its -Z, so the bone itself faces the
      * back; turned, the object is where the bone is and faces the front.
+     *
+     * @param forward how far toward the car's front of the bone the seat is, along the bone's Z
      */
     private static SeatComponent seat(
-            ESObject root, String bone, String name, boolean driver, ESObject exit, String door) {
+            ESObject root, String bone, String name, boolean driver, ESObject exit, String door, float forward) {
         ESObject place = new ESObject(name);
+        place.transform().localPosition(new Vector3f(0f, 0f, forward));
         place.transform().setLocalRotationDegrees(new Vector3f(0f, 180f, 0f));
         SeatComponent seat = new SeatComponent();
         seat.driver = driver;
@@ -570,6 +587,9 @@ public final class VehicleAssets {
             light.range = 28f;
             light.innerAngle = 14f;
             light.outerAngle = 28f;
+            // off as a car comes, which is what the lights component starts with: the editor, where it does not run,
+            // shows the car as it is put down
+            light.setEnabled(false);
             beam.addComponent(light);
             lamps.addChild(beam);
         }
