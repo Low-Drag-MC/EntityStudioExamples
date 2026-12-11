@@ -28,6 +28,7 @@ import com.lowdragmc.esexamples.riding.SeatMontageComponent;
 import com.lowdragmc.esexamples.vehicle.TyreEffectsComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleLightsComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
+import com.lowdragmc.esexamples.vehicle.sim.VehicleWheelsSettings;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -72,6 +73,8 @@ public class VehicleAssetsScenario implements UIScenario {
     private static final String BUILT = "vehicle.built";
     private static final String CAR = "vehicle.car";
     private static final String START = "vehicle.start";
+    private static final String OTHER_CAR = "vehicle.other_car";
+    private static final String OTHER_START = "vehicle.other_start";
     private static final String WHEEL_LOOK = "vehicle.wheel_look";
     private static final String WHEEL_RATE_HELD = "vehicle.wheel_rate_held";
     private static final String WORE_BODY = "vehicle.wore_body";
@@ -118,13 +121,26 @@ public class VehicleAssetsScenario implements UIScenario {
             sc.server().getCommands().performPrefixedCommand(
                     player.createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                     "es spawn " + VehicleAssets.CAR);
+            // another, off to the side the car turns away from, that nobody drives
+            sc.server().getCommands().performPrefixedCommand(
+                    player.createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput()
+                            .withPosition(new Vec3(at.getX() - 8.5, at.getY(), at.getZ() + 0.5)),
+                    "es spawn " + VehicleAssets.CAR);
         });
         s.timeoutMs(15_000).waitUntilServer("the car is built on the server", sc -> {
             StudioEntity car = nearestCar(sc.player());
-            if (car == null || !(ESEntityRuntime.mover(car) instanceof VehicleMovementComponent)) {
+            StudioEntity other = otherCar(sc.player(), car);
+            if (car == null
+                    || other == null
+                    || !(ESEntityRuntime.mover(car) instanceof VehicleMovementComponent)
+                    || !(ESEntityRuntime.mover(other) instanceof VehicleMovementComponent)) {
                 return false;
             }
             sc.put(CAR, car.getId());
+            sc.put(OTHER_CAR, other.getId());
+            sc.put(OTHER_START, other.position());
             return true;
         });
         s.timeoutMs(15_000).waitUntil("and on the client, with its model and blueprint", ctx -> {
@@ -140,8 +156,11 @@ public class VehicleAssetsScenario implements UIScenario {
             }
             Vec3 at = wheel.levelPosition(1f);
             double above = at.y - car.getY();
-            ctx.log("front left wheel " + above + " above the car's origin");
-            return Math.abs(above - 0.387) < 0.08;
+            VehicleMovementComponent mover = (VehicleMovementComponent) ESEntityRuntime.mover(car);
+            float rest = mover.settings().get(VehicleWheelsSettings.TYPE).wheels.get(0).restPosition.y;
+            ctx.log("front left wheel " + above + " above the car's origin, set up at " + rest);
+            // the springs hold the wheels at their set up place under the car's weight
+            return Math.abs(above - rest) < 0.03;
         });
         s.screenshot("parked");
         s.check("the engine idles, at its lowest pitch", ctx -> {
@@ -236,6 +255,15 @@ public class VehicleAssetsScenario implements UIScenario {
             sc.log("moved " + moved.horizontalDistance() + ", " + moved.dot(nose) + " of it along the nose");
             return moved.dot(nose) > 5;
         });
+        // the game here is single player: the server in the same process must not read the player's keys for a car
+        // nobody drives
+        s.checkServer("the car nobody drives stayed where it was", sc -> {
+            Entity other = sc.level().getEntity(sc.<Integer>get(OTHER_CAR));
+            double moved = other.position().subtract(sc.<Vec3>get(OTHER_START)).horizontalDistance();
+            sc.log("the other car moved " + moved);
+            return moved < 0.05;
+        });
+        s.server("the other car taken away", sc -> sc.level().getEntity(sc.<Integer>get(OTHER_CAR)).discard());
 
         s.step("hold D", ctx -> ClientKeys.hold(RIGHT, 1f));
         s.waitMs(800).check("the steering wheel turns right", ctx -> {
@@ -246,7 +274,7 @@ public class VehicleAssetsScenario implements UIScenario {
             // turned clockwise as the driver sees it: the right hand goes down, the left up
             return mover.getSteeringInput() > 0.5f && tilt < -0.1;
         });
-        s.check("the left hand goes round with it, the right only a little, then slides", ctx -> {
+        s.check("each hand goes round with it as far as it reaches, then slides", ctx -> {
             Entity car = clientCar(ctx);
             float steering = ((VehicleMovementComponent) ESEntityRuntime.mover(car)).getSteeringInput();
             Quaternionf wheel = posedTurn(car, "steering_wheel");
@@ -258,10 +286,12 @@ public class VehicleAssetsScenario implements UIScenario {
             double leftBehind = Math.toDegrees(wheel.difference(left, new Quaternionf()).angle());
             double rightBehind = Math.toDegrees(wheel.difference(right, new Quaternionf()).angle());
             double turned = VehicleAssets.STEERING_WHEEL_LOCK * steering;
-            double slid = Math.max(0.0, turned - VehicleAssets.HAND_FOLLOWS_DOWN);
-            ctx.log("wheel turned " + turned + "°; the left hand " + leftBehind + "° behind it, the right "
-                    + rightBehind + "° (" + slid + "° expected)");
-            return turned > 60.0 && leftBehind < 1.0 && Math.abs(rightBehind - slid) < 2.0;
+            // turned right, the left hand goes up the rim and the right down it
+            double leftSlid = Math.max(0.0, turned - VehicleAssets.HAND_FOLLOWS_UP);
+            double rightSlid = Math.max(0.0, turned - VehicleAssets.HAND_FOLLOWS_DOWN);
+            ctx.log("wheel turned " + turned + "°; the left hand " + leftBehind + "° behind it (" + leftSlid
+                    + "° expected), the right " + rightBehind + "° (" + rightSlid + "° expected)");
+            return turned > 60.0 && Math.abs(leftBehind - leftSlid) < 2.0 && Math.abs(rightBehind - rightSlid) < 2.0;
         });
         s.screenshot("steering");
         s.step("let go", ctx -> ClientKeys.clearOverrides());
@@ -444,12 +474,14 @@ public class VehicleAssetsScenario implements UIScenario {
         s.teardown("keys", ctx -> ClientKeys.clearOverrides());
         s.teardown("the GUI hidden again", ctx -> Minecraft.getInstance().options.hideGui = true);
         s.teardown("first person", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON));
-        s.teardownServer("the car", sc -> {
-            Integer id = sc.get(CAR);
-            Entity car = id == null ? null : sc.level().getEntity(id);
-            if (car != null) {
-                car.ejectPassengers();
-                car.discard();
+        s.teardownServer("the cars", sc -> {
+            for (String key : List.of(CAR, OTHER_CAR)) {
+                Integer id = sc.get(key);
+                Entity car = id == null ? null : sc.level().getEntity(id);
+                if (car != null) {
+                    car.ejectPassengers();
+                    car.discard();
+                }
             }
             sc.level().setDayTime(6_000);
         });
@@ -551,7 +583,23 @@ public class VehicleAssetsScenario implements UIScenario {
     }
 
     @Nullable
+    static StudioEntity otherCar(ServerPlayer player, @Nullable StudioEntity car) {
+        for (StudioEntity each : player.level().getEntitiesOfClass(
+                StudioEntity.class, player.getBoundingBox().inflate(16))) {
+            if (each != car) {
+                return each;
+            }
+        }
+        return null;
+    }
+
+    /** The car being driven: the one the server found, by its id, which is the client's too. */
+    @Nullable
     static Entity clientCar(TestContext ctx) {
+        Integer id = ctx.get(CAR);
+        if (id != null) {
+            return ctx.level().getEntity(id);
+        }
         for (Entity each : ctx.level().entitiesForRendering()) {
             if (each instanceof StudioEntity && ESEntityRuntime.mover(each) instanceof VehicleMovementComponent) {
                 return each;

@@ -47,12 +47,13 @@ with the lights on; sit a second player in the passenger seat.
 
 ### The two prefabs
 
-They differ in one setting, the movement's backend:
+They differ in one setting, the movement's backend. Both are the same car on the same springs and tyres, and both lean
+into turns and under braking; what differs is what moves the body:
 
-- `sports_car` moves itself against the blocks, as a mob does. A body in the physics world goes along with it, so
-  physics objects bump off it and players cannot walk into it.
-- `sports_car_physics` is a rigid body in the physics world, pushed by its wheels: it pushes and is pushed by physics
-  objects, rolls over, and leans into turns and under braking.
+- `sports_car` works its body out in the movement and moves itself against the blocks, as a mob does. A body in the
+  physics world goes along with it, so physics objects bump off it and players cannot walk into it.
+- `sports_car_physics` is a rigid body in the physics world, pushed by its wheels: it also pushes and is pushed by
+  physics objects.
 
 ### Where things are
 

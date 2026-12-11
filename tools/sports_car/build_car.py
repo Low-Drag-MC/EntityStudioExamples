@@ -10,7 +10,11 @@ from mathutils import Vector, Matrix, Quaternion, kdtree
 argv = sys.argv[sys.argv.index('--') + 1:]
 SRC, OUT_GLB, OUT_DIR = argv[0], argv[1], argv[2]
 os.makedirs(OUT_DIR, exist_ok=True)
-report = {}
+# the car is built at this many times its real size: a player is 1.8 blocks tall with a head half a block across, and
+# seated in the real-sized car the head stood out of the roof. Everything is measured on the real car and scaled when
+# the bones and the meshes are made; dev/VehicleAssets.MODEL_SCALE is the same number
+SCALE = 1.5
+report = {'scale': SCALE}
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC)
@@ -342,9 +346,10 @@ UP = Vector((0, 0, 0.2))
 
 
 def bone(name, head, parent=None, tail=None, deform=True):
+    """A bone at a place measured on the real car, made at SCALE."""
     b = eb.new(name)
-    b.head = Vector(head)
-    b.tail = Vector(tail) if tail is not None else Vector(head) + UP
+    b.head = Vector(head) * SCALE
+    b.tail = (Vector(tail) if tail is not None else Vector(head) + UP) * SCALE
     b.roll = 0
     b.use_deform = deform
     if parent:
@@ -377,7 +382,8 @@ for k, p in headlights.items():
     bone(k, p, 'body', deform=False)
 bpy.ops.object.mode_set(mode='OBJECT')
 report['bones'] = [b.name for b in arm_data.bones]
-report['hand_targets'] = {b: list(arm_data.bones[b].head_local) for b in ('hand_target_l', 'hand_target_r')}
+# on the real car, as every other place in the report
+report['hand_targets'] = {b: list(arm_data.bones[b].head_local / SCALE) for b in ('hand_target_l', 'hand_target_r')}
 
 # ---- names a file can carry: materials and textures become asset files of the same name
 import re
@@ -437,6 +443,7 @@ for name, objs in parts.items():
     joined = bpy.context.view_layer.objects.active
     joined.name = name
     joined.data.name = name
+    joined.data.transform(Matrix.Scale(SCALE, 4))
     joined.parent = arm
     mod = joined.modifiers.new('armature', 'ARMATURE')
     mod.object = arm
@@ -494,8 +501,8 @@ def render(path, cam_loc, target=(0, 0, 0.5), lens=35):
     cam_data.lens = lens
     cam = bpy.data.objects.new('cam', cam_data)
     scene.collection.objects.link(cam)
-    cam.location = cam_loc
-    d = Vector(target) - Vector(cam_loc)
+    cam.location = Vector(cam_loc) * SCALE
+    d = (Vector(target) - Vector(cam_loc)) * SCALE
     cam.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
     scene.camera = cam
     scene.render.filepath = path

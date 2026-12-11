@@ -221,7 +221,8 @@ public final class Seats {
         Vec3 hips = passenger.getVehicleAttachmentPoint(body);
         Vector3f up = facing.transform(new Vector3f(0f, 1f, 0f));
         place.accept(passenger, at.x - hips.x - up.x * hips.y, at.y - up.y * hips.y, at.z - hips.z - up.z * hips.y);
-        float yaw = Orientation.yawPitchRollOf(facing, new Vector3f()).x;
+        Vector3f facingAngles = Orientation.yawPitchRollOf(facing, new Vector3f());
+        float yaw = facingAngles.x;
         if (passenger instanceof LivingEntity living) {
             living.setYBodyRot(yaw);
         }
@@ -229,10 +230,13 @@ public final class Seats {
         if (Float.isNaN(last)) {
             if (seat.driver) {
                 // taking the wheel faces the rider the way the body goes, as a controller possessing a pawn takes the
-                // pawn's rotation: a driver who got in from the side would otherwise steer looking out of the window
+                // pawn's whole rotation: a driver who got in from the side would otherwise steer looking out of the
+                // window, and one who got in looking down would drive looking at the floor
                 passenger.yRotO = yaw;
                 passenger.setYRot(yaw);
                 passenger.setYHeadRot(yaw);
+                passenger.xRotO = facingAngles.y;
+                passenger.setXRot(facingAngles.y);
             }
         } else if (seat.turnLookWithBody) {
             float turned = Mth.wrapDegrees(yaw - last);

@@ -132,6 +132,13 @@ public final class VehicleAssets {
     public static final String SOURCE_UUID = "3c2b7a5e-9f04-4d61-8a1e-6b0f2d9c4e71";
     public static final String SOURCE_FILE = "sports_car.glb";
 
+    /**
+     * How many times its real size the model is built at ({@code SCALE} in {@code tools/sports_car/build_car.py}): a
+     * player is 1.8 blocks tall with a head half a block across, and seated in the real-sized car the head stood out
+     * of the roof. The car's measurements below are the real car's, times this.
+     */
+    public static final float MODEL_SCALE = 1.5f;
+
     public static final ResourceLocation CAR = ResourceLocation.fromNamespaceAndPath(NS, "vehicle/sports_car");
     public static final ResourceLocation PHYSICS_CAR =
             ResourceLocation.fromNamespaceAndPath(NS, "vehicle/sports_car_physics");
@@ -147,13 +154,19 @@ public final class VehicleAssets {
 
     public static final String RIGHT_GRIP = "RightGrip";
     /**
-     * How far down round the rim a hand goes with the wheel before it lets the wheel slide through it, degrees. Up, a
-     * hand goes all the way; down from a quarter to three, a seated driver's arm is straight in about this much (it
-     * would take a 0.65 block arm to follow a full lock down, and the player's reaches 0.53).
+     * How far down round the rim a hand goes with the wheel before it lets the wheel slide through it, degrees: from a
+     * quarter to three, a seated driver's arm (0.53 blocks) is straight in about this much.
      */
     public static final float HAND_FOLLOWS_DOWN = 20f;
+    /**
+     * And how far up. The wheel is as much larger as the car and the player's arm is not: at a full lock the top of the
+     * rim is 0.65 from the shoulder, and the arm reaches it up to about this.
+     */
+    public static final float HAND_FOLLOWS_UP = 35f;
     /** How far below level the headlights point, degrees. */
     private static final float HEADLIGHT_DIP = 6f;
+    /** How far above a seat a seated player's eyes are: a player's 1.62, less the 0.6 its hips are above its feet. */
+    private static final float SEATED_EYES = 1.62f - 0.6f;
 
     /** The wheels in the order the car's movement lists them, and the bones that show them. */
     public static final List<String> WHEEL_BONES = List.of("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr");
@@ -260,8 +273,9 @@ public final class VehicleAssets {
      * (Modify Bone). Never moves the car: what moves it is its movement, so the blueprint ignores root motion, a
      * door's included.
      *
-     * <p>A hand's place turns with the wheel up the rim all the way and down it only {@link #HAND_FOLLOWS_DOWN}, then
-     * stays while the wheel turns on under it: a driver's push and pull, one hand turning the wheel, the other sliding.
+     * <p>A hand's place turns with the wheel up the rim {@link #HAND_FOLLOWS_UP} and down it
+     * {@link #HAND_FOLLOWS_DOWN}, then stays while the wheel turns on under it: a driver's push and pull, the wheel
+     * sliding through the hands.
      */
     static String writeBlueprint(String sourceRef, @Nullable String idleClip) {
         AnimGraph main = new AnimGraph(true);
@@ -292,10 +306,10 @@ public final class VehicleAssets {
         wire(event, guard, "trueExec", set, "trigger");
         // a hand on the left of the wheel goes down it as the wheel turns left (forward about the column), the right's
         // as it turns right
-        NodeModel leftTurn = clamp(event, turn, -STEERING_WHEEL_LOCK, HAND_FOLLOWS_DOWN, 300f);
+        NodeModel leftTurn = clamp(event, turn, -HAND_FOLLOWS_UP, HAND_FOLLOWS_DOWN, 300f);
         NodeModel left = setTurn(event, LEFT_GRIP, leftTurn, 300f);
         wire(event, set, "next", left, "trigger");
-        NodeModel rightTurn = clamp(event, turn, -HAND_FOLLOWS_DOWN, STEERING_WHEEL_LOCK, 600f);
+        NodeModel rightTurn = clamp(event, turn, -HAND_FOLLOWS_DOWN, HAND_FOLLOWS_UP, 600f);
         NodeModel right = setTurn(event, RIGHT_GRIP, rightTurn, 600f);
         wire(event, left, "next", right, "trigger");
 
@@ -442,9 +456,9 @@ public final class VehicleAssets {
         shape.shapes().clear();
         StanceShape standing = shape.standing();
         // the entity's own box, which is upright and square: what is looked at and what the camera's pivot is above
-        standing.width = 2.2f;
-        standing.height = 1.15f;
-        standing.eyeHeight = 1.0f;
+        standing.width = 2.2f * MODEL_SCALE;
+        standing.height = 1.15f * MODEL_SCALE;
+        standing.eyeHeight = 1.0f * MODEL_SCALE;
         root.addComponent(shape);
 
         seats(root, montages);
@@ -570,7 +584,7 @@ public final class VehicleAssets {
     /** The engine's sound, at the back where the engine is, its pitch following the revs. */
     static void engine(ESObject root) {
         ESObject engine = new ESObject("engine");
-        engine.transform().localPosition(new Vector3f(0f, 0.6f, 1.3f));
+        engine.transform().localPosition(new Vector3f(0f, 0.6f, 1.3f).mul(MODEL_SCALE));
         AudioComponent audio = new AudioComponent();
         audio.sound = ExampleSounds.ENGINE_ID;
         audio.looping = true;
@@ -583,8 +597,9 @@ public final class VehicleAssets {
     /** A trigger across the nose: what it runs into is hurt and thrown by how fast it was going. */
     static void bumper(ESObject root) {
         ESObject bumper = new ESObject("bumper");
-        bumper.transform().localPosition(new Vector3f(0f, 0.65f, -2.15f));
-        bumper.addComponent(ColliderComponent.trigger(EsShape.box(1.0f, 0.4f, 0.45f)));
+        bumper.transform().localPosition(new Vector3f(0f, 0.65f, -2.15f).mul(MODEL_SCALE));
+        bumper.addComponent(ColliderComponent.trigger(
+                EsShape.box(1.0f * MODEL_SCALE, 0.4f * MODEL_SCALE, 0.45f * MODEL_SCALE)));
         bumper.addComponent(new VehicleImpactComponent());
         root.addChild(bumper);
     }
@@ -596,24 +611,27 @@ public final class VehicleAssets {
         root.addComponent(reset);
     }
 
+    /** Where a seat's rider gets out, at {@code x, z} on the real car. */
     private static ESObject exit(ESObject root, String name, float x, float z) {
         ESObject exit = new ESObject(name);
-        exit.transform().localPosition(new Vector3f(x, 0f, z));
+        exit.transform().localPosition(new Vector3f(x * MODEL_SCALE, 0f, z * MODEL_SCALE));
         root.addChild(exit);
         return exit;
     }
 
     /**
-     * Behind and above in third person, the template's boom: 6.5 long from 1.5 up, following where the driver looks
-     * but not its pitch or roll, a little late. In first person, the driver's eyes.
+     * Behind and above in third person, the template's boom: 6.5 long from 1.5 up on the real car, following where the
+     * driver looks, up and down too, a little late. In first person, the driver's eyes.
+     *
+     * <p>The template's boom keeps level whatever the pitch: its camera does not follow the view. This one does, and a
+     * level arm left the driver's head turned to a pitch the camera never showed.
      */
     static void cameras(ESObject root) {
         ESObject boom = new ESObject("camera_boom");
-        // the arm starts at the body's eyes (1.0); half a block above them is the template's 1.5
-        boom.transform().localPosition(new Vector3f(0f, 0.5f, 0f));
+        // the arm starts at the body's eyes; half a block above them on the real car is the template's 1.5
+        boom.transform().localPosition(new Vector3f(0f, 0.5f * MODEL_SCALE, 0f));
         SpringArmComponent arm = new SpringArmComponent();
-        arm.targetArmLength = 6.5f;
-        arm.inheritPitch = false;
+        arm.targetArmLength = 6.5f * MODEL_SCALE;
         arm.inheritRoll = false;
         arm.rotationLagSpeed = 2f;
         boom.addComponent(arm);
@@ -624,10 +642,10 @@ public final class VehicleAssets {
         boom.addChild(follow);
         root.addChild(boom);
 
-        // a seated driver's eyes, high enough to see the road over the dashboard; in the seat bone's frame, whose Z is
-        // the car's front (see seat)
+        // where a seated player's eyes are: their hips at the seat (vanilla's 0.6 above the feet), their eyes 1.62
+        // above the feet; on the seat bone, whose Y is the car's up (see seat)
         ESObject eyes = new ESObject("driver_camera");
-        eyes.transform().localPosition(new Vector3f(0f, 0.72f, 0.08f));
+        eyes.transform().localPosition(new Vector3f(0f, SEATED_EYES, 0f));
         CameraComponent inside = new CameraComponent();
         inside.perspective = PerspectiveFilter.FIRST_PERSON;
         inside.anchor = CameraAnchor.OBJECT;
@@ -639,20 +657,27 @@ public final class VehicleAssets {
     /**
      * Unreal's vehicle template's sports car, in Minecraft's gravity (32 a second squared, about three times a real
      * car's): the springs are three times as stiff so the car stands at the height it was modelled at.
+     *
+     * <p>Its places and reaches are the real car's times {@link #MODEL_SCALE}, so it drives as the real car does. The
+     * final drive is geared down by as much as the wheels grew, so the engine turns as fast at any speed as it did on
+     * the real car's wheels and pushes the car as hard; the brakes take as much more torque, and the springs, with as
+     * much more travel, are as much softer, so the car's weight holds them where the model has the wheels.
      */
     static void tune(VehicleMovementComponent mover) {
         VehicleChassisSettings chassis = mover.settings().get(VehicleChassisSettings.TYPE);
         chassis.mass = 1500;
+        // the real car's: these are its frontal area for the drag and its box for the turning inertia, which grown
+        // would make a car of the same mass slower and heavier to turn
         chassis.chassisWidth = 2.2f;
         chassis.chassisHeight = 1.15f;
         chassis.chassisLength = 4.36f;
         chassis.dragCoefficient = 0.31f;
         chassis.centerOfMassOverrideEnabled = true;
         // between the axles, a little above the wheels' centres
-        chassis.centerOfMassOverride.set(0f, 0.5f, 0.09f);
-        // half a block up, so a half slab goes under it
-        chassis.collisionMin.set(-1.05f, 0.5f, -1.9f);
-        chassis.collisionMax.set(1.05f, 1.15f, 2.38f);
+        chassis.centerOfMassOverride.set(0f, 0.5f * MODEL_SCALE, 0.09f * MODEL_SCALE);
+        // half a block up whatever the scale, so a half slab goes under it
+        chassis.collisionMin.set(-1.05f * MODEL_SCALE, 0.5f, -1.9f * MODEL_SCALE);
+        chassis.collisionMax.set(1.05f * MODEL_SCALE, 1.15f * MODEL_SCALE, 2.38f * MODEL_SCALE);
 
         VehicleEngineSettings engine = mover.settings().get(VehicleEngineSettings.TYPE);
         engine.torqueCurve = Curves.of(0, 300, 1000, 450, 3500, 750, 6000, 700, 7000, 600);
@@ -665,7 +690,7 @@ public final class VehicleAssets {
 
         VehicleTransmissionSettings transmission = mover.settings().get(VehicleTransmissionSettings.TYPE);
         transmission.automaticGears = true;
-        transmission.finalRatio = 2.81f;
+        transmission.finalRatio = 2.81f * MODEL_SCALE;
         transmission.changeUpRPM = 6000;
         transmission.changeDownRPM = 2000;
         transmission.gearChangeTime = 0.2f;
@@ -689,11 +714,14 @@ public final class VehicleAssets {
         wheels.add(wheel("rear_right", -0.982f, -1.312f, 0.388f, false));
     }
 
+    /** A wheel at {@code x, z} on the real car, {@code radius} its real size; set up at the model's scale. */
     private static WheelSetup wheel(String name, float x, float z, float radius, boolean front) {
         WheelSetup w = new WheelSetup();
         w.name = name;
-        w.wheelRadius = radius;
-        w.restPosition.set(x, radius, z);
+        w.wheelRadius = radius * MODEL_SCALE;
+        w.restPosition.set(x, radius, z).mul(MODEL_SCALE);
+        w.suspensionMaxRaise *= MODEL_SCALE;
+        w.suspensionMaxDrop *= MODEL_SCALE;
         w.axleType = front ? AxleType.FRONT : AxleType.REAR;
         w.sweepShape = SweepShape.SPHERECAST;
         w.affectedBySteering = front;
@@ -701,10 +729,12 @@ public final class VehicleAssets {
         w.affectedByEngine = !front;
         w.affectedByHandbrake = !front;
         w.frictionForceMultiplier = front ? 3 : 4;
-        w.maxBrakeTorque = 4500;
-        w.maxHandBrakeTorque = 6000;
-        // a quarter of the car's weight in the world's gravity holds the spring at its resting length
-        w.springRate = 120000f;
+        // on a wheel grown by the scale, as much torque again for the same braking force
+        w.maxBrakeTorque = 4500 * MODEL_SCALE;
+        w.maxHandBrakeTorque = 6000 * MODEL_SCALE;
+        // at the wheel's rest place the spring is in by its whole drop, and a quarter of the car's weight in the
+        // world's gravity holds it there: 1500 * 32 / 4 over the drop
+        w.springRate = 120000f / MODEL_SCALE;
         if (!front) {
             w.slipThreshold = 1.0f;
             w.skidThreshold = 1.0f;
