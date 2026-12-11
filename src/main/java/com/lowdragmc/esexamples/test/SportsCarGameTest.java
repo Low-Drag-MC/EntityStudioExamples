@@ -32,6 +32,7 @@ import com.lowdragmc.esexamples.vehicle.VehicleLightsComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
 import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.physics.Body;
+import com.lowdragmc.minebox3d.physics.BodyType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -342,6 +343,45 @@ public final class SportsCarGameTest {
                     SeatLibrary.getOut(driver);
                     driver.discard();
                     walker.discard();
+                    VehicleGameTest.finish(helper);
+                });
+    }
+
+    /**
+     * Worn as somebody's body — Play as Player wears it on the player — the car is theirs to drive: not parked for its
+     * empty driver's seat, and its body simulating under them. Both kept it where it stood, its wheels only steering.
+     */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_worn", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCarWornAsABodyIsDrivenByItsWearer(GameTestHelper helper) {
+        ExampleTypes.register();
+        VehicleGameTest.arena(helper);
+        Pig wearer = helper.spawn(EntityType.PIG, START);
+        IESEntity.of(wearer).addESMount(new ESMount(ESMount.BODY, PHYSICS_CAR, ESMountFlags.REPLACE));
+        ESLevelRuntime.tick(wearer);
+        double[] from = new double[3];
+        helper.startSequence()
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    VehicleMovementComponent mover = (VehicleMovementComponent) ESEntityRuntime.mover(wearer);
+                    assertTrue(
+                            helper,
+                            "the car's body is under the pig, simulating",
+                            mover != null
+                                    && mover.target() instanceof PhysicsBodyTarget physical
+                                    && physical.body().type() == BodyType.DYNAMIC);
+                    ESEntityRuntime.instance(wearer, ESMount.BODY)
+                            .root()
+                            .getComponent(VehicleInputComponent.class)
+                            .setThrottleInput(1f);
+                    from[0] = wearer.getX();
+                    from[2] = wearer.getZ();
+                })
+                .thenIdle(40)
+                .thenExecute(() -> {
+                    double went = Math.hypot(wearer.getX() - from[0], wearer.getZ() - from[2]);
+                    assertTrue(helper, "driven off, not parked: went " + went, went > 3);
+                    wearer.discard();
                     VehicleGameTest.finish(helper);
                 });
     }

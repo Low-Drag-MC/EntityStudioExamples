@@ -86,7 +86,7 @@
   "es_examples.vehicle_input.gear_down": "Gear Down Action",
   "es_examples.vehicle_input.gear.tips": "The action that changes gear as it is pressed. Empty on a car with an automatic gearbox, which changes gear itself.",
   "es_examples.vehicle_input.park_without_driver": "Park Without Driver",
-  "es_examples.vehicle_input.park_without_driver.tips": "While the driver's seat is empty the handbrake is on, so nobody can push the car away; it comes off as soon as somebody sits in the driver's seat. Turn off to drive the car from a script with nobody in it.",
+  "es_examples.vehicle_input.park_without_driver.tips": "While the driver's seat is empty the handbrake is on, so nobody can push the car away; it comes off as soon as somebody sits in the driver's seat. A car worn as somebody's body is driven by them and never parked by this. Turn off to drive the car from a script with nobody in it.",
 
   "es_examples:vehicle_movement": "Vehicle Movement",
   "es.component.es_examples:vehicle_movement.tooltip": "Drives the body as a wheeled car: an engine, a gearbox and steering turning wheels on springs, every number of which is set below.",

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -13,7 +14,6 @@ import com.lowdragmc.esexamples.riding.SeatComponent;
 import com.lowdragmc.esexamples.riding.Seats;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
 
 /**
  * A car's controls: the driver's keys, read as the pedals, the wheel and the gear lever, and sent with each request as
@@ -65,7 +65,8 @@ public class VehicleInputComponent extends PlayerInputComponent {
 
     /**
      * Parked while nobody sits in its driver's seat, so an empty car is not pushed away; let go the moment somebody sits
-     * there — anybody, a mob too, which steers nothing. A body without a driver's seat is not parked by it.
+     * there — anybody, a mob too, which steers nothing. A body without a driver's seat is not parked by it, nor one worn
+     * as somebody's body, which they drive.
      */
     @Configurable(
             name = "es_examples.vehicle_input.park_without_driver",
@@ -115,7 +116,7 @@ public class VehicleInputComponent extends PlayerInputComponent {
         out.set(VehicleIntent.HANDBRAKE, handbrake);
         out.set(VehicleIntent.GEAR_UP, gearUp);
         out.set(VehicleIntent.GEAR_DOWN, gearDown);
-        out.set(VehicleIntent.PARKED, parked || parkWithoutDriver && nobodyInDriversSeat());
+        out.set(VehicleIntent.PARKED, parked || parkWithoutDriver && nobodyDrives());
         if (targetGear != VehicleIntent.NO_GEAR) {
             out.block(VehicleIntent.TYPE).targetGear = targetGear;
             targetGear = VehicleIntent.NO_GEAR;
@@ -156,9 +157,15 @@ public class VehicleInputComponent extends PlayerInputComponent {
         }
     }
 
-    private boolean nobodyInDriversSeat() {
-        Entity body = hostEntity();
-        SeatComponent seat = body == null ? null : Seats.driverSeat(body);
+    /**
+     * Whether nobody drives it: a car of its own whose driver's seat is free. One worn as somebody's body (Play as
+     * Player wears it on the player) is driven by them, its seat empty or not.
+     */
+    private boolean nobodyDrives() {
+        if (!(hostEntity() instanceof StudioEntity car)) {
+            return false;
+        }
+        SeatComponent seat = Seats.driverSeat(car);
         return seat != null && seat.isFree();
     }
 
