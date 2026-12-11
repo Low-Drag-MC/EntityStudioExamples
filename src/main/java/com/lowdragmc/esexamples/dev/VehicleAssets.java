@@ -722,10 +722,10 @@ public final class VehicleAssets {
         // the real car's frontal area for the drag, which grown would make the car slower
         chassis.chassisWidth = 2.2f;
         chassis.chassisHeight = 1.15f;
-        // its body's boxes are the real car's grown, which at the same mass would turn as much heavier as the square of
-        // the growth: the real car's turning
-        float real = 1f / (MODEL_SCALE * MODEL_SCALE);
-        chassis.inertiaTensorScale.set(real, real, real);
+        // its body's boxes are the real car's grown, which at the same mass turn heavier: pitched and turned as the
+        // real car is, about 2500 and 2950 kg m^2. Rolled as the boxes have it: the dampers push across the grown
+        // track, and below about 700 the body overshoots at every step and shakes from side to side for good
+        chassis.inertiaTensorScale.set(0.41f, 0.39f, 1f);
         chassis.dragCoefficient = 0.31f;
         chassis.centerOfMassOverrideEnabled = true;
         // between the axles, a little above the wheels' centres

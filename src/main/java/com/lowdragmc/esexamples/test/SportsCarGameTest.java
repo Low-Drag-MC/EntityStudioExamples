@@ -50,6 +50,8 @@ import org.jetbrains.annotations.Nullable;
 public final class SportsCarGameTest {
 
     static final ResourceLocation CAR = ResourceLocation.fromNamespaceAndPath(ESExamples.MOD_ID, "vehicle/sports_car");
+    static final ResourceLocation PHYSICS_CAR =
+            ResourceLocation.fromNamespaceAndPath(ESExamples.MOD_ID, "vehicle/sports_car_physics");
     static final ResourceLocation DRIVER = ResourceLocation.fromNamespaceAndPath(ESExamples.MOD_ID, "vehicle/driver");
 
     private SportsCarGameTest() {}
@@ -143,6 +145,59 @@ public final class SportsCarGameTest {
         });
         helper.runAfterDelay(48, () -> {
             assertTrue(helper, "and asked, at once", !reset.isFlipped());
+            VehicleGameTest.finish(helper);
+        });
+    }
+
+    /**
+     * Turned and let go, the car rolls on straight, level on its springs. A body that rolls too easily for its dampers,
+     * which push on it across the scaled-up track, overshoots at every step and shakes from side to side for good.
+     */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_settles", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theCarSettlesAfterATurn(GameTestHelper helper) {
+        settlesAfterATurn(helper, CAR);
+    }
+
+    /**
+     * {@link #theCarSettlesAfterATurn}, the rigid body driven by the physics, which stays steady where the car moved
+     * on its own shakes (rolled at 617 kg m^2): its roll gives way only far lower (at 190 it tips over).
+     */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_physics_settles", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void thePhysicsCarSettlesAfterATurn(GameTestHelper helper) {
+        settlesAfterATurn(helper, PHYSICS_CAR);
+    }
+
+    private static void settlesAfterATurn(GameTestHelper helper, ResourceLocation prefab) {
+        StudioEntity car = sportsCar(helper, 0f, prefab);
+        VehicleMovementComponent mover = VehicleGameTest.mover(car);
+        helper.runAfterDelay(5, () -> {
+            input(car).setThrottleInput(1f);
+            input(car).setSteeringInput(-1f);
+        });
+        helper.runAfterDelay(15, () -> {
+            input(car).setThrottleInput(0f);
+            input(car).setSteeringInput(0f);
+        });
+        float[] rolls = new float[20];
+        int[] ticked = new int[2];
+        helper.runAfterDelay(60, () -> ticked[0] = car.tickCount);
+        for (int i = 0; i < rolls.length; i++) {
+            int at = i;
+            helper.runAfterDelay(60 + i, () -> rolls[at] = mover.state().roll);
+        }
+        helper.runAfterDelay(60 + rolls.length, () -> {
+            assertTrue(helper, "the car ticked all along: " + (car.tickCount - ticked[0]),
+                    car.tickCount - ticked[0] >= rolls.length);
+            float least = Float.MAX_VALUE;
+            float most = -Float.MAX_VALUE;
+            for (float roll : rolls) {
+                least = Math.min(least, roll);
+                most = Math.max(most, roll);
+            }
+            assertTrue(helper, "it rolls on level, its roll over a second " + java.util.Arrays.toString(rolls),
+                    most - least < 0.02f);
             VehicleGameTest.finish(helper);
         });
     }
@@ -269,11 +324,15 @@ public final class SportsCarGameTest {
 
     /** The shipped car on a floor of its own at {@link VehicleGameTest#START}, facing {@code yaw}. */
     static StudioEntity sportsCar(GameTestHelper helper, float yaw) {
+        return sportsCar(helper, yaw, CAR);
+    }
+
+    static StudioEntity sportsCar(GameTestHelper helper, float yaw, ResourceLocation prefab) {
         ExampleTypes.register();
         VehicleGameTest.arena(helper);
         StudioEntity car = helper.spawn(ESEntities.STUDIO_ENTITY.get(), START);
         car.setYRot(yaw);
-        car.setPrefabRef(CAR);
+        car.setPrefabRef(prefab);
         ESLevelRuntime.tick(car);
         return car;
     }
