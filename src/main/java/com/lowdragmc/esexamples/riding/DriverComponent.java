@@ -3,6 +3,7 @@ package com.lowdragmc.esexamples.riding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
@@ -29,7 +30,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import java.util.Comparator;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -43,10 +46,12 @@ import org.joml.Vector3f;
  * <p>The prompt is put up on the wearer's own machine only, over the entry the key would get in by now
  * ({@link Seats#entryFor}, which the server asks too): another player's key may do something else, or nothing.
  *
- * <p>Where the seat has a way in and out to play ({@link SeatTransitionComponent}), the wearer's machine plays it as the
- * key goes down, ahead of the server, under a prediction key sent with the request; the server plays it under the same
- * key, or sends the key back and the play is taken back. While the wearer gets in or out the {@link #busyContext} is
- * added (its clicks off), the prompt and the dashboard are down, the hands are the montage's, and the key does nothing.
+ * <p>Where the seat has a way in and out to play ({@link SeatTransitionComponent}), the key first walks the wearer up
+ * to the entry's spot and turns them the way it faces, where the way in starts; a movement key of theirs, or the key
+ * again, stops the walk. Then the wearer's machine plays the way, ahead of the server, under a prediction key sent with
+ * the request; the server plays it under the same key, or sends the key back and the play is taken back. While the
+ * wearer gets in or out the {@link #busyContext} is added (its clicks off), the prompt and the dashboard are down, the
+ * hands are the montage's, and the key does nothing.
  *
  * <p>The hands are the job of the Anim Layer Overlay beside it, whose blueprint reaches the arms to two points: this
  * writes the seat's two hand targets into that blueprint's {@link #LEFT_HAND} and {@link #RIGHT_HAND}, and
@@ -230,8 +235,9 @@ public class DriverComponent extends ESComponent {
     }
 
     /**
-     * On the wearer's client, each tick: the way it played ahead given up when the wearer was put on no body to go
-     * with it, or got off one on the way in (a montage played ahead is not stopped by the server's word).
+     * On the wearer's client, each tick, as the server stops its own play (a montage played ahead is not stopped by
+     * the server's word): the way in given up when the wearer was put on no body to go with it, or got off it on the
+     * way; the way out, which holds its last frame, ended once the wearer is off the body, at its end or before.
      */
     private void watchPredicted(Entity host) {
         Predicted mine = predicted;
@@ -246,11 +252,11 @@ public class DriverComponent extends ESComponent {
         }
         boolean riding = host.getVehicle() != null && host.getVehicle() == mine.way.hostEntity();
         mine.rode |= riding;
-        boolean lost = mine.which == SeatTransitionComponent.Way.IN
+        boolean over = mine.which == SeatTransitionComponent.Way.IN
                 ? mine.rode ? !riding : host.level().getGameTime() - mine.since > ANSWER_TICKS
-                : !riding && instance.position() < instance.montage().length() - 0.1f;
-        if (lost) {
-            player.stopInstance(instance.instanceId(), MontagePlays.PREDICTION_REJECT_FADE_SECONDS);
+                : !riding;
+        if (over) {
+            player.stopInstance(instance.instanceId(), SeatTransitionComponent.STOP_BLEND);
             predicted = null;
         }
     }
@@ -326,6 +332,159 @@ public class DriverComponent extends ESComponent {
                 .orElse(null);
     }
 
+    // ---- walking up to the door, on the wearer's client
+
+    /** How near the entry's spot the walk up to it ends, blocks. */
+    private static final double ARRIVED = 0.12;
+    /** How near the way the entry faces the turn to it ends, degrees. */
+    private static final float FACING_OK = 8f;
+    /** Nearer than this the walker turns to face the way the entry faces rather than the way they walk, blocks. */
+    private static final double TURN_TO_BODY = 0.8;
+    /** How far the walker turns in a tick, degrees. */
+    private static final float TURN_RATE = 20f;
+    /** Within this the walk slows down, so as to stop on the spot, blocks. */
+    private static final double SLOW_DOWN = 0.5;
+    /** Ticks of getting no nearer after which the walk gives up and gets in from where it is. */
+    private static final int STALL_TICKS = 20;
+
+    /** On the wearer's client, the walk up to an entry the key was pressed at, until they are on its spot. */
+    @Nullable
+    private transient Walk walk;
+
+    /**
+     * On the wearer's client: starts walking them up to the entry the key would get in by, when it has a way in to play
+     * and they are not on its spot facing the way it faces yet. The way in starts from that spot.
+     *
+     * @return false when there is nothing to walk to, for the key to ask at once
+     */
+    private boolean walkUp(Entity host) {
+        if (host.isPassenger() || predicted != null || SeatTransitionComponent.isOnTheWay(host)) {
+            return false;
+        }
+        Seats.Entry entry = Seats.entryFor(host);
+        SeatTransitionComponent way = entry == null ? null : SeatTransitionComponent.of(entry.seat());
+        if (way == null
+                || !way.startsAt(entry.entry())
+                || way.isMoving()
+                || !way.canPlay(host, SeatTransitionComponent.Way.IN)) {
+            return false;
+        }
+        Walk started = new Walk(entry.body(), entry.entry(), entry.seat(), way);
+        if (started.arrived(host)) {
+            return false;
+        }
+        host.setSprinting(false);
+        walk = started;
+        return true;
+    }
+
+    /**
+     * On the wearer's client, each tick of the walk: once on the spot facing the way the entry does, the key's request;
+     * given up when the entry is no longer one to get in by, and cut short when they get no nearer (something in the
+     * way), the montage's start taking them the rest.
+     */
+    private void walkOn(Entity host) {
+        Walk going = walk;
+        SeatEntryComponent entry = going.entry;
+        if (host.isPassenger()
+                || !entry.isActive()
+                || entry.position() == null
+                || entry.getFreeSeat() != going.seat
+                || going.way.isMoving()
+                || Seats.speedOf(going.body) > entry.maxBodySpeed) {
+            walk = null;
+            return;
+        }
+        double distance = going.distance(host);
+        boolean stalled = false;
+        if (distance < going.nearest - 0.02) {
+            going.nearest = distance;
+            going.stalled = 0;
+        } else {
+            stalled = ++going.stalled > STALL_TICKS;
+        }
+        if (going.arrived(host) || stalled) {
+            walk = null;
+            ask(host);
+        }
+    }
+
+    /**
+     * On the wearer's client, as their movement keys are read for the tick: while they walk up to an entry, the walk's
+     * push in place of the keys', the wearer turned toward where they go and, near the spot, the way the entry faces.
+     * A movement key of their own ends the walk, and the keys are theirs again.
+     *
+     * @param ownKeys whether the wearer pressed a movement key of their own this tick
+     * @return the push as the keys give it, {@code (left, forward)}; null while not walking up
+     */
+    @Nullable
+    public Vec2 walkPush(Entity host, boolean ownKeys) {
+        Walk going = walk;
+        if (going == null) {
+            return null;
+        }
+        Vec3 spot = going.entry.position();
+        if (ownKeys || spot == null) {
+            walk = null;
+            return null;
+        }
+        double dx = spot.x - host.getX();
+        double dz = spot.z - host.getZ();
+        double distance = Math.sqrt(dx * dx + dz * dz);
+        float want = distance > TURN_TO_BODY ? (float) Math.toDegrees(Math.atan2(-dx, dz)) : going.facing();
+        float yaw = host.getYRot() + Mth.clamp(Mth.wrapDegrees(want - host.getYRot()), -TURN_RATE, TURN_RATE);
+        host.setYRot(yaw);
+        host.setYHeadRot(yaw);
+        if (distance <= ARRIVED) {
+            return Vec2.ZERO;
+        }
+        float push = (float) Math.min(1.0, distance / SLOW_DOWN);
+        float sin = Mth.sin(yaw * Mth.DEG_TO_RAD);
+        float cos = Mth.cos(yaw * Mth.DEG_TO_RAD);
+        // the keys' push turned with the wearer, as Entity.getInputVector turns it: forward along the look, left to
+        // its left
+        float forward = (float) ((-dx * sin + dz * cos) / distance) * push;
+        float left = (float) ((dx * cos + dz * sin) / distance) * push;
+        return new Vec2(left, forward);
+    }
+
+    /** On the wearer's client: whether they are walking up to an entry the key was pressed at. */
+    public boolean isWalkingUp() {
+        return walk != null;
+    }
+
+    /** A walk up to an entry. */
+    private static final class Walk {
+        final Entity body;
+        final SeatEntryComponent entry;
+        final SeatComponent seat;
+        final SeatTransitionComponent way;
+        double nearest = Double.MAX_VALUE;
+        int stalled;
+
+        Walk(Entity body, SeatEntryComponent entry, SeatComponent seat, SeatTransitionComponent way) {
+            this.body = body;
+            this.entry = entry;
+            this.seat = seat;
+            this.way = way;
+        }
+
+        /** The way the entry faces, as a yaw. */
+        float facing() {
+            ESObject object = entry.owner();
+            return object == null ? 0f : Orientation.yawPitchRollOf(Seats.facingOf(object), new Vector3f()).x;
+        }
+
+        double distance(Entity host) {
+            Vec3 spot = entry.position();
+            return spot == null ? Double.MAX_VALUE : Math.hypot(spot.x - host.getX(), spot.z - host.getZ());
+        }
+
+        boolean arrived(Entity host) {
+            return distance(host) <= ARRIVED && Math.abs(Mth.wrapDegrees(host.getYRot() - facing())) <= FACING_OK;
+        }
+    }
+
     @Override
     public void updateTick(float deltaSeconds) {
         Entity host = hostEntity();
@@ -334,6 +493,7 @@ public class DriverComponent extends ESComponent {
         }
         if (getInAction.isEmpty() || !ESEntityRuntime.isLocallyControlled(host)) {
             keyHeld = false;
+            walk = null;
             prompt(null);
             busy(false);
             return;
@@ -341,10 +501,18 @@ public class DriverComponent extends ESComponent {
         watchPredicted(host);
         boolean held = ActionSource.Holder.get().state(getInAction.ref()).value().x() != 0f;
         if (held && !keyHeld) {
-            ask(host);
+            if (walk != null) {
+                // the key again on the way to the door: not getting in after all
+                walk = null;
+            } else if (!walkUp(host)) {
+                ask(host);
+            }
         }
         keyHeld = held;
-        boolean busy = isGettingInOrOut();
+        if (walk != null) {
+            walkOn(host);
+        }
+        boolean busy = isGettingInOrOut() || walk != null;
         busy(busy);
         prompt(busy ? null : Seats.entryFor(host));
     }
@@ -404,6 +572,7 @@ public class DriverComponent extends ESComponent {
         }
         keyHeld = false;
         predicted = null;
+        walk = null;
     }
 
     private void hands(Entity host, @Nullable SeatComponent seat) {

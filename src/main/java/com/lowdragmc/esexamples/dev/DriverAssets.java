@@ -173,19 +173,21 @@ public final class DriverAssets {
     public static final String CLIPS_UUID = "8e1f4c2a-6b3d-4f7e-9a05-2c7d1e6b9f34";
 
     /**
-     * When the hand is on the door in the clips: getting in, it opens the door, and from the seat pulls it shut;
-     * getting out, it pushes it open from the seat, and from outside pushes it shut. Seconds; the clips' own.
+     * When the hand is on the door in the clips: getting in, it opens the door, and once in pulls it to from inside;
+     * getting out, it pushes it open from inside, and from outside pushes it shut. Seconds; the clips' own.
      */
     public static final float GET_IN_DOOR_OPENS = 0.30f;
 
-    public static final float GET_IN_DOOR_SHUTS = 2.55f;
-    public static final float GET_OUT_DOOR_OPENS = 0.15f;
-    public static final float GET_OUT_DOOR_SHUTS = 2.35f;
+    public static final float GET_IN_DOOR_SHUTS = 3.40f;
+    public static final float GET_OUT_DOOR_OPENS = 1.85f;
+    public static final float GET_OUT_DOOR_SHUTS = 4.80f;
 
     /**
      * The rider's montages of the way in and out: the clips imported, copied out offering their travel as movement
      * (the way's travel is where the rider is), each on the full-body slot with its input locked from start to end.
-     * By {@link #WAY_IN} and {@link #WAY_OUT}.
+     * The way out holds its last frame rather than blending out by itself: the rider is still on the car until it has
+     * played, and what shows under a montage blending out there is the rider's graph sitting them down; the seat stops
+     * it once they are off ({@code SeatTransitionComponent}). By {@link #WAY_IN} and {@link #WAY_OUT}.
      */
     static Map<String, String> writeWays() {
         SourceModel source = VehicleAssets.importModel(
@@ -194,12 +196,12 @@ public final class DriverAssets {
                 AssetFolders.fileAt(VehicleAssets.NS + "/vehicle/es_player_car.es_source.nbt"));
         Map<String, String> clips = VehicleAssets.clips(source);
         Map<String, String> out = new LinkedHashMap<>();
-        out.put(WAY_IN, writeWay("vehicle/anim/driver_get_in", clips.get("car_get_in_left")));
-        out.put(WAY_OUT, writeWay("vehicle/anim/driver_get_out", clips.get("car_get_out_left")));
+        out.put(WAY_IN, writeWay("vehicle/anim/driver_get_in", clips.get("car_get_in_left"), true));
+        out.put(WAY_OUT, writeWay("vehicle/anim/driver_get_out", clips.get("car_get_out_left"), false));
         return out;
     }
 
-    private static String writeWay(String path, @Nullable String clipRef) {
+    private static String writeWay(String path, @Nullable String clipRef, boolean autoBlendOut) {
         Clip clip = clipRef == null ? null : AssetLookup.findByRef(ClipResource.INSTANCE, clipRef);
         if (clip == null || clip.rootMotion() == null) {
             throw new IllegalStateException("the import has no travelling clip for " + path);
@@ -220,7 +222,7 @@ public final class DriverAssets {
                 new MontageBlend(0.15f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
                 -1f,
-                true,
+                autoBlendOut,
                 "",
                 0,
                 new NotifyEvent[] {NotifyEvent.state(1, 0f, duration, 0, new InputLockWindowNotify())});

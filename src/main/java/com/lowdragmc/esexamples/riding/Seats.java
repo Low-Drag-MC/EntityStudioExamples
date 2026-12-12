@@ -389,7 +389,8 @@ public final class Seats {
     /**
      * {@code Entity.getDismountLocationForPassenger}: the seat's exit when there is room there, else beside the body
      * on the seat's side, else the other side — vanilla's horse's search ({@code AbstractHorse}), from the exit first.
-     * Asked after the rider was taken off, so of the seat they have just left.
+     * Asked after the rider was taken off, so of the seat they have just left. A rider taken off on the way in or out
+     * is left where the way had them ({@link SeatTransitionComponent#whereLeft}).
      *
      * @return null when the rider had no seat here, or no room was found anywhere, for vanilla's answer
      */
@@ -398,6 +399,11 @@ public final class Seats {
         SeatComponent seat = seatOfOrLeftBy(body, passenger);
         if (seat == null) {
             return null;
+        }
+        SeatTransitionComponent way = SeatTransitionComponent.of(seat);
+        Vec3 left = way == null ? null : way.whereLeft(body, passenger);
+        if (left != null) {
+            return left;
         }
         ESObject exit = seat.exitObject();
         if (exit != null) {

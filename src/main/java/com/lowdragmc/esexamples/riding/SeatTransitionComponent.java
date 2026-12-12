@@ -1,5 +1,6 @@
 package com.lowdragmc.esexamples.riding;
 
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
@@ -10,6 +11,8 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.Narrowphase;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -23,9 +26,13 @@ import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.ArrayList;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.vehicle.DismountHelper;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -53,6 +60,9 @@ import org.joml.Vector3f;
  * sent to every client), and when the rider's montage has played seats them, or takes them off at the entry. The
  * rider's own client may have started the rider's montage first, under the prediction key it sent with its request
  * ({@link DriverComponent}), and the server's play under that key is the same play.
+ *
+ * <p>A rider who gets off on the way (a sneak) is left standing where the way had them ({@link #whereLeft}), not taken
+ * to the entry.
  */
 @ScriptClass(category = "es_riding")
 public class SeatTransitionComponent extends ESComponent {
@@ -98,8 +108,8 @@ public class SeatTransitionComponent extends ESComponent {
     /** The shortest pull onto the start: a rider seated late (a slow connection) is not jerked there in a tick. */
     private static final float SHORTEST_ALIGN = 0.15f;
 
-    /** How fast a montage this stops (its rider got off on the way) fades. */
-    private static final float STOP_BLEND = 0.2f;
+    /** How fast a rider's montage of the way fades when stopped: got off on the way, or at the end of the way out. */
+    static final float STOP_BLEND = 0.2f;
 
     /** {@link #moving} with nobody on the way. */
     private static final int STILL = 0;
@@ -302,6 +312,11 @@ public class SeatTransitionComponent extends ESComponent {
         if (movingWay() == Way.OUT) {
             // still on the way while they are taken off, so the seat left is not a getting up of its own
             SeatLibrary.getOut(rider);
+            // The way out holds its last frame until here (no blend-out of its own): blending out while still on the
+            // body showed the seated pose under it for a moment, the rider's graph still sitting them down
+            if (player != null && playing != null && playing.isValid()) {
+                player.stopInstance(riderInstance, STOP_BLEND);
+            }
         }
         forget();
     }
@@ -349,13 +364,13 @@ public class SeatTransitionComponent extends ESComponent {
         if (start == null || end == null) {
             return null;
         }
-        Placement path = along(start, instance, t);
         if (track == null || track.rider != rider.getId() || track.way != way) {
             track = new Track(rider.getId(), way, t);
             // The way out starts where the rider sat. The way in, where they stood against the path's start, in the
             // start's frame: where they stood as this tick began, not where their own tick has had them since — a
             // rider moving inside the body is pushed out of it, and only then put back in the seat
             if (way == Way.IN) {
+                Placement path = along(start, instance, t);
                 Vec3 off = new Vec3(rider.xo, rider.yo, rider.zo).subtract(path.feet);
                 start.facing.transformInverse(new Vector3f((float) off.x, (float) off.y, (float) off.z), track.offset);
                 track.yawOffset = Mth.wrapDegrees(bodyYaw(rider) - yawOf(path.facing));
@@ -365,6 +380,13 @@ public class SeatTransitionComponent extends ESComponent {
             track.instance = instance;
             track.t = t;
         }
+        return placeAt(start, end, instance, t, track);
+    }
+
+    /** Where {@code track}'s rider is {@code t} into their montage of it, going from {@code start} to {@code end}. */
+    private Placement placeAt(
+            Placement start, Placement end, @Nullable MontageInstance instance, float t, Track track) {
+        Placement path = along(start, instance, t);
         float length = instance == null ? 0f : instance.montage().length();
         float span = Math.max(alignIn - track.t0, SHORTEST_ALIGN);
         float toStart = 1f - smooth((t - track.t0) / span);
@@ -386,6 +408,100 @@ public class SeatTransitionComponent extends ESComponent {
         }
         // a turn to the right is a negative one about up (Orientation's yaw)
         return new Placement(new Vec3(x, y, z), path.facing.rotateY((float) Math.toRadians(-yaw)));
+    }
+
+    /**
+     * Where {@code rider}, taken off the body on the way, is left standing: where they are, when that is clear of the
+     * body and the blocks; else straight out of the body's side from there, the way the entry faces it, at the entry's
+     * height, at the first spot that is — the least move that does; else, that blocked, the nearest spot on their way
+     * that is, towards its outside end (back the way they came on the way in, on along it on the way out). Standing
+     * where they are inside the body, its physics would throw them out of it. Null while they are not on the way on this
+     * machine, or nowhere is clear.
+     */
+    @Nullable
+    public Vec3 whereLeft(Entity body, LivingEntity rider) {
+        Track held = track;
+        SeatComponent seat = seat();
+        if (held == null || held.rider != rider.getId() || seat == null) {
+            return null;
+        }
+        float length = held.instance == null ? 0f : held.instance.montage().length();
+        boolean back = held.way == Way.IN;
+        if (back && held.t >= length - 1e-3f) {
+            // sat down already, the montage only fading: the seat's exit, as for anybody getting off
+            return null;
+        }
+        Vec3 here = rider.position();
+        if (isClear(body, rider, here)) {
+            return here;
+        }
+        Placement entry = entryPlacement();
+        if (entry != null) {
+            // the entry faces the body, along its facing's +Z as a rider does: out of the body is the other way
+            Vector3f out = entry.facing.transform(new Vector3f(0f, 0f, -1f));
+            double across = Math.hypot(out.x, out.z);
+            for (double step = OUT_STEP; across > 1e-6 && step <= FURTHEST_OUT; step += OUT_STEP) {
+                Vec3 feet = new Vec3(
+                        here.x + out.x / across * step, entry.feet.y, here.z + out.z / across * step);
+                if (isClear(body, rider, feet)) {
+                    return feet;
+                }
+            }
+        }
+        Placement start = back ? entry : seatedPlacement(seat, body, rider);
+        Placement end = back ? seatedPlacement(seat, body, rider) : entry;
+        if (start == null || end == null) {
+            return null;
+        }
+        float outside = back ? 0f : length;
+        float t = held.t;
+        while (t != outside) {
+            t = back ? Math.max(t - SEARCH_STEP, 0f) : Math.min(t + SEARCH_STEP, length);
+            Vec3 feet = placeAt(start, end, held.instance, t, held).feet();
+            if (isClear(body, rider, feet)) {
+                return feet;
+            }
+        }
+        return null;
+    }
+
+    /** How far apart, in seconds of the montage, {@link #whereLeft} tries the spots on the way. */
+    private static final float SEARCH_STEP = 0.05f;
+
+    /** How far apart, and how far out of the body at most, {@link #whereLeft} tries the spots straight out, blocks. */
+    private static final double OUT_STEP = 0.05;
+
+    private static final double FURTHEST_OUT = 3.0;
+
+    /**
+     * How far clear of the body's solid shapes, sideways, a rider left on the way must stand, blocks. Only just clear
+     * is not enough: the rider's own client sees the body where it last heard it was, and a rider in a body there is
+     * pushed out of it whichever way is free — up onto it, or down into the ground.
+     */
+    private static final double CLEARANCE = 0.15;
+
+    /** Whether {@code rider} standing at {@code feet} is clear of the blocks, and {@link #CLEARANCE} of the body. */
+    private boolean isClear(Entity body, LivingEntity rider, Vec3 feet) {
+        AABB box = rider.getDimensions(Pose.STANDING).makeBoundingBox(feet).deflate(1e-3);
+        if (!DismountHelper.canDismountTo(body.level(), rider, box)) {
+            return false;
+        }
+        ESObject self = owner();
+        if (self == null) {
+            return true;
+        }
+        AABB room = box.inflate(CLEARANCE, 0, CLEARANCE);
+        EsShape shape = new EsShape();
+        for (ColliderComponent collider : self.root().getComponentsInChildren(ColliderComponent.class, new ArrayList<>())) {
+            if (!collider.isActive() || !collider.isPhysicsCollisionEnabled()) {
+                continue;
+            }
+            Vec3 at = collider.worldPositionAbsolute();
+            if (Narrowphase.overlaps(collider.worldShape(shape), collider.worldRotation(), at.x, at.y, at.z, room)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

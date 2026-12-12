@@ -174,11 +174,12 @@ public final class VehicleAssets {
     public static final float HAND_FOLLOWS_UP = 35f;
     /**
      * How far below level the headlights point, degrees. From the driver's seat the bonnet hides the road for about
-     * 18 blocks ahead of the lamps, and a light falls off with the square of the distance, so a beam aimed low lights
-     * a patch the driver never sees: at 6° it was all within 5 blocks. Nearly level, the cone's lower edge meets the
-     * road about 9 ahead and the rest carries on to the light's range.
+     * 18 blocks ahead of the lamps, and a light falls off with the square of the distance, so a narrow beam aimed low
+     * lights a patch the driver never sees: at 6° a 7° cone's was all within 5 blocks. The cone is wide now, and the
+     * road from the bonnet's edge on is inside its full-strength part; aimed lower than level, little of it goes up,
+     * where in a haze it would glow over the road like a dome.
      */
-    private static final float HEADLIGHT_DIP = 0.5f;
+    private static final float HEADLIGHT_DIP = 6f;
     /**
      * How far above the driver's seat the view inside the car is. Not a seated player's eyes (1.02): the car is
      * {@link #MODEL_SCALE} times a real one and the player is not, so from there the dashboard hides the road for 86
@@ -776,11 +777,12 @@ public final class VehicleAssets {
             light.color = 0xFFFFF4E0;
             light.intensity = 1200f;
             light.range = 90f;
-            light.innerAngle = 3f;
-            light.outerAngle = 7f;
+            // a car's beam spreads wide and fades out at its edge rather than ending in a ring
+            light.innerAngle = 15f;
+            light.outerAngle = 28f;
             // the road the driver sees is a thin band at a slant, faint however bright; a haze in the beams shows
-            // from the seat that they are on
-            light.volumetric = 0.12f;
+            // from the seat that they are on. Faint: a wide cone gathers a lot of it along a look through it
+            light.volumetric = 0.06f;
             // off as a car comes, which is what the lights component starts with: the editor, where it does not run,
             // shows the car as it is put down
             light.setEnabled(false);
