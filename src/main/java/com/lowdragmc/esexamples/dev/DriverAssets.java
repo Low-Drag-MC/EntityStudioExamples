@@ -36,15 +36,19 @@ import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDLayer;
 import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
 import com.lowdragmc.esexamples.riding.DriverComponent;
+import com.lowdragmc.esexamples.riding.SeatEntryComponent;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.SDFRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
@@ -168,6 +172,62 @@ public final class DriverAssets {
     private static void declare(AnimationBlueprint blueprint, String name, VarType type) {
         var variable = blueprint.addVariable(type);
         blueprint.renameVariable(variable, name);
+    }
+
+    // ---- the prompt over a car's door: the key, and what it does there
+
+    /** The prompt's size before it takes its words' (it is drawn at the size of what is in it). */
+    static final int PROMPT_WIDTH = 72;
+
+    static final int PROMPT_HEIGHT = 20;
+
+    /** Writes the prompt's template, which the car's doors show; its reference. */
+    static String writePrompt() {
+        return VehicleAssets.write(
+                "vehicle/ui/get_in_prompt.ui.nbt",
+                UIResource.INSTANCE.getName(),
+                (CompoundTag) UIResource.INSTANCE.serializeResource(prompt(), Platform.getFrozenRegistry()));
+    }
+
+    /**
+     * A key cap with the key's letter and the words of the seat it would get into, which the door writes into the
+     * label {@link SeatEntryComponent#PROMPT_TEXT}.
+     */
+    static UITemplate prompt() {
+        UIElement root = new UIElement();
+        root.layout(layout -> {
+            layout.flexDirection(FlexDirection.ROW);
+            layout.alignItems(AlignItems.CENTER);
+            layout.paddingAll(3);
+            layout.gapAll(4);
+        });
+        root.style(style -> style.backgroundTexture(SDFRectTexture.of(0xA0101418).setRadius(4f)));
+        UIElement cap = new UIElement();
+        cap.layout(layout -> {
+            layout.width(14);
+            layout.height(14);
+            layout.alignItems(AlignItems.CENTER);
+            layout.justifyContent(AlignContent.CENTER);
+        });
+        cap.style(style -> style.backgroundTexture(SDFRectTexture.of(0xFFE8E8E8)
+                .setBorderColor(0xFF505860)
+                .setStroke(1f)
+                .setRadius(3f)));
+        Label letter = new Label();
+        letter.setValue(Component.literal("G"));
+        // its own width, centred by the cap: a label is as wide as its parent unless told otherwise
+        letter.textStyle(text -> text.textColor(0xFF101418)
+                .textShadow(false)
+                .adaptiveWidth(true)
+                .textAlignHorizontal(Horizontal.CENTER)
+                .textAlignVertical(Vertical.CENTER));
+        cap.addChild(letter);
+        Label words = new Label();
+        words.setId(SeatEntryComponent.PROMPT_TEXT);
+        words.setValue(Component.translatable("es_examples.seat.prompt.get_in"));
+        words.textStyle(text -> text.textColor(0xFFFFFFFF).textShadow(true).adaptiveWidth(true));
+        root.addChildren(cap, words);
+        return UITemplate.of(root);
     }
 
     // ---- the dashboard: speed, gear and engine speed, in the corner

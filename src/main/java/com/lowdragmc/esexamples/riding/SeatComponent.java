@@ -18,6 +18,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -81,6 +82,13 @@ public class SeatComponent extends ESComponent implements Rideable {
     /** What kind of seat this is, for a rider's animation and scripts to choose how to sit. */
     @Configurable(name = "es_examples.seat.tags", tips = "es_examples.seat.tags.tips")
     private GameplayTagContainer tags = new GameplayTagContainer();
+
+    /**
+     * What an entry's prompt says getting in here is ("Drive", "Ride"): a translation key, or the words themselves.
+     * Empty says "Get In".
+     */
+    @Configurable(name = "es_examples.seat.prompt", tips = "es_examples.seat.prompt.tips")
+    private String prompt = "";
 
     /** The rider's entity id, or {@link #EMPTY}; the server's say, sent to every client. */
     private int occupant = EMPTY;
@@ -314,6 +322,22 @@ public class SeatComponent extends ESComponent implements Rideable {
     public void setSeatTags(@Nullable GameplayTagContainer tags) {
         this.tags = tags == null ? new GameplayTagContainer() : tags.copy();
     }
+
+    /** What an entry's prompt says getting in here is: {@link #prompt}, or "Get In". */
+    public Component promptText() {
+        return Component.translatable(prompt.isEmpty() ? DEFAULT_PROMPT : prompt);
+    }
+
+    public String prompt() {
+        return prompt;
+    }
+
+    @ConfigSetter(field = "prompt")
+    public void setPrompt(@Nullable String prompt) {
+        this.prompt = prompt == null ? "" : prompt;
+    }
+
+    private static final String DEFAULT_PROMPT = "es_examples.seat.prompt.get_in";
 
     /** Where the seat is in the level, as of the last tick: where the rider's hips go. */
     @Nullable

@@ -90,6 +90,72 @@ public final class Seats {
         return null;
     }
 
+    // ---- where a rider gets in
+
+    /** An entry a rider would get in by, and the seat it would give them. */
+    public record Entry(Entity body, SeatEntryComponent entry, SeatComponent seat) {}
+
+    /** How far around a rider bodies are looked through for entries: an entry stands outside its body's box. */
+    private static final double ENTRY_SEARCH = 8.0;
+
+    /** How far above or below a rider's feet an entry may be. */
+    private static final double ENTRY_HEIGHT = 1.5;
+
+    /** The running entries on every tree the body wears. */
+    public static List<SeatEntryComponent> entriesOf(Entity body) {
+        List<SeatEntryComponent> found = ESEntityRuntime.findAll(body, SeatEntryComponent.class, new ArrayList<>(2));
+        found.removeIf(entry -> !entry.isActive());
+        return found;
+    }
+
+    /**
+     * The entry {@code rider} would get in by now and the seat it would give: the nearest with the rider in its reach
+     * across the ground, no more than {@link #ENTRY_HEIGHT} above or below them, a seat free, and its body going no
+     * faster than it allows. Null when there is none, and for a rider already riding.
+     *
+     * <p>Asked alike by the server getting a rider in and by the rider's own client showing the prompt, so the prompt
+     * says what the key does.
+     */
+    @Nullable
+    public static Entry entryFor(Entity rider) {
+        if (rider.isPassenger() || !rider.isAlive() || rider.isSpectator()) {
+            return null;
+        }
+        Vec3 feet = rider.position();
+        Entry best = null;
+        double nearest = Double.MAX_VALUE;
+        for (Entity body : rider.level().getEntities(rider, rider.getBoundingBox().inflate(ENTRY_SEARCH))) {
+            List<SeatEntryComponent> entries = entriesOf(body);
+            if (entries.isEmpty()) {
+                continue;
+            }
+            double speed = speedOf(body);
+            for (SeatEntryComponent entry : entries) {
+                Vec3 at = entry.position();
+                if (at == null || speed > entry.maxBodySpeed || Math.abs(at.y - feet.y) > ENTRY_HEIGHT) {
+                    continue;
+                }
+                double dx = at.x - feet.x;
+                double dz = at.z - feet.z;
+                double distance = dx * dx + dz * dz;
+                if (distance > (double) entry.reach * entry.reach || distance >= nearest) {
+                    continue;
+                }
+                SeatComponent seat = entry.getFreeSeat();
+                if (seat != null) {
+                    best = new Entry(body, entry, seat);
+                    nearest = distance;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** How fast the body went over its last tick, across the ground, blocks a second. */
+    static double speedOf(Entity body) {
+        return Math.hypot(body.getX() - body.xo, body.getZ() - body.zo) * 20.0;
+    }
+
     // ---- vanilla's questions
 
     /**

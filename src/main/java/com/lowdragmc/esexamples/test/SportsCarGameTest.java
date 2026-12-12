@@ -37,6 +37,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -455,55 +457,127 @@ public final class SportsCarGameTest {
     }
 
     /**
-     * The shipped driver, worn: its key does nothing with no car in reach, gets into the one in reach (not a nearer
-     * one out of it) at the driver's seat, and gets out again. Worn by a pig: a mock player has no connection to send
-     * its prefabs down, and what the key does on the server is the same for any wearer.
+     * The shipped driver, worn: its key gets in by the door it stands at — the left to the driver's seat and then the
+     * one behind it, the right to the right one and then the back — does nothing at a door whose seats are taken or
+     * away from both doors (in reach of the car's box), skips a seat a mob sits in, and gets out where it got in. Worn
+     * by pigs: a mock player has no connection to send its prefabs down, and what the key does on the server is the
+     * same for any wearer.
      */
     @GameTest(template = "empty", batch = "es_examples_sports_car_driver", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
-    public static void theDriversKeyGetsIntoTheCarInReachAndOut(GameTestHelper helper) {
-        StudioEntity first = sportsCar(helper, 0f);
-        StudioEntity second = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, GROUND, 18));
-        second.setPrefabRef(CAR);
-        ESLevelRuntime.tick(second);
-        Pig wearer = ExampleTests.pig(helper, new BlockPos(2, GROUND, 10));
+    public static void theDriversKeyGetsInByTheDoorItStandsAt(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f);
+        PrefabInstance tree = ESEntityRuntime.instance(car, ESMount.BODY);
+        assertTrue(helper, "the prefab is built", tree != null);
+        Vec3 left = position(tree, "entry_left");
+        Vec3 right = position(tree, "entry_right");
+        Vec3 front = middle(tree, "wheel_fl", "wheel_fr");
+        // past the bumper: in the key's reach of the car's box, and far from both doors
+        Vec3 ahead = front.add(front.subtract(car.position()).multiply(1, 0, 1).normalize().scale(2.5));
+        List<Entity> made = new ArrayList<>();
         try {
-            IESEntity.of(wearer).addESMount(new ESMount("driver", DRIVER, ESMountFlags.NONE));
-            ESLevelRuntime.tick(wearer);
-            DriverComponent driver = ESEntityRuntime.find(wearer, DriverComponent.class);
-            assertTrue(helper, "the driver is worn", driver != null);
+            DriverComponent a = wearer(helper, made, ahead);
+            assertTrue(helper, "the car's box is in the old reach from ahead: " + reach(a, car), reach(a, car) < 4.0);
+            assertTrue(helper, "but away from its doors the key does nothing", !a.getInOrOut());
+            assertTrue(helper, "and the wearer stays on foot", !a.hostEntity().isPassenger());
 
-            // halfway between the two, more than its reach from either
-            Vec3 between = helper.absoluteVec(new Vec3(2.5, GROUND, 10.5));
-            wearer.moveTo(between.x, between.y, between.z, 0f, 0f);
-            assertTrue(helper, "with neither in reach the key does nothing: " + reaches(wearer, first, second),
-                    !driver.getInOrOut());
-            assertTrue(helper, "and the wearer stays on foot", !wearer.isPassenger());
+            stand(a, left);
+            assertTrue(helper, "at the left door the key gets in", a.getInOrOut());
+            assertEq(helper, "the driver's seat", "driver_seat", seatName(a));
+            DriverComponent b = wearer(helper, made, left);
+            assertTrue(helper, "the next at the left door gets in", b.getInOrOut());
+            assertEq(helper, "behind the driver", "left_seat", seatName(b));
+            DriverComponent c = wearer(helper, made, left);
+            assertTrue(helper, "a third finds the left door's seats taken", !c.getInOrOut());
+            assertTrue(helper, "and is not let in by the other door's", !c.hostEntity().isPassenger());
+            stand(c, right);
+            assertTrue(helper, "at the right door it gets in", c.getInOrOut());
+            assertEq(helper, "beside", "right_seat", seatName(c));
+            DriverComponent d = wearer(helper, made, right);
+            assertTrue(helper, "the next at the right door gets in", d.getInOrOut());
+            assertEq(helper, "at the back", "rear_seat", seatName(d));
 
-            Vec3 nearSecond = helper.absoluteVec(new Vec3(2.5, GROUND, 15.5));
-            wearer.moveTo(nearSecond.x, nearSecond.y, nearSecond.z, 0f, 0f);
-            assertTrue(helper, "the key gets in: " + reaches(wearer, first, second), driver.getInOrOut());
-            assertEq(helper, "into the car in reach", second, wearer.getVehicle());
-            SeatComponent seat = SeatLibrary.getSeat(wearer);
-            assertTrue(helper, "at the wheel", seat != null && seat.driver);
-
-            assertTrue(helper, "the key again gets out", driver.getInOrOut());
-            assertTrue(helper, "and the wearer is on foot", !wearer.isPassenger());
+            assertTrue(helper, "the driver's key gets out", a.getInOrOut());
+            Vec3 out = a.hostEntity().position();
+            assertTrue(helper, "where it got in: " + out + " by " + left,
+                    out.subtract(left).horizontalDistance() < 0.5);
+            assertTrue(helper, "the one behind gets out", b.getInOrOut());
+            Pig mob = ExampleTests.pig(helper, new BlockPos(2, GROUND, 2));
+            made.add(mob);
+            assertTrue(helper, "a mob put in the driver's seat",
+                    SeatLibrary.getIn(mob, car, SeatsGameTest.seat(car, true)));
+            stand(a, left);
+            // straight back in: vanilla keeps whoever got off anything off for three seconds
+            assertTrue(helper, "the key gets in past it", a.getInOrOut());
+            assertEq(helper, "behind the driver", "left_seat", seatName(a));
         } finally {
-            wearer.discard();
-            first.discard();
-            second.discard();
+            made.forEach(Entity::discard);
+            car.discard();
         }
         VehicleGameTest.finish(helper);
     }
 
-    /** How far each car's box is from the wearer's eyes, for a failure's message. */
-    private static String reaches(Entity wearer, Entity... cars) {
-        StringBuilder out = new StringBuilder();
-        for (Entity car : cars) {
-            out.append(String.format("%.2f ", Math.sqrt(car.getBoundingBox().distanceToSqr(wearer.getEyePosition()))));
+    /**
+     * Nobody gets in while the car goes faster than a walk: driven off, the key at its door does nothing; stopped, it
+     * gets in.
+     */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_driver_moving", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void nobodyGetsInACarGoingFasterThanAWalk(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f);
+        PrefabInstance tree = ESEntityRuntime.instance(car, ESMount.BODY);
+        VehicleMovementComponent mover = VehicleGameTest.mover(car);
+        VehicleInputComponent input = drivenByHand(car);
+        List<Entity> made = new ArrayList<>();
+        DriverComponent driver = wearer(helper, made, position(tree, "entry_left"));
+        input.setThrottleInput(1f);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "going: " + mover.getForwardSpeed(),
+                        mover.getForwardSpeed() > 6f))
+                .thenExecute(() -> {
+                    stand(driver, position(tree, "entry_left"));
+                    assertTrue(helper, "at its door while it goes, the key does nothing", !driver.getInOrOut());
+                    input.setThrottleInput(0f);
+                    input.setHandbrakeInput(true);
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "stopped: " + mover.getForwardSpeed(),
+                        Math.abs(mover.getForwardSpeed()) < 0.05f))
+                .thenExecute(() -> {
+                    stand(driver, position(tree, "entry_left"));
+                    assertTrue(helper, "stopped, it gets in", driver.getInOrOut());
+                    made.forEach(Entity::discard);
+                    car.discard();
+                    VehicleGameTest.finish(helper);
+                });
+    }
+
+    /** A pig wearing the shipped driver, standing at {@code at}; its driver. */
+    private static DriverComponent wearer(GameTestHelper helper, List<Entity> made, Vec3 at) {
+        Pig wearer = ExampleTests.pig(helper, new BlockPos(2, GROUND, 2));
+        made.add(wearer);
+        IESEntity.of(wearer).addESMount(new ESMount("driver", DRIVER, ESMountFlags.NONE));
+        ESLevelRuntime.tick(wearer);
+        DriverComponent driver = ESEntityRuntime.find(wearer, DriverComponent.class);
+        if (driver == null) {
+            throw new IllegalStateException("the driver is not worn");
         }
-        return out.toString().trim();
+        stand(driver, at);
+        return driver;
+    }
+
+    private static void stand(DriverComponent driver, Vec3 at) {
+        driver.hostEntity().moveTo(at.x, at.y, at.z, 0f, 0f);
+    }
+
+    /** The name of the seat object its wearer sits in, or "none". */
+    private static String seatName(DriverComponent driver) {
+        SeatComponent seat = SeatLibrary.getSeat(driver.hostEntity());
+        return seat == null ? "none" : seat.owner().name();
+    }
+
+    /** How far the car's box is from the wearer's eyes. */
+    private static double reach(DriverComponent driver, Entity car) {
+        return Math.sqrt(car.getBoundingBox().distanceToSqr(driver.hostEntity().getEyePosition()));
     }
 
     /** Its input, to drive it by hand with nobody in its driver's seat, which would park it. */

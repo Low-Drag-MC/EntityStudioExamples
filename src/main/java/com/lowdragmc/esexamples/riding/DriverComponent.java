@@ -31,8 +31,12 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * The player's half of driving, worn on the player: a key that gets into the car in reach and out of the one ridden,
- * the hands put on the wheel of a seat that has hand targets, and the dashboard shown while driving.
+ * The player's half of driving, worn on the player: a key that gets into a car by the door the player stands at and out
+ * of the one ridden, the prompt over that door, the hands put on the wheel of a seat that has hand targets, and the
+ * dashboard shown while driving.
+ *
+ * <p>The prompt is put up on the wearer's own machine only, over the entry the key would get in by now
+ * ({@link Seats#entryFor}, which the server asks too): another player's key may do something else, or nothing.
  *
  * <p>The hands are the job of the Anim Layer Overlay beside it, whose blueprint reaches the arms to two points: this
  * writes the seat's two hand targets into that blueprint's {@link #LEFT_HAND} and {@link #RIGHT_HAND}, and
@@ -72,6 +76,9 @@ public class DriverComponent extends ESComponent {
     public float reach = 4f;
 
     private transient boolean keyHeld;
+    /** On the wearer's client, the entry whose prompt is up. */
+    @Nullable
+    private transient SeatEntryComponent prompting;
     /** The dashboard last shown or hidden, and which: a template saved again builds a new one. */
     @Nullable
     private transient UIElement dashboardSet;
@@ -101,8 +108,9 @@ public class DriverComponent extends ESComponent {
     // ---- getting in and out
 
     /**
-     * Gets out of what the wearer rides, or into the nearest thing with seats in reach. The server's to do; a client's
-     * call asks it.
+     * Gets out of what the wearer rides, or in: by the entry they stand at ({@link Seats#entryFor}), into the seat it
+     * gives; else, into the nearest body in reach that has seats and no entry. The server's to do; a client's call
+     * asks it.
      *
      * @return on the server, whether the wearer got in or out; on a client, whether it asked
      */
@@ -119,11 +127,18 @@ public class DriverComponent extends ESComponent {
         if (host.isPassenger()) {
             return SeatLibrary.getOut(host);
         }
+        Seats.Entry entry = Seats.entryFor(host);
+        if (entry != null) {
+            return SeatLibrary.getIn(host, entry.body(), entry.seat());
+        }
         Entity body = nearestWithSeats(host);
         return body != null && SeatLibrary.getIn(host, body, null);
     }
 
-    /** The nearest body in reach, from the eyes to its box, that has seats; null when none. */
+    /**
+     * The nearest body in reach, from the eyes to its box, that has seats and no entry; null when none. A body with
+     * entries is got into at one of them only.
+     */
     @Nullable
     private Entity nearestWithSeats(Entity host) {
         Vec3 eyes = host.getEyePosition();
@@ -134,7 +149,8 @@ public class DriverComponent extends ESComponent {
                         host,
                         host.getBoundingBox().inflate(reach),
                         each -> each.getBoundingBox().distanceToSqr(eyes) <= most
-                                && !Seats.of(each).isEmpty())
+                                && !Seats.of(each).isEmpty()
+                                && Seats.entriesOf(each).isEmpty())
                 .stream()
                 .min(Comparator.comparingDouble(each -> each.getBoundingBox().distanceToSqr(eyes)))
                 .orElse(null);
@@ -148,6 +164,7 @@ public class DriverComponent extends ESComponent {
         }
         if (getInAction.isEmpty() || !ESEntityRuntime.isLocallyControlled(host)) {
             keyHeld = false;
+            prompt(null);
             return;
         }
         boolean held = ActionSource.Holder.get().state(getInAction.ref()).value().x() != 0f;
@@ -155,6 +172,25 @@ public class DriverComponent extends ESComponent {
             rpc(GET_IN_OR_OUT);
         }
         keyHeld = held;
+        prompt(Seats.entryFor(host));
+    }
+
+    /** Puts up the prompt of the entry the key would get in by, taking down the one it showed before. */
+    private void prompt(@Nullable Seats.Entry entry) {
+        SeatEntryComponent now = entry == null ? null : entry.entry();
+        if (prompting != null && prompting != now) {
+            prompting.showPrompt(null);
+        }
+        prompting = now;
+        if (entry != null) {
+            now.showPrompt(entry.seat());
+        }
+    }
+
+    /** On the wearer's client, the entry whose prompt is up, or null. */
+    @Nullable
+    public SeatEntryComponent promptingEntry() {
+        return prompting;
     }
 
     // ---- the hands and the dashboard, on each client
@@ -175,13 +211,14 @@ public class DriverComponent extends ESComponent {
                         : null);
     }
 
-    /** Switched off while driving, the dashboard goes and the hands let go, as when getting out. */
+    /** Switched off while driving, the dashboard goes and the hands let go, as when getting out; on foot, the prompt. */
     @Override
     public void onDisable() {
         Entity host = hostEntity();
         if (host != null && host.level().isClientSide) {
             hands(host, null);
             dashboard(null);
+            prompt(null);
         }
         keyHeld = false;
     }

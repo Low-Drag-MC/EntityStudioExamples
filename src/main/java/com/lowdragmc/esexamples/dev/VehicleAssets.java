@@ -71,11 +71,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.esexamples.ExampleSounds;
 import com.lowdragmc.esexamples.client.anim.WheelControllerEditorNode;
 import com.lowdragmc.esexamples.riding.SeatComponent;
+import com.lowdragmc.esexamples.riding.SeatEntryComponent;
 import com.lowdragmc.esexamples.riding.SeatMontageComponent;
 import com.lowdragmc.esexamples.vehicle.EngineSoundComponent;
 import com.lowdragmc.esexamples.vehicle.FlipResetComponent;
@@ -106,6 +109,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -216,10 +220,11 @@ public final class VehicleAssets {
         montages.put("door_r", writeMontage("vehicle/anim/sports_car_door_r", clips.get("door_r_open_close")));
         String blueprint = writeBlueprint(sourceRef, clips.get("idle"));
         String controls = writeControls();
+        String prompt = DriverAssets.writePrompt();
         VehicleFx.build();
 
-        writePrefab(CAR, car(source, blueprint, controls, montages, false));
-        writePrefab(PHYSICS_CAR, car(source, blueprint, controls, montages, true));
+        writePrefab(CAR, car(source, blueprint, controls, montages, prompt, false));
+        writePrefab(PHYSICS_CAR, car(source, blueprint, controls, montages, prompt, true));
         DriverAssets.build();
         return new Built(source, sourceRef, clips, blueprint, montages, controls);
     }
@@ -445,7 +450,12 @@ public final class VehicleAssets {
      * and its front -Z; the movement's own frame has the left at +X and the front at +Z.
      */
     static ESObject car(
-            SourceModel source, String blueprint, String controls, Map<String, String> montages, boolean physics) {
+            SourceModel source,
+            String blueprint,
+            String controls,
+            Map<String, String> montages,
+            String prompt,
+            boolean physics) {
         ESObject root = PrefabBuilder.instantiate(new ESObject("sports_car"), source);
         if (root == null) {
             throw new IllegalStateException("the import of " + SOURCE_FILE + " is empty");
@@ -481,7 +491,7 @@ public final class VehicleAssets {
         standing.eyeHeight = 1.0f * MODEL_SCALE;
         root.addComponent(shape);
 
-        seats(root, montages);
+        seats(root, montages, prompt);
         cameras(root);
         lights(root);
         engine(root);
@@ -562,25 +572,94 @@ public final class VehicleAssets {
 
     /**
      * Four seats, as the model has them: the driver's in front in the middle, one either side behind it, one at the
-     * back. Each gets out by its own side's door.
+     * back. Two doors, an entry at each: the left leads to the driver's seat and then the one behind it, the right to
+     * the right one and then the back. A rider gets out where they got in.
      */
-    static void seats(ESObject root, Map<String, String> montages) {
+    static void seats(ESObject root, Map<String, String> montages, String prompt) {
         // each door opens and closes as somebody gets in or out on its side
         String left = montages.get("door_l");
         String right = montages.get("door_r");
-        SeatComponent driver = seat(
-                root,
-                "seat_driver",
-                "driver_seat",
-                true,
-                exit(root, "exit_driver", -1.75f, -0.45f),
-                left,
-                DRIVER_NEARER_WHEEL);
-        seat(root, "seat_left", "left_seat", false, exit(root, "exit_left", -1.75f, 0.1f), left, 0f);
-        seat(root, "seat_right", "right_seat", false, exit(root, "exit_right", 1.75f, 0.1f), right, 0f);
-        seat(root, "seat_rear", "rear_seat", false, exit(root, "exit_rear", 1.75f, 0.7f), right, 0f);
+        ESObject leftDoor = entry(root, "entry_left", -1, prompt);
+        ESObject rightDoor = entry(root, "entry_right", 1, prompt);
+        SeatComponent driver = seat(root, "seat_driver", "driver_seat", true, leftDoor, left, DRIVER_NEARER_WHEEL);
+        driver.setPrompt(DRIVE_PROMPT);
+        SeatComponent behindDriver = seat(root, "seat_left", "left_seat", false, leftDoor, left, 0f);
+        SeatComponent beside = seat(root, "seat_right", "right_seat", false, rightDoor, right, 0f);
+        SeatComponent back = seat(root, "seat_rear", "rear_seat", false, rightDoor, right, 0f);
+        leadsTo(leftDoor, driver, behindDriver);
+        leadsTo(rightDoor, beside, back);
         driver.setLeftHand(new ESObjectRef(bone(root, "hand_target_l")));
         driver.setRightHand(new ESObjectRef(bone(root, "hand_target_r")));
+    }
+
+    /** What a door's prompt says for the driver's seat, and for the others. */
+    public static final String DRIVE_PROMPT = "es_examples.vehicle.prompt.drive";
+
+    public static final String RIDE_PROMPT = "es_examples.vehicle.prompt.ride";
+
+    /**
+     * How far out from the car's middle a door's entry is, on the real car: a step off the door's outside (1.17 at the
+     * mirror).
+     */
+    private static final float ENTRY_OUT = 1.45f;
+
+    /**
+     * How far back from the car's middle it is, on the real car: behind the door's back edge (0.68), out of the way of
+     * the door, which swings out 1.5 and forward as it opens.
+     */
+    private static final float ENTRY_BACK = 0.77f;
+
+    /**
+     * Where its prompt hangs from where the rider stands, blocks: over the door's window, toward the car and its front.
+     * Seen from the eyes facing the car it is a little off to the side; seen from behind the player, clear of their
+     * head, which is drawn over it.
+     */
+    private static final float PROMPT_HEIGHT = 1.75f;
+
+    private static final float PROMPT_IN = 1.1f;
+    private static final float PROMPT_FORWARD = 0.9f;
+
+    /**
+     * A door's entry on the {@code side} (-1 the car's left, 1 its right), facing the car, with its prompt switched
+     * off: the driver's key puts it up on the machine of the player who would get in there.
+     */
+    private static ESObject entry(ESObject root, String name, int side, String prompt) {
+        ESObject entry = new ESObject(name);
+        entry.transform().localPosition(new Vector3f(side * ENTRY_OUT * MODEL_SCALE, 0f, ENTRY_BACK * MODEL_SCALE));
+        // an object faces its -Z: a quarter turn faces it across the car
+        entry.transform().setLocalRotationDegrees(new Vector3f(0f, side * 90f, 0f));
+        SeatEntryComponent component = new SeatEntryComponent();
+        entry.addComponent(component);
+        ESObject shown = new ESObject("prompt");
+        // turned a quarter, the entry's +X is the car's front on its right side and its back on the left
+        shown.transform().localPosition(new Vector3f(side * PROMPT_FORWARD, PROMPT_HEIGHT, -PROMPT_IN));
+        WorldUIComponent ui = new WorldUIComponent();
+        ui.setTemplate(AssetRef.of(prompt));
+        ui.setDrawSize(DriverAssets.PROMPT_WIDTH, DriverAssets.PROMPT_HEIGHT);
+        // as wide as its words: "Drive" and "驾驶" are not one length
+        ui.setDrawAtDesiredSize(true);
+        ui.setPivot(0.5f, 0.5f);
+        ui.setFacing(WorldUIFacing.BILLBOARD);
+        // over the door, which would hide it from a player standing close
+        ui.setDepthTest(false);
+        shown.addComponent(ui);
+        shown.setEnabled(false);
+        entry.addChild(shown);
+        component.setPrompt(new ESObjectRef(shown));
+        root.addChild(entry);
+        return entry;
+    }
+
+    /** An entry's seats, in the order they are taken. */
+    private static void leadsTo(ESObject entry, SeatComponent... seats) {
+        List<ESObjectRef> refs = new ArrayList<>(seats.length);
+        for (SeatComponent seat : seats) {
+            refs.add(new ESObjectRef(seat.owner()));
+            if (seat.prompt().isEmpty()) {
+                seat.setPrompt(RIDE_PROMPT);
+            }
+        }
+        entry.getComponent(SeatEntryComponent.class).setSeatRefs(refs);
     }
 
     /**
@@ -675,14 +754,6 @@ public final class VehicleAssets {
         FlipResetComponent reset = new FlipResetComponent();
         reset.setResetAction(AssetRef.of(ref(INPUT + "reset.es_input_action.nbt")));
         root.addComponent(reset);
-    }
-
-    /** Where a seat's rider gets out, at {@code x, z} on the real car. */
-    private static ESObject exit(ESObject root, String name, float x, float z) {
-        ESObject exit = new ESObject(name);
-        exit.transform().localPosition(new Vector3f(x * MODEL_SCALE, 0f, z * MODEL_SCALE));
-        root.addChild(exit);
-        return exit;
     }
 
     /**

@@ -7,6 +7,10 @@ import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
@@ -14,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.esexamples.ESExamples;
 import com.lowdragmc.esexamples.ExampleTypes;
+import com.lowdragmc.esexamples.riding.DriverComponent;
 import com.lowdragmc.esexamples.riding.SeatComponent;
 import com.lowdragmc.esexamples.riding.SeatLibrary;
 import com.lowdragmc.esexamples.riding.Seats;
@@ -66,6 +71,35 @@ public final class SeatsGameTest {
         car.positionRider(third);
         assertEq(helper, "and the two seats keep their riders", first.getId(), seat(car, true).occupantId());
         assertEq(helper, "both of them", second.getId(), seat(car, false).occupantId());
+        helper.succeed();
+    }
+
+    /**
+     * A body with seats and no entry is got into by the driver's key from anywhere in the key's reach, the driver's
+     * seat first; from out of reach, not at all.
+     */
+    @GameTest(template = "empty", batch = "es_examples_seats_no_entry")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyWithNoEntryIsGotIntoFromAnywhereInReach(GameTestHelper helper) {
+        StudioEntity car = car(helper, new BlockPos(4, 2, 3));
+        Pig wearer = ExampleTests.pig(helper, new BlockPos(1, 2, 3));
+        try {
+            IESEntity.of(wearer).addESMount(new ESMount("driver", SportsCarGameTest.DRIVER, ESMountFlags.NONE));
+            ESLevelRuntime.tick(wearer);
+            DriverComponent driver = ESEntityRuntime.find(wearer, DriverComponent.class);
+            assertTrue(helper, "the driver is worn", driver != null);
+            assertTrue(helper, "the body has no entry", Seats.entriesOf(car).isEmpty());
+
+            Vec3 far = car.position().add(-driver.reach - 2.0, 0, 0);
+            wearer.moveTo(far.x, far.y, far.z, 0f, 0f);
+            assertTrue(helper, "out of reach the key does nothing", !driver.getInOrOut());
+            Vec3 near = car.position().add(-2.0, 0, 0);
+            wearer.moveTo(near.x, near.y, near.z, 0f, 0f);
+            assertTrue(helper, "in reach it gets in", driver.getInOrOut());
+            assertEq(helper, "at the wheel", seat(car, true), SeatLibrary.getSeat(wearer));
+        } finally {
+            wearer.discard();
+        }
         helper.succeed();
     }
 

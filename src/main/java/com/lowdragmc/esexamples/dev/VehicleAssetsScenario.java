@@ -21,8 +21,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.esexamples.riding.DriverComponent;
 import com.lowdragmc.esexamples.riding.SeatComponent;
+import com.lowdragmc.esexamples.riding.SeatEntryComponent;
 import com.lowdragmc.esexamples.riding.SeatLibrary;
 import com.lowdragmc.esexamples.riding.SeatMontageComponent;
 import com.lowdragmc.esexamples.vehicle.TyreEffectsComponent;
@@ -47,6 +49,7 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -82,6 +85,10 @@ public class VehicleAssetsScenario implements UIScenario {
     private static final String WHEEL_LOOK = "vehicle.wheel_look";
     private static final String WHEEL_RATE_HELD = "vehicle.wheel_rate_held";
     private static final String WORE_BODY = "vehicle.wore_body";
+    /** The car's two doors' entries, by object name. */
+    private static final String LEFT_DOOR = "entry_left";
+
+    private static final String RIGHT_DOOR = "entry_right";
     private static final KeySpec FORWARD = KeySpec.vanilla("key.forward");
     private static final KeySpec RIGHT = KeySpec.vanilla("key.right");
     private static final KeySpec BACK = KeySpec.vanilla("key.back");
@@ -416,6 +423,16 @@ public class VehicleAssetsScenario implements UIScenario {
             ctx.log("dashboard " + driver.isDashboardShown() + ", HandsOnWheel " + holding);
             return !driver.isDashboardShown() && holding == 0f;
         });
+        // the key gets in by the door the player stands at, whose prompt says what it would do
+        s.server("stand at the left door", sc -> standAt(sc, LEFT_DOOR));
+        s.timeoutMs(3_000).waitUntil("its prompt is up, saying Drive", ctx -> promptSays(ctx, LEFT_DOOR,
+                VehicleAssets.DRIVE_PROMPT));
+        s.check("and the other door's is down", ctx -> promptDown(ctx, RIGHT_DOOR));
+        s.screenshot("the prompt at the left door");
+        s.step("watch from the eyes", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON));
+        s.settleMs(300).screenshot("the prompt from the eyes");
+        s.step("watch from behind again",
+                ctx -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.step("press G", ctx -> ClientKeys.hold(DriverAssets.GET_IN_KEY, 1f));
         s.ticks(3).step("let go of G", ctx -> ClientKeys.clearOverrides());
         s.timeoutMs(5_000).waitUntil("in the driver's seat", ctx -> {
@@ -426,6 +443,7 @@ public class VehicleAssetsScenario implements UIScenario {
             SeatComponent seat = SeatLibrary.getSeat(sc.player());
             return seat != null && seat.driver;
         });
+        s.check("the prompt is down while riding", ctx -> promptDown(ctx, LEFT_DOOR) && promptDown(ctx, RIGHT_DOOR));
         s.timeoutMs(2_000).waitUntil("the dashboard is up", ctx -> driver(ctx).isDashboardShown()
                 && hud(ctx).isWidgetVisible());
         s.settleMs(500).check("the hands are on the wheel", ctx -> handsReach(ctx, 0.03));
@@ -478,6 +496,26 @@ public class VehicleAssetsScenario implements UIScenario {
             ctx.log("dashboard " + driver(ctx).isDashboardShown() + ", HandsOnWheel " + holding);
             return !driver(ctx).isDashboardShown() && holding == 0f;
         });
+        s.timeoutMs(3_000).waitUntil("out where they got in, the left door's prompt is up again", ctx ->
+                promptSays(ctx, LEFT_DOOR, VehicleAssets.DRIVE_PROMPT));
+
+        // the right door leads to the passengers' seats
+        s.step("watch from behind", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        s.server("stand at the right door", sc -> standAt(sc, RIGHT_DOOR));
+        s.timeoutMs(3_000).waitUntil("its prompt is up, saying Ride", ctx -> promptSays(ctx, RIGHT_DOOR,
+                VehicleAssets.RIDE_PROMPT));
+        s.check("and the left door's is down", ctx -> promptDown(ctx, LEFT_DOOR));
+        s.screenshot("the prompt at the right door");
+        s.step("press G at the right door", ctx -> ClientKeys.hold(DriverAssets.GET_IN_KEY, 1f));
+        s.ticks(3).step("let go of G at the right door", ctx -> ClientKeys.clearOverrides());
+        s.timeoutMs(5_000).waitUntil("in the right seat", ctx -> {
+            SeatComponent seat = SeatLibrary.getSeat(ctx.player());
+            return seat != null && seat.owner().name().equals("right_seat");
+        });
+        s.settleMs(200).check("a passenger: no dashboard", ctx -> !driver(ctx).isDashboardShown());
+        s.step("press G to get out", ctx -> ClientKeys.hold(DriverAssets.GET_IN_KEY, 1f));
+        s.ticks(3).step("let go of G once out", ctx -> ClientKeys.clearOverrides());
+        s.timeoutMs(5_000).waitUntil("out of the car again", ctx -> ctx.player().getVehicle() == null);
 
         s.teardownServer("the driver", sc -> {
             command(sc, "es unmount @s " + DriverAssets.MOUNT);
@@ -719,5 +757,49 @@ public class VehicleAssetsScenario implements UIScenario {
             return each;
         }
         return null;
+    }
+
+    /** Puts the player at one of the car's door entries, on both sides, looking at the car. */
+    private static void standAt(ServerContext sc, String door) {
+        Entity car = sc.level().getEntity(sc.<Integer>get(CAR));
+        Vec3 at = object(car, door).levelPosition();
+        Vec3 toCar = car.position().subtract(at);
+        float yaw = (float) Math.toDegrees(Math.atan2(-toCar.x, toCar.z));
+        ServerPlayer player = sc.player();
+        player.teleportTo(sc.level(), at.x, at.y, at.z, yaw, 10f);
+        player.connection.teleport(at.x, at.y, at.z, yaw, 10f);
+        player.setDeltaMovement(Vec3.ZERO);
+    }
+
+    @Nullable
+    private static ESObject promptOf(TestContext ctx, String door) {
+        ESObject entry = object(clientCar(ctx), door);
+        SeatEntryComponent component = entry == null ? null : entry.getComponent(SeatEntryComponent.class);
+        return component == null ? null : component.promptObject();
+    }
+
+    /**
+     * Whether a door's prompt is up on this client, put up by the player's own driver, drawn, and saying the words of
+     * {@code key} — translated, not the key itself.
+     */
+    private static boolean promptSays(TestContext ctx, String door, String key) {
+        ESObject shown = promptOf(ctx, door);
+        WorldUIComponent ui = shown == null ? null : shown.getComponent(WorldUIComponent.class);
+        ModularUI widget = ui == null ? null : ui.userWidget();
+        String words = widget != null && widget.getElementById(SeatEntryComponent.PROMPT_TEXT) instanceof Label label
+                ? label.getValue().getString()
+                : null;
+        String expected = Component.translatable(key).getString();
+        boolean up = shown != null && shown.isActiveInTree();
+        SeatEntryComponent by = driver(ctx).promptingEntry();
+        ctx.log(door + " prompt " + (up ? "up" : "down") + " saying " + words + ", put up for "
+                + (by == null ? "nothing" : by.owner().name()));
+        return up && by != null && by.owner().name().equals(door) && expected.equals(words) && !expected.equals(key);
+    }
+
+    /** Whether a door's prompt is down on this client. */
+    private static boolean promptDown(TestContext ctx, String door) {
+        ESObject shown = promptOf(ctx, door);
+        return shown != null && !shown.isEnabled();
     }
 }

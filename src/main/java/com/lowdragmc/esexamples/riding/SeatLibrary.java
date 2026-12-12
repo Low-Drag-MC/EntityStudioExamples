@@ -23,6 +23,9 @@ public final class SeatLibrary {
      * Puts {@code rider} on {@code body}, in {@code seat} when one is given (a seat of that body), else in the driver's
      * seat if free, else in the first free one. The server's call; on a client it does nothing.
      *
+     * <p>A free seat is all it asks: not vanilla's rule as well, which keeps whoever got off anything off for three
+     * seconds and anybody sneaking off altogether.
+     *
      * @param rider who gets in; unwired, this script's own body
      * @param body  what they get in
      * @param seat  which seat, or nothing for the first free one, the driver's first
@@ -39,7 +42,11 @@ public final class SeatLibrary {
         if (seat != null && seat.hostEntity() != body) {
             return false;
         }
-        return Seats.withRequested(seat, () -> rider.startRiding(body));
+        return Seats.withRequested(seat, () -> {
+            Boolean room = Seats.canAddPassenger(body, rider);
+            // forced past vanilla's rule, which would have a door's prompt offer a key that does nothing
+            return room == null ? rider.startRiding(body) : room && rider.startRiding(body, true);
+        });
     }
 
     /**

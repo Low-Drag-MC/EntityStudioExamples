@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.esexamples.riding.DriverComponent;
 import com.lowdragmc.esexamples.riding.SeatComponent;
+import com.lowdragmc.esexamples.riding.SeatEntryComponent;
 import com.lowdragmc.esexamples.riding.SeatLibrary;
 import com.lowdragmc.esexamples.riding.Seats;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
@@ -26,6 +27,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -65,6 +67,12 @@ public abstract class SportsCarMpScenario implements MPScenario {
     private static final String START = "car.start";
     private static final String SERVER_CAR = "car.server_place";
     private static final String DRIVER_SEAT = "car.driver_seat";
+    /** The car's doors, by their entries' object names, and what their prompts say. */
+    static final String LEFT_DOOR = "entry_left";
+
+    static final String RIGHT_DOOR = "entry_right";
+    static final String DRIVE = "es_examples.vehicle.prompt.drive";
+    static final String RIDE = "es_examples.vehicle.prompt.ride";
 
     private final ResourceLocation prefab;
 
@@ -90,7 +98,8 @@ public abstract class SportsCarMpScenario implements MPScenario {
                 player.setGameMode(GameType.SURVIVAL);
             }
             place(sc.player(DRIVER), level, X, Z, 0f);
-            place(sc.player(OTHER), level, X + 6, Z, 90f);
+            // out of reach of either door
+            place(sc.player(OTHER), level, X + 10, Z, 90f);
             StudioEntity made = ESEntities.STUDIO_ENTITY.get().create(level);
             sc.check("a studio entity", made != null);
             // turned before its body is built, which is built as it is given its prefab
@@ -118,8 +127,16 @@ public abstract class SportsCarMpScenario implements MPScenario {
                 // a HUD is drawn with the GUI, which the harness hides
                 .step("show the GUI", ctx -> CarMpClient.showGui(ctx, true)));
 
-        // ---- A drives
+        // ---- A drives: the left door's prompt is up for A, and for nobody else
 
+        s.server("the driver walks up to the left door", sc -> standAt(sc, sc.player(DRIVER), LEFT_DOOR));
+        s.serverSettle(10);
+        s.client(DRIVER, "the left door's prompt is up here", b -> b.timeoutMs(5_000)
+                .waitUntil("saying Drive", ctx -> CarMpClient.words(DRIVE)
+                        .equals(CarMpClient.prompt(ctx, carHere(ctx), LEFT_DOOR))));
+        s.client(OTHER, "and not for the other", b -> b.check("no door's prompt up", ctx ->
+                CarMpClient.prompt(ctx, carHere(ctx), LEFT_DOOR) == null
+                        && CarMpClient.prompt(ctx, carHere(ctx), RIGHT_DOOR) == null));
         s.client(DRIVER, "the driver's key gets in", b -> pressGetIn(b)
                 .timeoutMs(10_000)
                 .waitUntil("in the driver's seat, predicting the car", SportsCarMpScenario::isDriving)
@@ -175,10 +192,14 @@ public abstract class SportsCarMpScenario implements MPScenario {
 
         // ---- B rides along
 
-        // the car has gone; three blocks from its middle is clear of it however it is turned, and in reach
-        s.server("the other walks up to it", sc -> place(sc.player(OTHER), sc.server().overworld(), car.getX() + 3,
-                car.getZ(), 90f));
+        s.server("the other walks up to the right door", sc -> standAt(sc, sc.player(OTHER), RIGHT_DOOR));
         s.serverSettle(10);
+        s.client(OTHER, "the right door's prompt is up for the other", b -> b.timeoutMs(5_000)
+                .waitUntil("saying Ride", ctx -> CarMpClient.words(RIDE)
+                        .equals(CarMpClient.prompt(ctx, carHere(ctx), RIGHT_DOOR))));
+        s.client(DRIVER, "and not for the driver, who is in", b -> b.check("no door's prompt up", ctx ->
+                CarMpClient.prompt(ctx, carHere(ctx), LEFT_DOOR) == null
+                        && CarMpClient.prompt(ctx, carHere(ctx), RIGHT_DOOR) == null));
         s.client(OTHER, "the other's key gets in beside the driver", b -> pressGetIn(b)
                 .timeoutMs(10_000)
                 .waitUntil("riding it", ctx -> CarMpClient.self(ctx).getVehicle() == carHere(ctx))
@@ -316,6 +337,20 @@ public abstract class SportsCarMpScenario implements MPScenario {
     private static MovementComponent carMover(TestContext ctx) {
         Entity c = carHere(ctx);
         return c == null ? null : ESEntityRuntime.drivingMover(c);
+    }
+
+    /** Puts a player at one of the car's door entries, looking at the car. */
+    private void standAt(ServerContext sc, ServerPlayer player, String door) {
+        StudioEntity c = car;
+        Vec3 at = null;
+        for (SeatEntryComponent entry : Seats.entriesOf(c)) {
+            if (entry.owner().name().equals(door)) {
+                at = entry.position();
+            }
+        }
+        sc.check("the car has its " + door, at != null);
+        Vec3 toCar = c.position().subtract(at);
+        place(player, sc.server().overworld(), at.x, at.z, (float) Math.toDegrees(Math.atan2(-toCar.x, toCar.z)));
     }
 
     /**

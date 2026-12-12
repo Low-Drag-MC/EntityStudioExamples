@@ -1,11 +1,18 @@
 package com.lowdragmc.esexamples.test.mp;
 
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
+import com.lowdragmc.esexamples.riding.DriverComponent;
+import com.lowdragmc.esexamples.riding.SeatEntryComponent;
+import com.lowdragmc.esexamples.riding.Seats;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
@@ -63,6 +70,36 @@ public final class CarMpClient {
     /** Shows the GUI, which a HUD is drawn with, or hides it again. */
     public static void showGui(TestContext ctx, boolean show) {
         ctx.mc().options.hideGui = !show;
+    }
+
+    /**
+     * What a car door's prompt says on this client: null while it is down, or up for somebody else than this client's
+     * own player's driver; "" while it is up and not drawn yet.
+     */
+    @Nullable
+    public static String prompt(TestContext ctx, @Nullable Entity car, String door) {
+        SeatEntryComponent entry = null;
+        for (SeatEntryComponent each : car == null ? java.util.List.<SeatEntryComponent>of() : Seats.entriesOf(car)) {
+            if (each.owner() != null && each.owner().name().equals(door)) {
+                entry = each;
+            }
+        }
+        Player me = self(ctx);
+        DriverComponent driver = me == null ? null : ESEntityRuntime.find(me, DriverComponent.class);
+        ESObject shown = entry == null ? null : entry.promptObject();
+        if (shown == null || !shown.isActiveInTree() || driver == null || driver.promptingEntry() != entry) {
+            return null;
+        }
+        WorldUIComponent ui = shown.getComponent(WorldUIComponent.class);
+        ModularUI widget = ui == null ? null : ui.userWidget();
+        return widget != null && widget.getElementById(SeatEntryComponent.PROMPT_TEXT) instanceof Label label
+                ? label.getValue().getString()
+                : "";
+    }
+
+    /** A translation key's words in this client's language. */
+    public static String words(String key) {
+        return Component.translatable(key).getString();
     }
 
     /** A label's text on a player's HUD, by its id; null when the HUD has no such label (or none at all). */
