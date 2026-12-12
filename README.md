@@ -126,7 +126,7 @@ dependencies {
 [[dependencies.${mod_id}]]
 modId = "es"
 type = "required"
-versionRange = "[21.0.0.3.alpha,)"
+versionRange = "[21.0.0.4.alpha,)"
 ordering = "AFTER"
 side = "BOTH"
 ```
