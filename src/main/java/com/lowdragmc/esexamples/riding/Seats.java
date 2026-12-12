@@ -163,7 +163,8 @@ public final class Seats {
      * a body nobody rides answers before looking for a seat.
      *
      * <p>Players only: a mob in the driver's seat rides along and steers nothing (no AI drives here). And only once in
-     * the seat: nobody steers while the driver climbs in or out ({@link SeatTransitionComponent}).
+     * the seat: nobody steers while the driver climbs in or out ({@link SeatTransitionComponent}), as long as the
+     * montage of it plays on this machine.
      */
     @Nullable
     public static LivingEntity controllingPassenger(Entity body) {
@@ -174,13 +175,14 @@ public final class Seats {
         if (seat == null || seat.isFree()) {
             return null;
         }
-        SeatTransitionComponent way = SeatTransitionComponent.of(seat);
-        if (way != null && way.isMoving()) {
-            // still on the way in, or already on the way out
+        Entity rider = seat.getOccupant();
+        if (!(rider instanceof Player player) || !body.hasPassenger(player)) {
             return null;
         }
-        Entity rider = seat.getOccupant();
-        return rider instanceof Player player && body.hasPassenger(player) ? player : null;
+        SeatTransitionComponent way = SeatTransitionComponent.of(seat);
+        // The montage, not only the server's word: on the driver's client the word that the way out is over can come
+        // before the word that they are off the car, and in between they would steer it, and look through its camera
+        return way != null && way.isMoving(player) ? null : player;
     }
 
     /**

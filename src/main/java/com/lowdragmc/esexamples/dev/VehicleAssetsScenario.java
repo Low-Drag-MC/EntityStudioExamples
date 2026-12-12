@@ -1,11 +1,13 @@
 package com.lowdragmc.esexamples.dev;
 
+import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -591,6 +593,13 @@ public class VehicleAssetsScenario implements UIScenario {
             ctx.log("turned " + end.turned() + " of the view's " + end.toView);
             return end.turnedToTheView(45f);
         });
+        // the server's word that the way is over can come before the word that the player is off the car: in between,
+        // the car's camera came back for a tick
+        s.check("on the way out and off the car, never once looked through the car's camera again", ctx -> {
+            WayOutEnd end = ctx.get(WAY_OUT_END);
+            ctx.log("frames through the car's camera " + end.carCameraFrames);
+            return end.carCameraFrames == 0;
+        });
         s.screenshot("got out");
         s.settleMs(200).check("the dashboard is down and the hands let go", ctx -> {
             float holding = handsVariable(ctx, DriverComponent.HANDS_ON_WHEEL);
@@ -997,10 +1006,16 @@ public class VehicleAssetsScenario implements UIScenario {
         float turnedBack;
         /** The game time the way out's montage was gone at, or -1. */
         long gone = -1;
+        /** Frames looked at through the car's camera, not the player's own. */
+        int carCameraFrames;
 
         void frame(TestContext ctx) {
             LocalPlayer player = ctx.player();
             float pt = FrameTime.partialTicks();
+            CameraComponent looking = ESCameraDriver.placedCamera();
+            if (looking != null && looking.hostEntity() != player) {
+                carCameraFrames++;
+            }
             AnimationBlueprintComponent blueprint = ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
             AnimGraphInstance graph = blueprint == null ? null : blueprint.instance();
             int turn = graph == null ? -1 : graph.paramIndex(VanillaPlayerAnimUpdate.BODY_TURN);
