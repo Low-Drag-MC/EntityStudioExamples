@@ -174,7 +174,12 @@ public class SeatComponent extends ESComponent implements Rideable {
     @Override
     public Quaternionf riderRotation(Entity vehicle, Entity passenger) {
         SeatComponent seat = Seats.seatOf(vehicle, passenger);
-        return seat == null ? null : Seats.facingOf(seat);
+        if (seat == null) {
+            return null;
+        }
+        SeatTransitionComponent way = SeatTransitionComponent.of(seat);
+        SeatTransitionComponent.Placement moving = way == null ? null : way.placement(vehicle, passenger);
+        return moving != null ? moving.facing() : Seats.facingOf(seat);
     }
 
     // ---- who sits here

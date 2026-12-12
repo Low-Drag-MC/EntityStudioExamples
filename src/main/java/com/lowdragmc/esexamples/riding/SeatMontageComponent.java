@@ -19,6 +19,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Played by the server, whose montages every client is sent, as anything else the server plays on a body; a client
  * playing it as well on hearing the seat change would play it twice.
+ *
+ * <p>Not for a rider who gets in or out by the seat's {@link SeatTransitionComponent}, which plays its own.
  */
 @ScriptClass(category = "es_riding")
 public class SeatMontageComponent extends ESComponent {
@@ -83,6 +85,11 @@ public class SeatMontageComponent extends ESComponent {
     private void play(AssetRef montage, String what) {
         ESObject self = owner();
         if (montage.isEmpty() || self == null) {
+            return;
+        }
+        SeatTransitionComponent way = self.getComponent(SeatTransitionComponent.class);
+        if (way != null && way.isActive() && way.isMoving()) {
+            // a played way in or out opens and shuts the door in step with the rider itself
             return;
         }
         AnimationBlueprintComponent blueprint = MontagePlays.blueprintOf(self);

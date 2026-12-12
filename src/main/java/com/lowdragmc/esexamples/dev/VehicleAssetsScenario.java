@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples.dev;
 
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
@@ -11,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.input.MappingContexts;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
@@ -27,6 +29,7 @@ import com.lowdragmc.esexamples.riding.SeatComponent;
 import com.lowdragmc.esexamples.riding.SeatEntryComponent;
 import com.lowdragmc.esexamples.riding.SeatLibrary;
 import com.lowdragmc.esexamples.riding.SeatMontageComponent;
+import com.lowdragmc.esexamples.riding.SeatTransitionComponent;
 import com.lowdragmc.esexamples.vehicle.TyreEffectsComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleLightsComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
@@ -435,10 +438,43 @@ public class VehicleAssetsScenario implements UIScenario {
                 ctx -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.step("press G", ctx -> ClientKeys.hold(DriverAssets.GET_IN_KEY, 1f));
         s.ticks(3).step("let go of G", ctx -> ClientKeys.clearOverrides());
+        // the driver's seat is climbed into: on the car from the key on, carried by the montage, the clicks off
+        s.timeoutMs(2_000).waitUntil("on the way in, on the car already", ctx ->
+                ctx.player().getVehicle() == clientCar(ctx) && SeatTransitionComponent.isOnTheWay(ctx.player()));
+        s.check("played here ahead of the server, under a key of this client's", ctx -> {
+            var instance = wayMontage(ctx.player());
+            return instance != null && instance.predictionKey() != 0;
+        });
+        s.checkServer("the server plays it under that key", sc -> {
+            var instance = wayMontage(sc.player());
+            return instance != null && instance.predictionKey() != 0;
+        });
+        s.check("nobody drives, the dashboard and the prompt are down, the clicks are off", ctx ->
+                clientCar(ctx).getControllingPassenger() == null
+                        && !driver(ctx).isDashboardShown()
+                        && promptDown(ctx, LEFT_DOOR)
+                        && MappingContexts.isAdded(busyContext()));
+        s.step("watch from the front", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+        s.settleMs(300).screenshot("getting in: the door opened");
+        s.settleMs(700).check("carried along the way, toward the seat", ctx -> {
+            Vec3 at = ctx.player().position();
+            Vec3 seat = seatAt(clientCar(ctx), "driver_seat");
+            Vec3 door = seatAt(clientCar(ctx), "entry_left");
+            ctx.log("from the door " + at.subtract(door).horizontalDistance() + ", to the seat "
+                    + at.subtract(seat).horizontalDistance());
+            return at.subtract(door).horizontalDistance() > 0.5;
+        });
+        s.step("watch from the eyes on the way", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON));
+        s.settleMs(400).screenshot("getting in: from the eyes");
+        s.step("watch from behind on the way",
+                ctx -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        s.settleMs(300).screenshot("getting in: sitting down");
         s.timeoutMs(5_000).waitUntil("in the driver's seat", ctx -> {
             SeatComponent seat = SeatLibrary.getSeat(ctx.player());
-            return ctx.player().getVehicle() == clientCar(ctx) && seat != null && seat.driver;
+            return ctx.player().getVehicle() == clientCar(ctx) && seat != null && seat.driver
+                    && !SeatTransitionComponent.isOnTheWay(ctx.player());
         });
+        s.check("the clicks are back", ctx -> !MappingContexts.isAdded(busyContext()));
         s.checkServer("as the server has it", sc -> {
             SeatComponent seat = SeatLibrary.getSeat(sc.player());
             return seat != null && seat.driver;
@@ -487,10 +523,21 @@ public class VehicleAssetsScenario implements UIScenario {
         });
         s.step("let go", ctx -> ClientKeys.clearOverrides());
 
+        s.step("watch from behind", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.step("press G again", ctx -> ClientKeys.hold(DriverAssets.GET_IN_KEY, 1f));
         s.ticks(3).step("let go of G again", ctx -> ClientKeys.clearOverrides());
-        s.timeoutMs(5_000).waitUntil("out of the car", ctx -> ctx.player().getVehicle() == null);
+        s.timeoutMs(2_000).waitUntil("on the way out, still on the car", ctx ->
+                ctx.player().getVehicle() == clientCar(ctx) && SeatTransitionComponent.isOnTheWay(ctx.player()));
+        s.check("nobody drives on the way out", ctx -> clientCar(ctx).getControllingPassenger() == null
+                && !driver(ctx).isDashboardShown());
+        s.timeoutMs(6_000).waitUntil("out of the car", ctx -> ctx.player().getVehicle() == null);
         s.checkServer("as the server has it", sc -> !sc.player().isPassenger());
+        s.check("out on the left door's spot", ctx -> {
+            double off = ctx.player().position().subtract(seatAt(clientCar(ctx), "entry_left")).horizontalDistance();
+            ctx.log("off the door's spot by " + off);
+            return off < 0.3;
+        });
+        s.settleMs(300).screenshot("got out");
         s.settleMs(200).check("the dashboard is down and the hands let go", ctx -> {
             float holding = handsVariable(ctx, DriverComponent.HANDS_ON_WHEEL);
             ctx.log("dashboard " + driver(ctx).isDashboardShown() + ", HandsOnWheel " + holding);
@@ -801,5 +848,34 @@ public class VehicleAssetsScenario implements UIScenario {
     private static boolean promptDown(TestContext ctx, String door) {
         ESObject shown = promptOf(ctx, door);
         return shown != null && !shown.isEnabled();
+    }
+
+    /** Where one of the car's objects is in the level. */
+    private static Vec3 seatAt(Entity car, String name) {
+        ESObject found = object(car, name);
+        if (found == null) {
+            throw new IllegalStateException("the car has no " + name);
+        }
+        return found.levelPosition();
+    }
+
+    /** The player's montage of the driver's way in or out playing on this side, or null. */
+    @Nullable
+    private static MontageInstance wayMontage(Entity player) {
+        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
+        if (blueprint == null) {
+            return null;
+        }
+        for (MontageInstance instance : blueprint.montages().instances()) {
+            if (instance.isValid() && instance.assetRef().contains("vehicle/anim/driver_get_")) {
+                return instance;
+            }
+        }
+        return null;
+    }
+
+    /** The context the driver adds while the player gets in or out, by the reference it is added under. */
+    private static String busyContext() {
+        return VehicleAssets.ref("vehicle/input/getting_in_or_out.es_input_context.nbt");
     }
 }

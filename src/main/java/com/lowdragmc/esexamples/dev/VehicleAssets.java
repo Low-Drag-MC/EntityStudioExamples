@@ -80,6 +80,7 @@ import com.lowdragmc.esexamples.client.anim.WheelControllerEditorNode;
 import com.lowdragmc.esexamples.riding.SeatComponent;
 import com.lowdragmc.esexamples.riding.SeatEntryComponent;
 import com.lowdragmc.esexamples.riding.SeatMontageComponent;
+import com.lowdragmc.esexamples.riding.SeatTransitionComponent;
 import com.lowdragmc.esexamples.vehicle.EngineSoundComponent;
 import com.lowdragmc.esexamples.vehicle.FlipResetComponent;
 import com.lowdragmc.esexamples.vehicle.TyreEffectsComponent;
@@ -218,6 +219,14 @@ public final class VehicleAssets {
         Map<String, String> montages = new LinkedHashMap<>();
         montages.put("door_l", writeMontage("vehicle/anim/sports_car_door_l", clips.get("door_l_open_close")));
         montages.put("door_r", writeMontage("vehicle/anim/sports_car_door_r", clips.get("door_r_open_close")));
+        // the driver's way in and out by the left door, and the door's half of each
+        montages.putAll(DriverAssets.writeWays());
+        montages.put("door_l_in", writeDoorWay(
+                "vehicle/anim/sports_car_door_l_get_in", clips, "door_l",
+                DriverAssets.GET_IN_DOOR_OPENS, DriverAssets.GET_IN_DOOR_SHUTS));
+        montages.put("door_l_out", writeDoorWay(
+                "vehicle/anim/sports_car_door_l_get_out", clips, "door_l",
+                DriverAssets.GET_OUT_DOOR_OPENS, DriverAssets.GET_OUT_DOOR_SHUTS));
         String blueprint = writeBlueprint(sourceRef, clips.get("idle"));
         String controls = writeControls();
         String prompt = DriverAssets.writePrompt();
@@ -238,13 +247,18 @@ public final class VehicleAssets {
 
     /** The model's entry written and its file imported, at the import's defaults. */
     static SourceModel importModel() {
-        SourceModel source = new SourceModel(SOURCE_FILE, SOURCE_UUID, ImportSettings.DEFAULT, NS);
+        return importModel(SOURCE_FILE, SOURCE_UUID, sourceEntry());
+    }
+
+    /** A model of {@code es/sources} imported, at the import's defaults, with its library entry at {@code entry}. */
+    static SourceModel importModel(String file, String uuid, File entry) {
+        SourceModel source = new SourceModel(file, uuid, ImportSettings.DEFAULT, NS);
         var tag = SourceModelResource.INSTANCE.serializeResource(
                 source, Minecraft.getInstance().level == null
                         ? net.minecraft.core.RegistryAccess.EMPTY
                         : Minecraft.getInstance().level.registryAccess());
-        if (!AssetFile.write(sourceEntry(), SourceModelResource.INSTANCE.getName(), (CompoundTag) tag)) {
-            throw new IllegalStateException("could not write " + sourceEntry());
+        if (!AssetFile.write(entry, SourceModelResource.INSTANCE.getName(), (CompoundTag) tag)) {
+            throw new IllegalStateException("could not write " + entry);
         }
         // the lamps have no texture to need coordinates for, which the import mentions and is fine
         var issues = SourceCache.ensureParsed(source).stream()
@@ -289,6 +303,50 @@ public final class VehicleAssets {
                 0,
                 new NotifyEvent[0]);
         return write(path + ".es_montage.nbt", "es_montage", MontageCodec.write(montage));
+    }
+
+    /**
+     * A door's half of a way in or out: shut, opening at {@code opens} and shutting at {@code shuts}, when the hand is
+     * on it in the rider's montage, held open between — the model's own opening and shutting, and either's end held.
+     */
+    static String writeDoorWay(String path, Map<String, String> clips, String door, float opens, float shuts) {
+        String open = clips.get(door + "_open");
+        String close = clips.get(door + "_close");
+        Clip opening = open == null ? null : AssetLookup.findByRef(ClipResource.INSTANCE, open);
+        Clip closing = close == null ? null : AssetLookup.findByRef(ClipResource.INSTANCE, close);
+        if (opening == null || closing == null) {
+            throw new IllegalStateException("the model has no opening and shutting for " + door);
+        }
+        float openFor = opening.duration();
+        if (shuts < opens + openFor) {
+            throw new IllegalStateException(path + " shuts the door before it is open");
+        }
+        List<MontageSegment> segments = List.of(
+                held(open, 0f, 0f, opens),
+                new MontageSegment(open, opens, openFor),
+                held(open, opens + openFor, openFor, shuts - opens - openFor),
+                new MontageSegment(close, shuts, closing.duration()));
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        Montage montage = new Montage(
+                name,
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(DOORS_SLOT, segments)),
+                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
+                new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                true,
+                "",
+                0,
+                new NotifyEvent[0]);
+        return write(path + ".es_montage.nbt", "es_montage", MontageCodec.write(montage));
+    }
+
+    /** One moment of a clip held for {@code seconds} from {@code at}: a sliver of it played that slowly. */
+    private static MontageSegment held(String clip, float at, float moment, float seconds) {
+        float sliver = 1e-3f;
+        float from = Math.max(0f, moment - sliver);
+        return new MontageSegment(clip, at, from, from + sliver, sliver / Math.max(seconds, sliver), 1);
     }
 
     // ---- the Animation Blueprint
@@ -573,7 +631,9 @@ public final class VehicleAssets {
     /**
      * Four seats, as the model has them: the driver's in front in the middle, one either side behind it, one at the
      * back. Two doors, an entry at each: the left leads to the driver's seat and then the one behind it, the right to
-     * the right one and then the back. A rider gets out where they got in.
+     * the right one and then the back. A rider gets out where they got in. The driver's way in and out by the left door
+     * is played ({@link SeatTransitionComponent}); everybody else sits down and gets up at once, the door opening and
+     * shutting as they do.
      */
     static void seats(ESObject root, Map<String, String> montages, String prompt) {
         // each door opens and closes as somebody gets in or out on its side
@@ -590,6 +650,15 @@ public final class VehicleAssets {
         leadsTo(rightDoor, beside, back);
         driver.setLeftHand(new ESObjectRef(bone(root, "hand_target_l")));
         driver.setRightHand(new ESObjectRef(bone(root, "hand_target_r")));
+
+        // the driver climbs in by the left door and out again, the door opened and shut by hand; the others sit at once
+        SeatTransitionComponent way = new SeatTransitionComponent();
+        way.setEntry(new ESObjectRef(leftDoor));
+        way.setRiderGetIn(AssetRef.of(montages.get(DriverAssets.WAY_IN)));
+        way.setRiderGetOut(AssetRef.of(montages.get(DriverAssets.WAY_OUT)));
+        way.setBodyGetIn(AssetRef.of(montages.get("door_l_in")));
+        way.setBodyGetOut(AssetRef.of(montages.get("door_l_out")));
+        driver.owner().addComponent(way);
     }
 
     /** What a door's prompt says for the driver's seat, and for the others. */

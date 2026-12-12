@@ -9,6 +9,7 @@ import com.lowdragmc.esexamples.riding.DriverComponent;
 import com.lowdragmc.esexamples.riding.SeatComponent;
 import com.lowdragmc.esexamples.riding.SeatEntryComponent;
 import com.lowdragmc.esexamples.riding.SeatMontageComponent;
+import com.lowdragmc.esexamples.riding.SeatTransitionComponent;
 import com.lowdragmc.esexamples.vehicle.EngineSoundComponent;
 import com.lowdragmc.esexamples.vehicle.FlipResetComponent;
 import com.lowdragmc.esexamples.vehicle.TyreEffectsComponent;
@@ -38,6 +39,7 @@ public final class ExampleTypes {
     public static ESComponentType vehicleMovement;
     public static ESComponentType seatMontage;
     public static ESComponentType seatEntry;
+    public static ESComponentType seatTransition;
     public static ESComponentType flipReset;
     public static ESComponentType vehicleLights;
     public static ESComponentType engineSound;
@@ -68,6 +70,7 @@ public final class ExampleTypes {
         Objects.requireNonNull(VehicleResetEffect.TYPE);
         seatMontage = component(SeatMontageComponent.TYPE, SeatMontageComponent::new);
         seatEntry = component(SeatEntryComponent.TYPE, SeatEntryComponent::new);
+        seatTransition = component(SeatTransitionComponent.TYPE, SeatTransitionComponent::new);
         flipReset = component(FlipResetComponent.TYPE, FlipResetComponent::new);
         vehicleImpact = component(VehicleImpactComponent.TYPE, VehicleImpactComponent::new);
         // a frame's work is skipped for a body nobody draws, and these four must go on without being seen: a car's

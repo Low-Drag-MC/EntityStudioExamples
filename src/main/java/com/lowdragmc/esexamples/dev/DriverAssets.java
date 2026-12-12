@@ -7,7 +7,23 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
+import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
+import com.lowdragmc.entitystudio.runtime.asset.MontageCodec;
+import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
+import com.lowdragmc.entitystudio.runtime.notify.InputLockWindowNotify;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
@@ -52,10 +68,13 @@ import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
@@ -99,6 +118,11 @@ public final class DriverAssets {
                 "vehicle/input/driver_controls.es_input_context.nbt",
                 "es_input_context",
                 InputCodecs.writeContext(context));
+        // no keys of its own: every click of vanilla's off while it is added, getting in or out
+        String busy = VehicleAssets.write(
+                "vehicle/input/getting_in_or_out.es_input_context.nbt",
+                "es_input_context",
+                InputCodecs.writeContext(new InputContextDef().suppressing(VanillaInteraction.values())));
         String hands = VehicleAssets.write(
                 "vehicle/anim/driver_hands.es_abp.nbt",
                 AnimationBlueprintResource.INSTANCE.getName(),
@@ -107,14 +131,15 @@ public final class DriverAssets {
                 "vehicle/ui/dashboard.ui.nbt",
                 UIResource.INSTANCE.getName(),
                 (CompoundTag) UIResource.INSTANCE.serializeResource(dashboard(), Platform.getFrozenRegistry()));
-        VehicleAssets.writePrefab(DRIVER, driver(action, controls, hands, dashboard));
+        VehicleAssets.writePrefab(DRIVER, driver(action, controls, busy, hands, dashboard));
         return new Built(action, controls, hands, dashboard);
     }
 
-    static ESObject driver(String action, String controls, String hands, String dashboard) {
+    static ESObject driver(String action, String controls, String busy, String hands, String dashboard) {
         ESObject root = new ESObject("driver");
         DriverComponent driver = new DriverComponent();
         driver.setGetInAction(AssetRef.of(action));
+        driver.setBusyContext(AssetRef.of(busy));
         root.addComponent(driver);
         InputContextComponent keys = new InputContextComponent();
         keys.setContextRef(controls);
@@ -129,6 +154,77 @@ public final class DriverAssets {
         root.setPreMounts(List.of(new PreMount(ESMount.BODY, PlayerPrefab.ID_STRING, ESMountFlags.SKIN)));
         root.setPreMountedAs(MOUNT);
         return root;
+    }
+
+    // ---- the way in and out of the sports car's driver's seat, by its left door
+
+    /** The keys {@link #writeWays} answers its montages under. */
+    public static final String WAY_IN = "driver_in";
+
+    public static final String WAY_OUT = "driver_out";
+
+    /**
+     * The player's getting in and out, in {@code es/sources}: our own, keyed by hand on the built-in player's skeleton
+     * ({@code player-model/scripts/build_car_clips.py} in the development assets), with its meshes so that it imports
+     * as a model. Its clips bind to the built-in player by bone name.
+     */
+    public static final String CLIPS_FILE = "es_player_car.glb";
+    /** Fixed, as the car's is. */
+    public static final String CLIPS_UUID = "8e1f4c2a-6b3d-4f7e-9a05-2c7d1e6b9f34";
+
+    /**
+     * When the hand is on the door in the clips: getting in, it opens the door, and from the seat pulls it shut;
+     * getting out, it pushes it open from the seat, and from outside pushes it shut. Seconds; the clips' own.
+     */
+    public static final float GET_IN_DOOR_OPENS = 0.30f;
+
+    public static final float GET_IN_DOOR_SHUTS = 2.55f;
+    public static final float GET_OUT_DOOR_OPENS = 0.15f;
+    public static final float GET_OUT_DOOR_SHUTS = 2.35f;
+
+    /**
+     * The rider's montages of the way in and out: the clips imported, copied out offering their travel as movement
+     * (the way's travel is where the rider is), each on the full-body slot with its input locked from start to end.
+     * By {@link #WAY_IN} and {@link #WAY_OUT}.
+     */
+    static Map<String, String> writeWays() {
+        SourceModel source = VehicleAssets.importModel(
+                CLIPS_FILE,
+                CLIPS_UUID,
+                AssetFolders.fileAt(VehicleAssets.NS + "/vehicle/es_player_car.es_source.nbt"));
+        Map<String, String> clips = VehicleAssets.clips(source);
+        Map<String, String> out = new LinkedHashMap<>();
+        out.put(WAY_IN, writeWay("vehicle/anim/driver_get_in", clips.get("car_get_in_left")));
+        out.put(WAY_OUT, writeWay("vehicle/anim/driver_get_out", clips.get("car_get_out_left")));
+        return out;
+    }
+
+    private static String writeWay(String path, @Nullable String clipRef) {
+        Clip clip = clipRef == null ? null : AssetLookup.findByRef(ClipResource.INSTANCE, clipRef);
+        if (clip == null || clip.rootMotion() == null) {
+            throw new IllegalStateException("the import has no travelling clip for " + path);
+        }
+        // a copy, as an author ticks Root Motion on one: the import's cache is written again on every import
+        String copy = VehicleAssets.write(
+                path + ".es_animation.nbt",
+                ClipResource.INSTANCE.getName(),
+                ClipCodec.write(clip.withRootMotionEnabled(true)));
+        float duration = clip.duration();
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        Montage montage = new Montage(
+                name,
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(
+                        PlayerAnimLayers.SLOT_FULL_BODY, List.of(new MontageSegment(copy, 0f, duration)))),
+                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
+                new MontageBlend(0.15f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                true,
+                "",
+                0,
+                new NotifyEvent[] {NotifyEvent.state(1, 0f, duration, 0, new InputLockWindowNotify())});
+        return VehicleAssets.write(path + ".es_montage.nbt", "es_montage", MontageCodec.write(montage));
     }
 
     // ---- the hands: the player's last layer, each arm reaching for its point while there are points to reach

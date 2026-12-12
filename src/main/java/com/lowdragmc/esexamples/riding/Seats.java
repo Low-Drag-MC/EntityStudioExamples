@@ -162,7 +162,8 @@ public final class Seats {
      * {@code Entity.getControllingPassenger}: the player in the driver's seat. Asked by vanilla many times a tick, so
      * a body nobody rides answers before looking for a seat.
      *
-     * <p>Players only: a mob in the driver's seat rides along and steers nothing (no AI drives here).
+     * <p>Players only: a mob in the driver's seat rides along and steers nothing (no AI drives here). And only once in
+     * the seat: nobody steers while the driver climbs in or out ({@link SeatTransitionComponent}).
      */
     @Nullable
     public static LivingEntity controllingPassenger(Entity body) {
@@ -171,6 +172,11 @@ public final class Seats {
         }
         SeatComponent seat = driverSeat(body);
         if (seat == null || seat.isFree()) {
+            return null;
+        }
+        SeatTransitionComponent way = SeatTransitionComponent.of(seat);
+        if (way != null && way.isMoving()) {
+            // still on the way in, or already on the way out
             return null;
         }
         Entity rider = seat.getOccupant();
@@ -267,6 +273,9 @@ public final class Seats {
      * <p>The hips, not the feet: a rider's {@code getVehicleAttachmentPoint} is how far above its feet it sits (a
      * player's 0.6), so it is put that far below the seat along the seat's up, which is the body's up turned with it.
      *
+     * <p>A rider on the way in or out ({@link SeatTransitionComponent}) is where their montage has taken them instead,
+     * their look left to them.
+     *
      * @return false when the rider has no seat here, for vanilla's placing
      */
     public static boolean positionRider(Entity body, Entity passenger, Entity.MoveFunction place) {
@@ -279,14 +288,21 @@ public final class Seats {
                 return false;
             }
         }
-        Vec3 at = seat.seatPosition();
+        SeatTransitionComponent way = SeatTransitionComponent.of(seat);
+        SeatTransitionComponent.Placement moving = way == null ? null : way.placement(body, passenger);
+        if (moving != null) {
+            place.accept(passenger, moving.feet().x, moving.feet().y, moving.feet().z);
+            if (passenger instanceof LivingEntity living) {
+                living.setYBodyRot(Orientation.yawPitchRollOf(moving.facing(), new Vector3f()).x);
+            }
+            return true;
+        }
         Quaternionf facing = facingOf(seat);
-        if (at == null || facing == null) {
+        Vec3 feet = facing == null ? null : seatedFeet(seat, body, passenger, facing);
+        if (feet == null) {
             return false;
         }
-        Vec3 hips = passenger.getVehicleAttachmentPoint(body);
-        Vector3f up = facing.transform(new Vector3f(0f, 1f, 0f));
-        place.accept(passenger, at.x - hips.x - up.x * hips.y, at.y - up.y * hips.y, at.z - hips.z - up.z * hips.y);
+        place.accept(passenger, feet.x, feet.y, feet.z);
         Vector3f facingAngles = Orientation.yawPitchRollOf(facing, new Vector3f());
         float yaw = facingAngles.x;
         if (passenger instanceof LivingEntity living) {
@@ -344,8 +360,28 @@ public final class Seats {
      */
     @Nullable
     public static Quaternionf facingOf(SeatComponent seat) {
-        Quaternionf level = seat.seatRotation();
-        return level == null ? null : level.rotateY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN));
+        ESObject object = seat.owner();
+        return object == null ? null : facingOf(object);
+    }
+
+    /** The way any object of a prefab faces in the level, as a seat does ({@link #facingOf(SeatComponent)}). */
+    public static Quaternionf facingOf(ESObject object) {
+        return object.levelRotation().rotateY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN));
+    }
+
+    /**
+     * Where a rider sitting in {@code seat} has their feet: their hips at the seat, so below it by
+     * {@code getVehicleAttachmentPoint} (a player's 0.6) along the seat's up, which is the body's up turned with it.
+     */
+    @Nullable
+    public static Vec3 seatedFeet(SeatComponent seat, Entity body, Entity rider, Quaternionf facing) {
+        Vec3 at = seat.seatPosition();
+        if (at == null) {
+            return null;
+        }
+        Vec3 hips = rider.getVehicleAttachmentPoint(body);
+        Vector3f up = facing.transform(new Vector3f(0f, 1f, 0f));
+        return new Vec3(at.x - hips.x - up.x * hips.y, at.y - up.y * hips.y, at.z - hips.z - up.z * hips.y);
     }
 
     // ---- getting off

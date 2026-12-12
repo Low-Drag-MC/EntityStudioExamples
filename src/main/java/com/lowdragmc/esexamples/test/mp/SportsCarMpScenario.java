@@ -1,5 +1,6 @@
 package com.lowdragmc.esexamples.test.mp;
 
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -7,11 +8,13 @@ import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.esexamples.riding.DriverComponent;
 import com.lowdragmc.esexamples.riding.SeatComponent;
 import com.lowdragmc.esexamples.riding.SeatEntryComponent;
 import com.lowdragmc.esexamples.riding.SeatLibrary;
+import com.lowdragmc.esexamples.riding.SeatTransitionComponent;
 import com.lowdragmc.esexamples.riding.Seats;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -137,8 +140,24 @@ public abstract class SportsCarMpScenario implements MPScenario {
         s.client(OTHER, "and not for the other", b -> b.check("no door's prompt up", ctx ->
                 CarMpClient.prompt(ctx, carHere(ctx), LEFT_DOOR) == null
                         && CarMpClient.prompt(ctx, carHere(ctx), RIGHT_DOOR) == null));
-        s.client(DRIVER, "the driver's key gets in", b -> pressGetIn(b)
-                .timeoutMs(10_000)
+        s.client(DRIVER, "the driver's key starts the way in here at once", b -> pressGetIn(b)
+                .timeoutMs(2_000)
+                .waitUntil("on the car, on the way in", ctx -> CarMpClient.self(ctx).getVehicle() == carHere(ctx)
+                        && wayKey(CarMpClient.self(ctx)) != 0)
+                .check("steering nothing on the way", ctx -> DrivenEntities.steeredMover(CarMpClient.self(ctx)) == null)
+                .check("and no dashboard yet", ctx -> !driver(ctx).isDashboardShown()));
+        s.server("the server plays the way in under the driver's key", sc -> {
+            sc.check("on the way", wayOf(car).isMoving());
+            sc.check("the driver's montage confirmed", wayKey(sc.player(DRIVER)) != 0);
+            sc.check("nobody steers the car meanwhile", car.getControllingPassenger() == null);
+        });
+        s.client(OTHER, "the other sees the driver climb in", b -> b.timeoutMs(2_000)
+                .waitUntil("on the car, on the way", ctx -> {
+                    Player driver = CarMpClient.playerNamed(ctx, DRIVER_NAME);
+                    return driver != null && driver.getVehicle() == carHere(ctx) && wayOf(carHere(ctx)).isMoving();
+                })
+                .check("playing the way in", ctx -> wayMontage(CarMpClient.playerNamed(ctx, DRIVER_NAME)) != null));
+        s.client(DRIVER, "the driver sits down", b -> b.timeoutMs(10_000)
                 .waitUntil("in the driver's seat, predicting the car", SportsCarMpScenario::isDriving)
                 .step("note the car's corrections", ctx -> ctx.put(CORRECTIONS, carMover(ctx).correctionsApplied())));
         s.serverWaitUntil(
@@ -240,6 +259,10 @@ public abstract class SportsCarMpScenario implements MPScenario {
         // ---- out again
 
         s.client(DRIVER, "the driver's key gets out", b -> pressGetIn(b)
+                .timeoutMs(2_000)
+                .waitUntil("on the way out, still on the car", ctx -> CarMpClient.self(ctx).getVehicle() == carHere(ctx)
+                        && wayKey(CarMpClient.self(ctx)) != 0)
+                .check("steering nothing on the way", ctx -> DrivenEntities.steeredMover(CarMpClient.self(ctx)) == null)
                 .timeoutMs(10_000)
                 .waitUntil("out", ctx -> !CarMpClient.self(ctx).isPassenger())
                 .waitUntil("the car not predicted here any more", ctx -> carMover(ctx).role() != MovementRole.AUTONOMOUS)
@@ -314,6 +337,40 @@ public abstract class SportsCarMpScenario implements MPScenario {
                 && Math.abs(Integer.parseInt(speed) - Math.abs(car.getForwardSpeedKmh())) < 3f
                 && DriverComponent.gearName(car.getCurrentGear()).equals(gear)
                 && Math.abs(Integer.parseInt(rpm) - car.getEngineRotationSpeed()) < 300f;
+    }
+
+    /** The way in and out of the car's driver's seat. */
+    private static SeatTransitionComponent wayOf(Entity car) {
+        for (SeatComponent seat : Seats.of(car)) {
+            SeatTransitionComponent way = seat.driver ? SeatTransitionComponent.of(seat) : null;
+            if (way != null) {
+                return way;
+            }
+        }
+        throw new IllegalStateException("the car's driver's seat has no way in");
+    }
+
+    /** The montage walking {@code rider} in or out that has not been cut, or null. */
+    @Nullable
+    private static MontageInstance wayMontage(@Nullable Entity rider) {
+        AnimationBlueprintComponent blueprint =
+                rider == null ? null : ESEntityRuntime.find(rider, AnimationBlueprintComponent.class);
+        if (blueprint == null) {
+            return null;
+        }
+        for (MontageInstance instance : blueprint.montages().instances()) {
+            if (instance.isValid() && !instance.isInterrupted()
+                    && instance.assetRef().contains("vehicle/anim/driver_get_")) {
+                return instance;
+            }
+        }
+        return null;
+    }
+
+    /** The key {@code rider}'s way in or out plays under: its client's prediction, 0 when there is none. */
+    private static int wayKey(@Nullable Entity rider) {
+        MontageInstance instance = wayMontage(rider);
+        return instance == null ? 0 : instance.predictionKey();
     }
 
     private static int corrections(TestContext ctx) {
