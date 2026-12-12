@@ -89,6 +89,8 @@ public class VehicleAssetsScenario implements UIScenario {
     private static final String WHEEL_LOOK = "vehicle.wheel_look";
     private static final String WHEEL_RATE_HELD = "vehicle.wheel_rate_held";
     private static final String WORE_BODY = "vehicle.wore_body";
+    /** Where the player looked as the key went down at the door. */
+    private static final String LOOK = "vehicle.look";
     /** The car's two doors' entries, by object name. */
     private static final String LEFT_DOOR = "entry_left";
 
@@ -441,7 +443,10 @@ public class VehicleAssetsScenario implements UIScenario {
         s.server("a step and a half out from the left door", sc -> standAt(sc, LEFT_DOOR, 1.5));
         s.timeoutMs(3_000).waitUntil("its prompt still up", ctx -> promptSays(ctx, LEFT_DOOR,
                 VehicleAssets.DRIVE_PROMPT));
-        s.step("press G", ctx -> ClientKeys.hold(DriverAssets.GET_IN_KEY, 1f));
+        s.step("press G", ctx -> {
+            ctx.put(LOOK, ctx.player().getYRot());
+            ClientKeys.hold(DriverAssets.GET_IN_KEY, 1f);
+        });
         s.ticks(3).step("let go of G", ctx -> ClientKeys.clearOverrides());
         s.check("walking up to the door first, not on the car yet, the prompt down", ctx ->
                 driver(ctx).isWalkingUp() && ctx.player().getVehicle() == null && promptDown(ctx, LEFT_DOOR));
@@ -449,10 +454,12 @@ public class VehicleAssetsScenario implements UIScenario {
         // the driver's seat is climbed into: on the car from the key on, carried by the montage, the clicks off
         s.timeoutMs(4_000).waitUntil("on the way in, on the car already", ctx ->
                 ctx.player().getVehicle() == clientCar(ctx) && SeatTransitionComponent.isOnTheWay(ctx.player()));
-        s.check("walked onto the door's spot first", ctx -> {
+        // the view is the player's own all the way: turned a tick at a time it jerked, the view not eased between ticks
+        s.check("walked onto the door's spot first, the view left alone", ctx -> {
             double off = ctx.player().position().subtract(seatAt(clientCar(ctx), LEFT_DOOR)).horizontalDistance();
-            ctx.log("off the door's spot by " + off);
-            return !driver(ctx).isWalkingUp() && off < 0.2;
+            float turned = Mth.wrapDegrees(ctx.player().getYRot() - ctx.<Float>get(LOOK));
+            ctx.log("off the door's spot by " + off + ", the view turned " + turned);
+            return !driver(ctx).isWalkingUp() && off < 0.2 && Math.abs(turned) < 0.01f;
         });
         s.check("played here ahead of the server, under a key of this client's", ctx -> {
             var instance = wayMontage(ctx.player());

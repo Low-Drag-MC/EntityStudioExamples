@@ -3,7 +3,6 @@ package com.lowdragmc.esexamples.riding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
-import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
@@ -47,8 +46,8 @@ import org.joml.Vector3f;
  * ({@link Seats#entryFor}, which the server asks too): another player's key may do something else, or nothing.
  *
  * <p>Where the seat has a way in and out to play ({@link SeatTransitionComponent}), the key first walks the wearer up
- * to the entry's spot and turns them the way it faces, where the way in starts; a movement key of theirs, or the key
- * again, stops the walk. Then the wearer's machine plays the way, ahead of the server, under a prediction key sent with
+ * to the entry's spot, where the way in starts and turns them to the body; a movement key of theirs, or the key again,
+ * stops the walk. Then the wearer's machine plays the way, ahead of the server, under a prediction key sent with
  * the request; the server plays it under the same key, or sends the key back and the play is taken back. While the
  * wearer gets in or out the {@link #busyContext} is added (its clicks off), the prompt and the dashboard are down, the
  * hands are the montage's, and the key does nothing.
@@ -336,12 +335,6 @@ public class DriverComponent extends ESComponent {
 
     /** How near the entry's spot the walk up to it ends, blocks. */
     private static final double ARRIVED = 0.12;
-    /** How near the way the entry faces the turn to it ends, degrees. */
-    private static final float FACING_OK = 8f;
-    /** Nearer than this the walker turns to face the way the entry faces rather than the way they walk, blocks. */
-    private static final double TURN_TO_BODY = 0.8;
-    /** How far the walker turns in a tick, degrees. */
-    private static final float TURN_RATE = 20f;
     /** Within this the walk slows down, so as to stop on the spot, blocks. */
     private static final double SLOW_DOWN = 0.5;
     /** Ticks of getting no nearer after which the walk gives up and gets in from where it is. */
@@ -353,7 +346,7 @@ public class DriverComponent extends ESComponent {
 
     /**
      * On the wearer's client: starts walking them up to the entry the key would get in by, when it has a way in to play
-     * and they are not on its spot facing the way it faces yet. The way in starts from that spot.
+     * and they are not on its spot yet. The way in starts from that spot, and turns them the way it faces.
      *
      * @return false when there is nothing to walk to, for the key to ask at once
      */
@@ -379,7 +372,7 @@ public class DriverComponent extends ESComponent {
     }
 
     /**
-     * On the wearer's client, each tick of the walk: once on the spot facing the way the entry does, the key's request;
+     * On the wearer's client, each tick of the walk: once on the spot, the key's request;
      * given up when the entry is no longer one to get in by, and cut short when they get no nearer (something in the
      * way), the montage's start taking them the rest.
      */
@@ -411,8 +404,12 @@ public class DriverComponent extends ESComponent {
 
     /**
      * On the wearer's client, as their movement keys are read for the tick: while they walk up to an entry, the walk's
-     * push in place of the keys', the wearer turned toward where they go and, near the spot, the way the entry faces.
-     * A movement key of their own ends the walk, and the keys are theirs again.
+     * push in place of the keys', toward its spot whichever way they look. A movement key of their own ends the walk,
+     * and the keys are theirs again.
+     *
+     * <p>The look is left alone, the body turning to where it walks as it does on the keys: a player's view is their
+     * turn itself, read every frame and not eased between ticks, so turning it a tick at a time jerks the view, and
+     * fights the mouse.
      *
      * @param ownKeys whether the wearer pressed a movement key of their own this tick
      * @return the push as the keys give it, {@code (left, forward)}; null while not walking up
@@ -431,14 +428,11 @@ public class DriverComponent extends ESComponent {
         double dx = spot.x - host.getX();
         double dz = spot.z - host.getZ();
         double distance = Math.sqrt(dx * dx + dz * dz);
-        float want = distance > TURN_TO_BODY ? (float) Math.toDegrees(Math.atan2(-dx, dz)) : going.facing();
-        float yaw = host.getYRot() + Mth.clamp(Mth.wrapDegrees(want - host.getYRot()), -TURN_RATE, TURN_RATE);
-        host.setYRot(yaw);
-        host.setYHeadRot(yaw);
         if (distance <= ARRIVED) {
             return Vec2.ZERO;
         }
         float push = (float) Math.min(1.0, distance / SLOW_DOWN);
+        float yaw = host.getYRot();
         float sin = Mth.sin(yaw * Mth.DEG_TO_RAD);
         float cos = Mth.cos(yaw * Mth.DEG_TO_RAD);
         // the keys' push turned with the wearer, as Entity.getInputVector turns it: forward along the look, left to
@@ -469,19 +463,13 @@ public class DriverComponent extends ESComponent {
             this.way = way;
         }
 
-        /** The way the entry faces, as a yaw. */
-        float facing() {
-            ESObject object = entry.owner();
-            return object == null ? 0f : Orientation.yawPitchRollOf(Seats.facingOf(object), new Vector3f()).x;
-        }
-
         double distance(Entity host) {
             Vec3 spot = entry.position();
             return spot == null ? Double.MAX_VALUE : Math.hypot(spot.x - host.getX(), spot.z - host.getZ());
         }
 
         boolean arrived(Entity host) {
-            return distance(host) <= ARRIVED && Math.abs(Mth.wrapDegrees(host.getYRot() - facing())) <= FACING_OK;
+            return distance(host) <= ARRIVED;
         }
     }
 
