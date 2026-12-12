@@ -38,6 +38,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture;
 import com.lowdragmc.photon.client.fx.FXHelper;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -73,6 +74,9 @@ public class VehicleAssetsScenario implements UIScenario {
     private static final String BUILT = "vehicle.built";
     private static final String CAR = "vehicle.car";
     private static final String START = "vehicle.start";
+    private static final String ROAD_LIT = "vehicle.road_lit";
+    /** How much brighter the road ahead of the driver is with the headlights on, of 255. */
+    private static final double ROAD_LIT_BY = 2.0;
     private static final String OTHER_CAR = "vehicle.other_car";
     private static final String OTHER_START = "vehicle.other_start";
     private static final String WHEEL_LOOK = "vehicle.wheel_look";
@@ -371,10 +375,18 @@ public class VehicleAssetsScenario implements UIScenario {
         s.settleMs(300).screenshot("headlights");
         s.step("watch from the seat", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON));
         s.settleMs(300).screenshot("headlights from the seat");
+        s.step("how bright the road over the bonnet is", ctx -> ctx.put(ROAD_LIT, roadAhead()));
         s.step("press H again", ctx -> ClientKeys.hold(HEADLIGHTS, 1f));
         s.ticks(3).step("let go of H", ctx -> ClientKeys.clearOverrides());
         s.timeoutMs(2_000).waitUntil("and go off", ctx -> headlightsShining(clientCar(ctx)) == 0
                 && !lights(clientCar(ctx)).areHeadlightsOn());
+        // the bonnet hides the road nearest the car, where a beam aimed low would put all its light
+        s.settleMs(300).check("from the seat they light the road ahead", ctx -> {
+            double lit = ctx.get(ROAD_LIT);
+            double dark = roadAhead();
+            ctx.log("the road over the bonnet: " + lit + " lit, " + dark + " dark");
+            return lit > dark + ROAD_LIT_BY;
+        });
         s.server("day", sc -> sc.level().setDayTime(6_000));
 
         // ---- the driver: worn by the player, its key gets in and out, its layer puts the hands on the wheel
@@ -676,6 +688,25 @@ public class VehicleAssetsScenario implements UIScenario {
             }
         }
         return on;
+    }
+
+    /**
+     * The mean brightness, 0–255, of the band of the screen between the horizon and the bonnet as the driver sees it:
+     * all the road in sight from the seat, from about 18 blocks ahead of the lamps.
+     */
+    static double roadAhead() {
+        try (var frame = FrameCapture.grab()) {
+            int top = Math.round(frame.getHeight() * 0.535f);
+            int bottom = Math.round(frame.getHeight() * 0.59f);
+            double sum = 0;
+            for (int y = top; y < bottom; y++) {
+                for (int x = 0; x < frame.getWidth(); x++) {
+                    int abgr = frame.getPixelRGBA(x, y);
+                    sum += 0.2126 * (abgr & 0xFF) + 0.7152 * (abgr >> 8 & 0xFF) + 0.0722 * (abgr >> 16 & 0xFF);
+                }
+            }
+            return sum / ((double) (bottom - top) * frame.getWidth());
+        }
     }
 
     @Nullable

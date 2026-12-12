@@ -167,8 +167,13 @@ public final class VehicleAssets {
      * about this (at a full lock the hand's place there is 0.52 from the shoulder, the arm 0.53).
      */
     public static final float HAND_FOLLOWS_UP = 35f;
-    /** How far below level the headlights point, degrees. */
-    private static final float HEADLIGHT_DIP = 6f;
+    /**
+     * How far below level the headlights point, degrees. From the driver's seat the bonnet hides the road for about
+     * 18 blocks ahead of the lamps, and a light falls off with the square of the distance, so a beam aimed low lights
+     * a patch the driver never sees: at 6° it was all within 5 blocks. Nearly level, the cone's lower edge meets the
+     * road about 9 ahead and the rest carries on to the light's range.
+     */
+    private static final float HEADLIGHT_DIP = 0.5f;
     /**
      * How far above the driver's seat the view inside the car is. Not a seated player's eyes (1.02): the car is
      * {@link #MODEL_SCALE} times a real one and the player is not, so from there the dashboard hides the road for 86
@@ -621,10 +626,13 @@ public final class VehicleAssets {
             LightComponent light = new LightComponent();
             light.type = LightComponent.Type.SPOT;
             light.color = 0xFFFFF4E0;
-            light.intensity = 24f;
-            light.range = 28f;
-            light.innerAngle = 14f;
-            light.outerAngle = 28f;
+            light.intensity = 1200f;
+            light.range = 90f;
+            light.innerAngle = 3f;
+            light.outerAngle = 7f;
+            // the road the driver sees is a thin band at a slant, faint however bright; a haze in the beams shows
+            // from the seat that they are on
+            light.volumetric = 0.12f;
             // off as a car comes, which is what the lights component starts with: the editor, where it does not run,
             // shows the car as it is put down
             light.setEnabled(false);
