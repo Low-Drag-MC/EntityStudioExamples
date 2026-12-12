@@ -695,6 +695,8 @@
   "es_examples.seat_transition.align_in.tips": "从开始算起多少秒内，把骑手从按键时站的地方拉到动画起点。",
   "es_examples.seat_transition.align_out": "终点对齐",
   "es_examples.seat_transition.align_out.tips": "结束前多少秒内，把动画位移的终点拉到座位上（下车时是上车点）。",
+  "es_examples.seat_transition.hold_out": "下车后停留",
+  "es_examples.seat_transition.hold_out.tips": "骑手离开实体后，下车动画在最后一帧再停多少秒才淡出：要够骑手自己的动画在底下切回站姿，淡出时露出来的才是站着而不是还坐着。",
   "es_examples.vehicle.prompt.drive": "驾驶",
   "es_examples.vehicle.prompt.ride": "乘坐",
   "subtitles.es_examples.vehicle.engine": "引擎运转"

@@ -28,6 +28,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import java.util.Comparator;
+import net.minecraft.SharedConstants;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -236,7 +237,8 @@ public class DriverComponent extends ESComponent {
     /**
      * On the wearer's client, each tick, as the server stops its own play (a montage played ahead is not stopped by
      * the server's word): the way in given up when the wearer was put on no body to go with it, or got off it on the
-     * way; the way out, which holds its last frame, ended once the wearer is off the body, at its end or before.
+     * way; the way out, which holds its last frame, ended once the wearer is off the body: before its end at once, at
+     * its end once held for the seat's {@link SeatTransitionComponent#holdOut} more.
      */
     private void watchPredicted(Entity host) {
         Predicted mine = predicted;
@@ -251,9 +253,20 @@ public class DriverComponent extends ESComponent {
         }
         boolean riding = host.getVehicle() != null && host.getVehicle() == mine.way.hostEntity();
         mine.rode |= riding;
-        boolean over = mine.which == SeatTransitionComponent.Way.IN
-                ? mine.rode ? !riding : host.level().getGameTime() - mine.since > ANSWER_TICKS
-                : !riding;
+        long now = host.level().getGameTime();
+        boolean over;
+        if (mine.which == SeatTransitionComponent.Way.IN) {
+            over = mine.rode ? !riding : now - mine.since > ANSWER_TICKS;
+        } else if (riding) {
+            over = false;
+        } else if (instance.position() < instance.montage().length() - 1e-3f) {
+            over = true;
+        } else {
+            if (mine.off < 0) {
+                mine.off = now;
+            }
+            over = (now - mine.off) / (float) SharedConstants.TICKS_PER_SECOND >= mine.way.holdOut - 1e-4f;
+        }
         if (over) {
             player.stopInstance(instance.instanceId(), SeatTransitionComponent.STOP_BLEND);
             predicted = null;
@@ -280,6 +293,8 @@ public class DriverComponent extends ESComponent {
         final long since;
         /** Whether the wearer has been on the body since. */
         boolean rode;
+        /** The game time the wearer was seen off the body at the way out's end, or -1. */
+        long off = -1;
 
         Predicted(SeatTransitionComponent way, SeatTransitionComponent.Way which, int key, long since) {
             this.way = way;

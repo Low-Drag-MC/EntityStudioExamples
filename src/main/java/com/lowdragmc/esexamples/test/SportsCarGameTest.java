@@ -36,6 +36,7 @@ import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
 import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyType;
+import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -44,6 +45,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
@@ -625,8 +627,39 @@ public final class SportsCarGameTest {
                             rider.position().subtract(door).horizontalDistance() < 0.05);
                     assertTrue(helper, "never more than a stride a tick: " + stride[0], stride[0] < 0.4);
                     assertTrue(helper, "nobody on the way", !way.isMoving());
+                    assertTrue(helper, "its last frame held while the rider's own animation stands them up",
+                            playing(rider, way.riderGetOut().ref()));
+                })
+                .thenExecuteAfter(Mth.ceil(way.holdOut * SharedConstants.TICKS_PER_SECOND) + 1, () -> {
+                    assertTrue(helper, "then it fades out", !playing(rider, way.riderGetOut().ref()));
                     made.forEach(Entity::discard);
                     car.discard();
+                    VehicleGameTest.finish(helper);
+                });
+    }
+
+    /** The car gone while the way out's last frame is held: it is let go at once, not held for good. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_way_out_gone", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aWayOutHeldIsLetGoWhenTheCarGoes(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f);
+        PrefabInstance tree = ESEntityRuntime.instance(car, ESMount.BODY);
+        List<Entity> made = new ArrayList<>();
+        DriverComponent driver = playerWearer(helper, made, position(tree, "entry_left"));
+        Entity rider = driver.hostEntity();
+        SeatComponent seat = SeatsGameTest.seat(car, true);
+        SeatTransitionComponent way = SeatTransitionComponent.of(seat);
+        assertTrue(helper, "sat down at once", SeatLibrary.getIn(rider, car, seat) && !way.isMoving());
+        assertTrue(helper, "the key starts the way out", driver.getInOrOut() && way.isMoving());
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "out", !rider.isPassenger()))
+                .thenExecute(() -> {
+                    assertTrue(helper, "its last frame held", playing(rider, way.riderGetOut().ref()));
+                    car.discard();
+                })
+                .thenExecuteAfter(1, () -> {
+                    assertTrue(helper, "the car gone, let go at once", !playing(rider, way.riderGetOut().ref()));
+                    made.forEach(Entity::discard);
                     VehicleGameTest.finish(helper);
                 });
     }

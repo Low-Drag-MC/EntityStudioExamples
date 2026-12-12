@@ -105,10 +105,18 @@ public class SeatTransitionComponent extends ESComponent {
     @ConfigNumber(range = {0f, 10f})
     public float alignOut = 0.6f;
 
+    /**
+     * Seconds the way out's last frame is held once the rider is off the body, before it fades out: the time the rider's
+     * own animation takes to stand them up under it, which is what shows through the fade.
+     */
+    @Configurable(name = "es_examples.seat_transition.hold_out", tips = "es_examples.seat_transition.hold_out.tips")
+    @ConfigNumber(range = {0f, 2f})
+    public float holdOut = 0.25f;
+
     /** The shortest pull onto the start: a rider seated late (a slow connection) is not jerked there in a tick. */
     private static final float SHORTEST_ALIGN = 0.15f;
 
-    /** How fast a rider's montage of the way fades when stopped: got off on the way, or at the end of the way out. */
+    /** How fast a rider's montage of the way fades when stopped: got off on the way, or after the way out. */
     static final float STOP_BLEND = 0.2f;
 
     /** {@link #moving} with nobody on the way. */
@@ -121,6 +129,10 @@ public class SeatTransitionComponent extends ESComponent {
     private transient int movingRider = SeatComponent.EMPTY;
 
     private transient int riderInstance = -1;
+
+    /** On the server, the last rider out, whose way out's last frame is held for {@link #holdOut}. */
+    @Nullable
+    private transient Held held;
 
     /** This machine's placing of a rider on the way. */
     @Nullable
@@ -285,7 +297,11 @@ public class SeatTransitionComponent extends ESComponent {
     @Override
     public void updateTick(float deltaSeconds) {
         Entity body = hostEntity();
-        if (body == null || body.level().isClientSide || moving == STILL || riderInstance < 0) {
+        if (body == null || body.level().isClientSide) {
+            return;
+        }
+        letGo(deltaSeconds);
+        if (moving == STILL || riderInstance < 0) {
             return;
         }
         SeatComponent seat = seat();
@@ -312,13 +328,50 @@ public class SeatTransitionComponent extends ESComponent {
         if (movingWay() == Way.OUT) {
             // still on the way while they are taken off, so the seat left is not a getting up of its own
             SeatLibrary.getOut(rider);
-            // The way out holds its last frame until here (no blend-out of its own): blending out while still on the
-            // body showed the seated pose under it for a moment, the rider's graph still sitting them down
+            // The way out holds its last frame until here (no blend-out of its own), and for holdOut after: faded out
+            // at once, what showed through it was the rider's graph still sitting them down
             if (player != null && playing != null && playing.isValid()) {
-                player.stopInstance(riderInstance, STOP_BLEND);
+                held = new Held(rider, riderInstance, holdOut);
             }
         }
         forget();
+    }
+
+    /** Switched off (the body gone), a way out held is let go now: nothing would let go of it after. */
+    @Override
+    public void onDisable() {
+        super.onDisable();
+        letGo(Float.POSITIVE_INFINITY);
+    }
+
+    /** The held way out of {@link #held}, faded out once held for long enough. */
+    private void letGo(float deltaSeconds) {
+        Held out = held;
+        if (out == null) {
+            return;
+        }
+        out.left -= deltaSeconds;
+        if (out.left > 1e-4f) {
+            return;
+        }
+        held = null;
+        MontagePlayer player = out.rider.isRemoved() ? null : montages(out.rider);
+        if (player != null) {
+            player.stopInstance(out.instance, STOP_BLEND);
+        }
+    }
+
+    /** A rider out, and their way out's montage, held for {@link #left} seconds more. */
+    private static final class Held {
+        final Entity rider;
+        final int instance;
+        float left;
+
+        Held(Entity rider, int instance, float left) {
+            this.rider = rider;
+            this.instance = instance;
+            this.left = left;
+        }
     }
 
     private void setMoving(int value) {

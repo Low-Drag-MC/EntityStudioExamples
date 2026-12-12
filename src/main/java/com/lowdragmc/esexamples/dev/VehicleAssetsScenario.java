@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.runtime.input.MappingContexts;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
+import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimLayerOverlayComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -47,9 +48,12 @@ import com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture;
 import com.lowdragmc.photon.client.fx.FXHelper;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -91,6 +95,8 @@ public class VehicleAssetsScenario implements UIScenario {
     private static final String WORE_BODY = "vehicle.wore_body";
     /** Where the player looked as the key went down at the door. */
     private static final String LOOK = "vehicle.look";
+    /** The end of the way out as watched ({@link WayOutEnd}). */
+    private static final String WAY_OUT_END = "vehicle.way_out_end";
     /** The car's two doors' entries, by object name. */
     private static final String LEFT_DOOR = "entry_left";
 
@@ -552,14 +558,40 @@ public class VehicleAssetsScenario implements UIScenario {
                 ctx.player().getVehicle() == clientCar(ctx) && SeatTransitionComponent.isOnTheWay(ctx.player()));
         s.check("nobody drives on the way out", ctx -> clientCar(ctx).getControllingPassenger() == null
                 && !driver(ctx).isDashboardShown());
-        s.timeoutMs(7_000).waitUntil("out of the car", ctx -> ctx.player().getVehicle() == null);
+        // the end of the way out, every frame: off the car, the body stands up from the clip's last frame and turns
+        // round to the view from where it was, neither landing as if from a fall nor swinging round and back
+        s.step("watch the way out's end", ctx -> ctx.put(WAY_OUT_END, new WayOutEnd()));
+        s.timeoutMs(7_000).waitUntil("out of the car", ctx -> {
+            ctx.<WayOutEnd>get(WAY_OUT_END).frame(ctx);
+            return ctx.player().getVehicle() == null;
+        });
         s.checkServer("as the server has it", sc -> !sc.player().isPassenger());
         s.check("out on the left door's spot", ctx -> {
             double off = ctx.player().position().subtract(seatAt(clientCar(ctx), "entry_left")).horizontalDistance();
             ctx.log("off the door's spot by " + off);
             return off < 0.3;
         });
-        s.settleMs(300).screenshot("got out");
+        s.timeoutMs(4_000).waitUntil("the way out faded, and a second on", ctx -> {
+            WayOutEnd end = ctx.get(WAY_OUT_END);
+            end.frame(ctx);
+            return end.overFor(ctx) >= 20;
+        });
+        s.check("off the car, the hips never sank: no landing as if from a fall", ctx -> {
+            WayOutEnd end = ctx.get(WAY_OUT_END);
+            ctx.log("hips over the feet at the lowest " + end.lowestHips);
+            return end.lowestHips > 0.64f;
+        });
+        s.check("off the car, the body faced where it was and turned one way only as the way out faded", ctx -> {
+            WayOutEnd end = ctx.get(WAY_OUT_END);
+            ctx.log("turned at once " + end.atOnce + ", back " + end.turnedBack);
+            return Math.abs(end.atOnce) < 1f && end.turnedBack < 1f;
+        });
+        s.check("and stepped round to the view as it went, not a second after", ctx -> {
+            WayOutEnd end = ctx.get(WAY_OUT_END);
+            ctx.log("turned " + end.turned() + " of the view's " + end.toView);
+            return end.turnedToTheView(45f);
+        });
+        s.screenshot("got out");
         s.settleMs(200).check("the dashboard is down and the hands let go", ctx -> {
             float holding = handsVariable(ctx, DriverComponent.HANDS_ON_WHEEL);
             ctx.log("dashboard " + driver(ctx).isDashboardShown() + ", HandsOnWheel " + holding);
@@ -941,6 +973,90 @@ public class VehicleAssetsScenario implements UIScenario {
         double off = model.levelPosition(1f).subtract(ctx.player().position()).horizontalDistance();
         ctx.log("the model off the player by " + off);
         return off < 0.02;
+    }
+
+    /**
+     * The end of the way out as drawn, frame by frame from the last on the car: how low the hips came over the feet
+     * once off it, and the body's facing from where it was on the car — how far it turned in the first frame off, and
+     * the most it turned back the way it had turned after.
+     */
+    private static final class WayOutEnd {
+        float lowestHips = Float.MAX_VALUE;
+        /** The facing drawn in the last frame on the car; NaN before. */
+        float sat = Float.NaN;
+
+        float atOnce = Float.NaN;
+        /** Turned from {@link #sat}: at the least and the most so far, and now. */
+        float least;
+
+        float most;
+        float now;
+        /** Where the view is, from {@link #sat}. */
+        float toView;
+
+        float turnedBack;
+        /** The game time the way out's montage was gone at, or -1. */
+        long gone = -1;
+
+        void frame(TestContext ctx) {
+            LocalPlayer player = ctx.player();
+            float pt = FrameTime.partialTicks();
+            AnimationBlueprintComponent blueprint = ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
+            AnimGraphInstance graph = blueprint == null ? null : blueprint.instance();
+            int turn = graph == null ? -1 : graph.paramIndex(VanillaPlayerAnimUpdate.BODY_TURN);
+            if (turn < 0) {
+                return;
+            }
+            // the update writes its turn of vanilla's angle as one about +Y, a right turn negative
+            float drawn = Mth.rotLerp(pt, player.yBodyRotO, player.yBodyRot) - graph.getParam(turn + 1);
+            if (player.isPassenger()) {
+                sat = drawn;
+                return;
+            }
+            if (Float.isNaN(sat)) {
+                return;
+            }
+            now = Mth.wrapDegrees(drawn - sat);
+            toView = Mth.wrapDegrees(player.getViewYRot(pt) - sat);
+            if (Float.isNaN(atOnce)) {
+                atOnce = least = most = now;
+            }
+            if (gone < 0) {
+                // while the way out plays on, over the body standing up under it; the step round after is a clip
+                // of its own, which turns as it was made to
+                least = Math.min(least, now);
+                most = Math.max(most, now);
+                turnedBack = Math.max(turnedBack, Math.min(now - least, most - now));
+            }
+            ESObject hips = byName(blueprint.owner().root(), "hips");
+            if (hips != null) {
+                lowestHips = Math.min(lowestHips, (float) (hips.levelPosition(pt).y - player.getPosition(pt).y));
+            }
+            if (gone < 0 && wayMontage(player) == null) {
+                gone = player.level().getGameTime();
+            }
+        }
+
+        /** Whether the body has turned round toward the view, by {@code at least} degrees. */
+        boolean turnedToTheView(float atLeast) {
+            return now * toView > 0f && Math.abs(now) >= atLeast;
+        }
+
+        /** Ticks since the way out's montage was gone, or -1. */
+        long overFor(TestContext ctx) {
+            return gone < 0 ? -1 : ctx.player().level().getGameTime() - gone;
+        }
+
+        float turned() {
+            return now;
+        }
+    }
+
+    @Nullable
+    private static ESObject byName(ESObject root, String name) {
+        Map<String, ESObject> byName = new LinkedHashMap<>();
+        ESObject.collectByName(root, byName);
+        return byName.get(name);
     }
 
     /** The player's montage of the driver's way in or out playing on this side, or null. */

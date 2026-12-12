@@ -538,6 +538,8 @@
   "es_examples.seat_transition.align_in.tips": "Seconds from the start by which the rider is on the animation's start, from wherever they stood when they pressed the key.",
   "es_examples.seat_transition.align_out": "Align Out",
   "es_examples.seat_transition.align_out.tips": "Seconds before the end over which the end of the animation's travel is pulled onto the seat, or onto the entry getting out.",
+  "es_examples.seat_transition.hold_out": "Hold After Getting Out",
+  "es_examples.seat_transition.hold_out.tips": "Seconds the rider's get-out animation stays on its last frame once they are off the body, before it fades out: long enough for their own animation to stand them up underneath, so that the fade shows them standing rather than still seated.",
   "es_examples.vehicle.prompt.drive": "Drive",
   "es_examples.vehicle.prompt.ride": "Ride",
   "subtitles.es_examples.vehicle.engine": "Engine runs"

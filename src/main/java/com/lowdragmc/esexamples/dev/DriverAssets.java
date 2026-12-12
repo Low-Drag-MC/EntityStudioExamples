@@ -187,7 +187,8 @@ public final class DriverAssets {
      * (the way's travel is where the rider is), each on the full-body slot with its input locked from start to end.
      * The way out holds its last frame rather than blending out by itself: the rider is still on the car until it has
      * played, and what shows under a montage blending out there is the rider's graph sitting them down; the seat stops
-     * it once they are off ({@code SeatTransitionComponent}). By {@link #WAY_IN} and {@link #WAY_OUT}.
+     * it once they are off and their graph has stood them up ({@code SeatTransitionComponent.holdOut}). By
+     * {@link #WAY_IN} and {@link #WAY_OUT}.
      */
     static Map<String, String> writeWays() {
         SourceModel source = VehicleAssets.importModel(
