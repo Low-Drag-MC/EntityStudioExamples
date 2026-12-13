@@ -1,6 +1,9 @@
 package com.lowdragmc.esexamples.riding;
 
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.Narrowphase;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -151,9 +154,52 @@ public final class Seats {
         return best;
     }
 
+    /**
+     * How far around a rider bodies are looked through for the seat kept for them: as far as the way lets them be from
+     * the body ({@code SeatWayAbility}'s {@code TAKEN_AWAY}).
+     */
+    private static final double KEPT_SEARCH = 8.0;
+
+    /** The seat kept for {@code rider} on their way into or out of it ({@link SeatComponent#reservedById}), or null. */
+    @Nullable
+    public static SeatComponent keptFor(Entity rider) {
+        int id = rider.getId();
+        for (Entity body : rider.level().getEntities(rider, rider.getBoundingBox().inflate(KEPT_SEARCH))) {
+            for (SeatComponent seat : of(body)) {
+                if (seat.reservedById() == id) {
+                    return seat;
+                }
+            }
+        }
+        return null;
+    }
+
     /** How fast the body went over its last tick, across the ground, blocks a second. */
     static double speedOf(Entity body) {
         return Math.hypot(body.getX() - body.xo, body.getZ() - body.zo) * 20.0;
+    }
+
+    /**
+     * How far clear of the body's solid shapes, sideways, a rider it lets through must be before it stops: only just
+     * clear is not enough, as the rider's own client sees the body where it last heard it was, and a rider in a body
+     * there is pushed out of it whichever way is free — up onto it, or down into the ground.
+     */
+    private static final double CLEARANCE = 0.15;
+
+    /** Whether {@code rider} is clear of the solid shapes on {@code body}'s prefabs, by {@link #CLEARANCE}. */
+    public static boolean clearOf(Entity body, Entity rider) {
+        AABB room = rider.getBoundingBox().inflate(CLEARANCE, 0, CLEARANCE);
+        EsShape shape = new EsShape();
+        for (ColliderComponent collider : ESEntityRuntime.findAll(body, ColliderComponent.class, new ArrayList<>())) {
+            if (!collider.isActive() || !collider.isPhysicsCollisionEnabled()) {
+                continue;
+            }
+            Vec3 at = collider.worldPositionAbsolute();
+            if (Narrowphase.overlaps(collider.worldShape(shape), collider.worldRotation(), at.x, at.y, at.z, room)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ---- vanilla's questions
@@ -162,9 +208,9 @@ public final class Seats {
      * {@code Entity.getControllingPassenger}: the player in the driver's seat. Asked by vanilla many times a tick, so
      * a body nobody rides answers before looking for a seat.
      *
-     * <p>Players only: a mob in the driver's seat rides along and steers nothing (no AI drives here). And only once in
-     * the seat: nobody steers while the driver climbs in or out ({@link SeatTransitionComponent}), as long as the
-     * montage of it plays on this machine.
+     * <p>Players only: a mob in the driver's seat rides along and steers nothing (no AI drives here). A driver on their
+     * way in or out ({@link SeatWayAbility}) steers nothing either: the seat is kept for them, on their own machine
+     * from the way's start, while the server's word that they are off is still on its way.
      */
     @Nullable
     public static LivingEntity controllingPassenger(Entity body) {
@@ -172,17 +218,13 @@ public final class Seats {
             return null;
         }
         SeatComponent seat = driverSeat(body);
-        if (seat == null || seat.isFree()) {
+        if (seat == null || !seat.isOccupied()) {
             return null;
         }
         Entity rider = seat.getOccupant();
-        if (!(rider instanceof Player player) || !body.hasPassenger(player)) {
-            return null;
-        }
-        SeatTransitionComponent way = SeatTransitionComponent.of(seat);
-        // The montage, not only the server's word: on the driver's client the word that the way out is over can come
-        // before the word that they are off the car, and in between they would steer it, and look through its camera
-        return way != null && way.isMoving(player) ? null : player;
+        return rider instanceof Player player && body.hasPassenger(player) && seat.reservedById() != player.getId()
+                ? player
+                : null;
     }
 
     /**
@@ -197,14 +239,15 @@ public final class Seats {
         }
         SeatComponent asked = REQUESTED.get();
         if (asked != null && seats.contains(asked)) {
-            return asked.isFree();
+            return asked.isFreeFor(passenger);
         }
         return firstFree(seats) != null;
     }
 
     /**
-     * Seats a rider who has just got on: in the seat asked for, else the driver's seat if free, else the first free
-     * one. On a client this is a guess until the server's word arrives, and no guess at all when that word came first.
+     * Seats a rider who has just got on: in the seat asked for, else the one kept for them on their way in, else the
+     * driver's seat if free, else the first free one. On a client this is a guess until the server's word arrives, and
+     * no guess at all when that word came first.
      */
     public static void seatOnArrival(Entity body, Entity rider) {
         List<SeatComponent> seats = of(body);
@@ -212,13 +255,19 @@ public final class Seats {
             return;
         }
         int id = rider.getId();
+        SeatComponent kept = null;
         for (SeatComponent seat : seats) {
             if (seat.occupantId() == id) {
                 return;
             }
+            if (seat.reservedById() == id && !seat.isOccupied()) {
+                kept = seat;
+            }
         }
         SeatComponent asked = body.level().isClientSide ? null : REQUESTED.get();
-        SeatComponent chosen = asked != null && seats.contains(asked) && asked.isFree() ? asked : firstFree(seats);
+        SeatComponent chosen = asked != null && seats.contains(asked) && asked.isFreeFor(rider)
+                ? asked
+                : kept != null ? kept : firstFree(seats);
         if (chosen != null) {
             chosen.setOccupant(id);
         }
@@ -275,9 +324,6 @@ public final class Seats {
      * <p>The hips, not the feet: a rider's {@code getVehicleAttachmentPoint} is how far above its feet it sits (a
      * player's 0.6), so it is put that far below the seat along the seat's up, which is the body's up turned with it.
      *
-     * <p>A rider on the way in or out ({@link SeatTransitionComponent}) is where their montage has taken them instead,
-     * their look left to them.
-     *
      * @return false when the rider has no seat here, for vanilla's placing
      */
     public static boolean positionRider(Entity body, Entity passenger, Entity.MoveFunction place) {
@@ -289,15 +335,6 @@ public final class Seats {
             if (seat == null) {
                 return false;
             }
-        }
-        SeatTransitionComponent way = SeatTransitionComponent.of(seat);
-        SeatTransitionComponent.Placement moving = way == null ? null : way.placement(body, passenger);
-        if (moving != null) {
-            place.accept(passenger, moving.feet().x, moving.feet().y, moving.feet().z);
-            if (passenger instanceof LivingEntity living) {
-                living.setYBodyRot(Orientation.yawPitchRollOf(moving.facing(), new Vector3f()).x);
-            }
-            return true;
         }
         Quaternionf facing = facingOf(seat);
         Vec3 feet = facing == null ? null : seatedFeet(seat, body, passenger, facing);
@@ -391,8 +428,8 @@ public final class Seats {
     /**
      * {@code Entity.getDismountLocationForPassenger}: the seat's exit when there is room there, else beside the body
      * on the seat's side, else the other side — vanilla's horse's search ({@code AbstractHorse}), from the exit first.
-     * Asked after the rider was taken off, so of the seat they have just left. A rider taken off on the way in or out
-     * is left where the way had them ({@link SeatTransitionComponent#whereLeft}).
+     * Asked after the rider was taken off, so of the seat they have just left. A rider taken off to get out by the
+     * seat's way ({@link SeatWayAbility}) is left in the seat, where the way out starts.
      *
      * @return null when the rider had no seat here, or no room was found anywhere, for vanilla's answer
      */
@@ -402,10 +439,12 @@ public final class Seats {
         if (seat == null) {
             return null;
         }
-        SeatTransitionComponent way = SeatTransitionComponent.of(seat);
-        Vec3 left = way == null ? null : way.whereLeft(body, passenger);
-        if (left != null) {
-            return left;
+        if (seat.reservedById() == passenger.getId()) {
+            Quaternionf facing = facingOf(seat);
+            Vec3 feet = facing == null ? null : seatedFeet(seat, body, passenger, facing);
+            if (feet != null) {
+                return feet;
+            }
         }
         ESObject exit = seat.exitObject();
         if (exit != null) {

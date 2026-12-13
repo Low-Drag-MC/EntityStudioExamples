@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -20,7 +21,8 @@ import org.jetbrains.annotations.Nullable;
  * <p>Played by the server, whose montages every client is sent, as anything else the server plays on a body; a client
  * playing it as well on hearing the seat change would play it twice.
  *
- * <p>Not for a rider who gets in or out by the seat's {@link SeatTransitionComponent}, which plays its own.
+ * <p>Not while somebody gets in or out by the way of a seat at this door ({@link SeatWayAbility}): the way's montage
+ * has the door.
  */
 @ScriptClass(category = "es_riding")
 public class SeatMontageComponent extends ESComponent {
@@ -66,8 +68,8 @@ public class SeatMontageComponent extends ESComponent {
         if (seat == null || level() == null || level().isClientSide) {
             return;
         }
-        taken = seat.onSeatTaken(change -> play(sitMontage, "Seat Montage (sit)"));
-        left = seat.onSeatLeft(change -> play(getUpMontage, "Seat Montage (get up)"));
+        taken = seat.onSeatTaken(change -> play(change, sitMontage, "Seat Montage (sit)"));
+        left = seat.onSeatLeft(change -> play(change, getUpMontage, "Seat Montage (get up)"));
     }
 
     @Override
@@ -82,20 +84,34 @@ public class SeatMontageComponent extends ESComponent {
         }
     }
 
-    private void play(AssetRef montage, String what) {
+    private void play(SeatComponent.Change change, AssetRef montage, String what) {
         ESObject self = owner();
         if (montage.isEmpty() || self == null) {
             return;
         }
-        SeatTransitionComponent way = self.getComponent(SeatTransitionComponent.class);
-        if (way != null && way.isActive() && way.isMoving()) {
-            // a played way in or out opens and shuts the door in step with the rider itself
+        if (doorOnAWay(change.body())) {
+            // sat down at the end of a way in, or up at the start of a way out, or by a door somebody else's way holds
+            // open: the way's montage has the door
             return;
         }
         AnimationBlueprintComponent blueprint = MontagePlays.blueprintOf(self);
-        // not stopping the rest: one door's montage leaves the other door's playing
+        // not stopping the rest; a client taking it up stops its group, which is this door's alone
         MontagePlays.play(
                 self.tree(), null, false, self.name(), blueprint, montage.ref(), 1f, 0f, null, false, 0,
                 RootMotionMix.DEFAULT, what);
+    }
+
+    /** Whether a seat of {@code body} by this door (one playing the same montages) is kept for somebody's way. */
+    private boolean doorOnAWay(Entity body) {
+        for (SeatComponent seat : Seats.of(body)) {
+            ESObject object = seat.reservedById() == SeatComponent.EMPTY ? null : seat.owner();
+            SeatMontageComponent theirs = object == null ? null : object.getComponent(SeatMontageComponent.class);
+            if (theirs != null
+                    && theirs.sitMontage.ref().equals(sitMontage.ref())
+                    && theirs.getUpMontage.ref().equals(getUpMontage.ref())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

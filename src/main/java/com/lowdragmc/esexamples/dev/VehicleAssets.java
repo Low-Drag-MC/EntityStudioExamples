@@ -194,6 +194,9 @@ public final class VehicleAssets {
      */
     private static final float DRIVER_NEARER_WHEEL = 0.1f;
 
+    /** How long the view takes to go over to the car's camera on taking the wheel, and back on letting go. */
+    static final float STEER_BLEND_SECONDS = 0.5f;
+
     /** The wheels in the order the car's movement lists them, and the bones that show them. */
     public static final List<String> WHEEL_BONES = List.of("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr");
 
@@ -218,16 +221,19 @@ public final class VehicleAssets {
         String sourceRef = AssetFile.refFor(sourceEntry());
         Map<String, String> clips = clips(source);
         Map<String, String> montages = new LinkedHashMap<>();
-        montages.put("door_l", writeMontage("vehicle/anim/sports_car_door_l", clips.get("door_l_open_close")));
-        montages.put("door_r", writeMontage("vehicle/anim/sports_car_door_r", clips.get("door_r_open_close")));
-        // the driver's way in and out by the left door, and the door's half of each
+        montages.put(
+                "door_l", writeMontage("vehicle/anim/sports_car_door_l", clips.get("door_l_open_close"), true, DOOR_L));
+        montages.put(
+                "door_r", writeMontage("vehicle/anim/sports_car_door_r", clips.get("door_r_open_close"), true, DOOR_R));
+        // the driver's way in and out by the left door, and the door's opening, held open, and shutting, which the
+        // driver's hand plays on the way
         montages.putAll(DriverAssets.writeWays());
-        montages.put("door_l_in", writeDoorWay(
-                "vehicle/anim/sports_car_door_l_get_in", clips, "door_l",
-                DriverAssets.GET_IN_DOOR_OPENS, DriverAssets.GET_IN_DOOR_SHUTS));
-        montages.put("door_l_out", writeDoorWay(
-                "vehicle/anim/sports_car_door_l_get_out", clips, "door_l",
-                DriverAssets.GET_OUT_DOOR_OPENS, DriverAssets.GET_OUT_DOOR_SHUTS));
+        montages.put(
+                "door_l_open",
+                writeMontage("vehicle/anim/sports_car_door_l_open", clips.get("door_l_open"), false, DOOR_L));
+        montages.put(
+                "door_l_shut",
+                writeMontage("vehicle/anim/sports_car_door_l_shut", clips.get("door_l_close"), true, DOOR_L));
         String blueprint = writeBlueprint(sourceRef, clips.get("idle"));
         String controls = writeControls();
         String prompt = DriverAssets.writePrompt();
@@ -284,7 +290,16 @@ public final class VehicleAssets {
 
     // ---- the montages: a door opening and closing, played when its seat is taken or left
 
-    static String writeMontage(String path, @Nullable String clipRef) {
+    /**
+     * A group per door: a montage played stops those of its group, on a client too as it takes up the server's, and one
+     * door's must leave the other's swinging.
+     */
+    private static final String DOOR_L = "DoorLeft";
+
+    private static final String DOOR_R = "DoorRight";
+
+    /** {@code autoBlendOut} off, the montage holds its last frame until it is stopped. */
+    static String writeMontage(String path, @Nullable String clipRef, boolean autoBlendOut, String group) {
         if (clipRef == null) {
             throw new IllegalStateException("the model has no clip for " + path);
         }
@@ -293,61 +308,17 @@ public final class VehicleAssets {
         String name = path.substring(path.lastIndexOf('/') + 1);
         Montage montage = new Montage(
                 name,
-                Montage.DEFAULT_GROUP,
+                group,
                 List.of(new MontageSlotTrack(DOORS_SLOT, List.of(new MontageSegment(clipRef, 0f, duration)))),
                 List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
                 new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
                 -1f,
-                true,
+                autoBlendOut,
                 "",
                 0,
                 new NotifyEvent[0]);
         return write(path + ".es_montage.nbt", "es_montage", MontageCodec.write(montage));
-    }
-
-    /**
-     * A door's half of a way in or out: shut, opening at {@code opens} and shutting at {@code shuts}, when the hand is
-     * on it in the rider's montage, held open between — the model's own opening and shutting, and either's end held.
-     */
-    static String writeDoorWay(String path, Map<String, String> clips, String door, float opens, float shuts) {
-        String open = clips.get(door + "_open");
-        String close = clips.get(door + "_close");
-        Clip opening = open == null ? null : AssetLookup.findByRef(ClipResource.INSTANCE, open);
-        Clip closing = close == null ? null : AssetLookup.findByRef(ClipResource.INSTANCE, close);
-        if (opening == null || closing == null) {
-            throw new IllegalStateException("the model has no opening and shutting for " + door);
-        }
-        float openFor = opening.duration();
-        if (shuts < opens + openFor) {
-            throw new IllegalStateException(path + " shuts the door before it is open");
-        }
-        List<MontageSegment> segments = List.of(
-                held(open, 0f, 0f, opens),
-                new MontageSegment(open, opens, openFor),
-                held(open, opens + openFor, openFor, shuts - opens - openFor),
-                new MontageSegment(close, shuts, closing.duration()));
-        String name = path.substring(path.lastIndexOf('/') + 1);
-        Montage montage = new Montage(
-                name,
-                Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(DOORS_SLOT, segments)),
-                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
-                new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
-                new MontageBlend(0.2f, AlphaBlendOption.LINEAR, ""),
-                -1f,
-                true,
-                "",
-                0,
-                new NotifyEvent[0]);
-        return write(path + ".es_montage.nbt", "es_montage", MontageCodec.write(montage));
-    }
-
-    /** One moment of a clip held for {@code seconds} from {@code at}: a sliver of it played that slowly. */
-    private static MontageSegment held(String clip, float at, float moment, float seconds) {
-        float sliver = 1e-3f;
-        float from = Math.max(0f, moment - sliver);
-        return new MontageSegment(clip, at, from, from + sliver, sliver / Math.max(seconds, sliver), 1);
     }
 
     // ---- the Animation Blueprint
@@ -657,8 +628,8 @@ public final class VehicleAssets {
         way.setEntry(new ESObjectRef(leftDoor));
         way.setRiderGetIn(AssetRef.of(montages.get(DriverAssets.WAY_IN)));
         way.setRiderGetOut(AssetRef.of(montages.get(DriverAssets.WAY_OUT)));
-        way.setBodyGetIn(AssetRef.of(montages.get("door_l_in")));
-        way.setBodyGetOut(AssetRef.of(montages.get("door_l_out")));
+        way.setDoorOpen(AssetRef.of(montages.get("door_l_open")));
+        way.setDoorShut(AssetRef.of(montages.get("door_l_shut")));
         driver.owner().addComponent(way);
     }
 
@@ -847,6 +818,7 @@ public final class VehicleAssets {
         ESObject follow = new ESObject("follow_camera");
         CameraComponent behind = new CameraComponent();
         behind.perspective = PerspectiveFilter.THIRD_PERSON;
+        behind.steerBlendTime = STEER_BLEND_SECONDS;
         follow.addComponent(behind);
         boom.addChild(follow);
         root.addChild(boom);
@@ -859,6 +831,7 @@ public final class VehicleAssets {
         inside.perspective = PerspectiveFilter.FIRST_PERSON;
         inside.anchor = CameraAnchor.OBJECT;
         inside.vanillaHands = VanillaHands.NONE;
+        inside.steerBlendTime = STEER_BLEND_SECONDS;
         eyes.addComponent(inside);
         bone(root, "seat_driver").addChild(eyes);
     }

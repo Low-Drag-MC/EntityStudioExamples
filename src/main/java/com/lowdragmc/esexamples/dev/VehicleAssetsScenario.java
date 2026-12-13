@@ -32,7 +32,8 @@ import com.lowdragmc.esexamples.riding.SeatComponent;
 import com.lowdragmc.esexamples.riding.SeatEntryComponent;
 import com.lowdragmc.esexamples.riding.SeatLibrary;
 import com.lowdragmc.esexamples.riding.SeatMontageComponent;
-import com.lowdragmc.esexamples.riding.SeatTransitionComponent;
+import com.lowdragmc.esexamples.riding.SeatWayAbility;
+import com.lowdragmc.esexamples.riding.Seats;
 import com.lowdragmc.esexamples.vehicle.TyreEffectsComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleLightsComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
@@ -53,6 +54,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -67,6 +70,8 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -84,6 +89,15 @@ import org.joml.Vector3f;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class VehicleAssetsScenario implements UIScenario {
 
+    /** Ticks the view spent going over to the car's camera, from the press that gets in. */
+    private static final AtomicInteger BLENDING_IN = new AtomicInteger();
+
+    private static final Consumer<ClientTickEvent.Post> WATCH_BLENDING_IN = event -> {
+        if (ESCameraDriver.isBlending()) {
+            BLENDING_IN.incrementAndGet();
+        }
+    };
+
     private static final String BUILT = "vehicle.built";
     private static final String CAR = "vehicle.car";
     private static final String START = "vehicle.start";
@@ -99,6 +113,8 @@ public class VehicleAssetsScenario implements UIScenario {
     private static final String LOOK = "vehicle.look";
     /** The end of the way out as watched ({@link WayOutEnd}). */
     private static final String WAY_OUT_END = "vehicle.way_out_end";
+    /** Where the player was left, the way in given up. */
+    private static final String LEFT_AT = "vehicle.left_at";
     /** The car's two doors' entries, by object name. */
     private static final String LEFT_DOOR = "entry_left";
 
@@ -384,6 +400,34 @@ public class VehicleAssetsScenario implements UIScenario {
         s.screenshot("braking");
         s.step("let go", ctx -> ClientKeys.clearOverrides());
         s.waitMs(500).check("and out once it stops braking", ctx -> !lights(clientCar(ctx)).areBrakeLightsLit());
+        // they follow the keys, not the brake: S backing the car up brakes nothing, and lights them all the same
+        s.step("hold S", ctx -> ClientKeys.hold(BACK, 1f));
+        s.timeoutMs(5_000).waitUntil("backing up", ctx -> {
+            VehicleMovementComponent mover = (VehicleMovementComponent) ESEntityRuntime.mover(clientCar(ctx));
+            return mover.getCurrentGear() < 0 && mover.getForwardSpeed() < -0.3f;
+        });
+        s.check("the brake lights are lit backing up", ctx -> {
+            VehicleMovementComponent mover = (VehicleMovementComponent) ESEntityRuntime.mover(clientCar(ctx));
+            ctx.log("brake " + mover.getBrakeInput() + ", throttle " + mover.getThrottleInput() + ", gear "
+                    + mover.getCurrentGear());
+            return lights(clientCar(ctx)).areBrakeLightsLit() && mover.getBrakeInput() < 0.05f;
+        });
+        s.step("pull the handbrake too", ctx -> ClientKeys.hold(HANDBRAKE, 1f));
+        s.waitMs(200).check("both held", ctx -> {
+            VehicleMovementComponent mover = (VehicleMovementComponent) ESEntityRuntime.mover(clientCar(ctx));
+            return mover.isBrakeHeld() && mover.isHandbrakeHeld() && lights(clientCar(ctx)).areBrakeLightsLit();
+        });
+        s.step("let go of S alone", ctx -> {
+            ClientKeys.clearOverrides();
+            ClientKeys.hold(HANDBRAKE, 1f);
+        });
+        s.waitMs(300).check("the brake lights stay lit while the handbrake is held", ctx -> {
+            VehicleMovementComponent mover = (VehicleMovementComponent) ESEntityRuntime.mover(clientCar(ctx));
+            ctx.log("brake " + mover.getBrakeInput() + ", handbrake " + mover.getHandbrakeInput());
+            return lights(clientCar(ctx)).areBrakeLightsLit() && !mover.isBrakeHeld() && mover.getBrakeInput() < 0.05f;
+        });
+        s.step("let go", ctx -> ClientKeys.clearOverrides());
+        s.waitMs(500).check("and out once it is let go", ctx -> !lights(clientCar(ctx)).areBrakeLightsLit());
 
         s.server("night", sc -> sc.level().setDayTime(18_000));
         // the server tells the clients the time once a second
@@ -451,24 +495,19 @@ public class VehicleAssetsScenario implements UIScenario {
         s.server("a step and a half out from the left door", sc -> standAt(sc, LEFT_DOOR, 1.5));
         s.timeoutMs(3_000).waitUntil("its prompt still up", ctx -> promptSays(ctx, LEFT_DOOR,
                 VehicleAssets.DRIVE_PROMPT));
-        s.step("press G", ctx -> {
+        s.step("press G, watching the view every tick", ctx -> {
             ctx.put(LOOK, ctx.player().getYRot());
+            BLENDING_IN.set(0);
+            NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, WATCH_BLENDING_IN);
             ClientKeys.hold(DriverAssets.GET_IN_KEY, 1f);
         });
         s.ticks(3).step("let go of G", ctx -> ClientKeys.clearOverrides());
         s.check("walking up to the door first, not on the car yet, the prompt down", ctx ->
                 driver(ctx).isWalkingUp() && ctx.player().getVehicle() == null && promptDown(ctx, LEFT_DOOR));
         s.settleMs(300).screenshot("walking up to the door");
-        // the driver's seat is climbed into: on the car from the key on, carried by the montage, the clicks off
-        s.timeoutMs(4_000).waitUntil("on the way in, on the car already", ctx ->
-                ctx.player().getVehicle() == clientCar(ctx) && SeatTransitionComponent.isOnTheWay(ctx.player()));
-        // the view is the player's own all the way: turned a tick at a time it jerked, the view not eased between ticks
-        s.check("walked onto the door's spot first, the view left alone", ctx -> {
-            double off = ctx.player().position().subtract(seatAt(clientCar(ctx), LEFT_DOOR)).horizontalDistance();
-            float turned = Mth.wrapDegrees(ctx.player().getYRot() - ctx.<Float>get(LOOK));
-            ctx.log("off the door's spot by " + off + ", the view turned " + turned);
-            return !driver(ctx).isWalkingUp() && off < 0.2 && Math.abs(turned) < 0.01f;
-        });
+        // the driver's seat is walked into: on foot, walked by the montage, the seat kept, the clicks off
+        s.timeoutMs(4_000).waitUntil("on the way in, on foot", ctx ->
+                ctx.player().getVehicle() == null && SeatWayAbility.isOnTheWay(ctx.player()));
         s.check("played here ahead of the server, under a key of this client's", ctx -> {
             var instance = wayMontage(ctx.player());
             return instance != null && instance.predictionKey() != 0;
@@ -477,11 +516,29 @@ public class VehicleAssetsScenario implements UIScenario {
             var instance = wayMontage(sc.player());
             return instance != null && instance.predictionKey() != 0;
         });
+        s.checkServer("the seat kept for the player there", sc -> {
+            Entity car = sc.level().getEntity(sc.<Integer>get(CAR));
+            SeatComponent seat = Seats.driverSeat(car);
+            return seat != null && seat.reservedById() == sc.player().getId() && !seat.isOccupied();
+        });
         s.check("nobody drives, the dashboard and the prompt are down, the clicks are off", ctx ->
                 clientCar(ctx).getControllingPassenger() == null
                         && !driver(ctx).isDashboardShown()
                         && promptDown(ctx, LEFT_DOOR)
                         && MappingContexts.isAdded(busyContext()));
+        // the view is the player's own all the way: turned a tick at a time it jerked, the view not eased between ticks
+        s.timeoutMs(2_000).waitUntil("the hand on the door", ctx -> {
+            var instance = wayMontage(ctx.player());
+            return instance != null && instance.position() >= DriverAssets.GET_IN_AT_DOOR;
+        });
+        s.check("walked onto the door's spot first, the view left alone", ctx -> {
+            double off = ctx.player().position().subtract(seatAt(clientCar(ctx), LEFT_DOOR)).horizontalDistance();
+            float turned = Mth.wrapDegrees(ctx.player().getYRot() - ctx.<Float>get(LOOK));
+            ctx.log("at " + wayMontage(ctx.player()).position() + " s off the door's spot by " + off
+                    + ", the view turned " + turned);
+            return !driver(ctx).isWalkingUp() && off < 0.06 && Math.abs(turned) < 0.01f;
+        });
+        s.check("the hand on the door opens it here", ctx -> doorPlaying(clientCar(ctx), "door_l_open"));
         s.step("watch from the front", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_FRONT));
         s.settleMs(300).screenshot("getting in: the door opened");
         // along the car to the doorway, the montage's own travel; the model where the player is, not carried off it
@@ -502,9 +559,16 @@ public class VehicleAssetsScenario implements UIScenario {
         s.timeoutMs(5_000).waitUntil("in the driver's seat", ctx -> {
             SeatComponent seat = SeatLibrary.getSeat(ctx.player());
             return ctx.player().getVehicle() == clientCar(ctx) && seat != null && seat.driver
-                    && !SeatTransitionComponent.isOnTheWay(ctx.player());
+                    && !SeatWayAbility.isOnTheWay(ctx.player());
         });
+        s.timeoutMs(1_000).waitUntil("the view gone over to the car's camera in its own time, not cut to it", ctx -> {
+            ctx.log("ticks blending " + BLENDING_IN.get() + ", still " + ESCameraDriver.isBlending());
+            // the car's half second is ten ticks, give or take the ticks it starts and ends in
+            return !ESCameraDriver.isBlending() && BLENDING_IN.get() >= 8;
+        });
+        s.step("stop watching the view", ctx -> NeoForge.EVENT_BUS.unregister(WATCH_BLENDING_IN));
         s.check("the clicks are back", ctx -> !MappingContexts.isAdded(busyContext()));
+        s.check("the door pulled to from inside", ctx -> !doorPlaying(clientCar(ctx), "door_l_open"));
         s.checkServer("as the server has it", sc -> {
             SeatComponent seat = SeatLibrary.getSeat(sc.player());
             return seat != null && seat.driver;
@@ -556,18 +620,21 @@ public class VehicleAssetsScenario implements UIScenario {
         s.step("watch from behind", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.step("press G again", ctx -> ClientKeys.hold(DriverAssets.GET_IN_KEY, 1f));
         s.ticks(3).step("let go of G again", ctx -> ClientKeys.clearOverrides());
-        s.timeoutMs(2_000).waitUntil("on the way out, still on the car", ctx ->
-                ctx.player().getVehicle() == clientCar(ctx) && SeatTransitionComponent.isOnTheWay(ctx.player()));
+        // the end of the way out, every frame: the body stands up from the clip's last frame and turns round to the view
+        // from where it was, neither landing as if from a fall nor swinging round and back
+        s.step("watch the way out", ctx -> ctx.put(WAY_OUT_END, new WayOutEnd()));
+        s.timeoutMs(2_000).waitUntil("on the way out, off the car at once", ctx -> {
+            ctx.<WayOutEnd>get(WAY_OUT_END).frame(ctx);
+            return ctx.player().getVehicle() == null && SeatWayAbility.isOnTheWay(ctx.player());
+        });
         s.check("nobody drives on the way out", ctx -> clientCar(ctx).getControllingPassenger() == null
                 && !driver(ctx).isDashboardShown());
-        // the end of the way out, every frame: off the car, the body stands up from the clip's last frame and turns
-        // round to the view from where it was, neither landing as if from a fall nor swinging round and back
-        s.step("watch the way out's end", ctx -> ctx.put(WAY_OUT_END, new WayOutEnd()));
         s.timeoutMs(7_000).waitUntil("out of the car", ctx -> {
             ctx.<WayOutEnd>get(WAY_OUT_END).frame(ctx);
-            return ctx.player().getVehicle() == null;
+            return !SeatWayAbility.isOnTheWay(ctx.player());
         });
-        s.checkServer("as the server has it", sc -> !sc.player().isPassenger());
+        s.checkServer("as the server has it", sc -> !sc.player().isPassenger()
+                && !SeatWayAbility.isOnTheWay(sc.player()));
         s.check("out on the left door's spot", ctx -> {
             double off = ctx.player().position().subtract(seatAt(clientCar(ctx), "entry_left")).horizontalDistance();
             ctx.log("off the door's spot by " + off);
@@ -578,12 +645,12 @@ public class VehicleAssetsScenario implements UIScenario {
             end.frame(ctx);
             return end.overFor(ctx) >= 20;
         });
-        s.check("off the car, the hips never sank: no landing as if from a fall", ctx -> {
+        s.check("out, the hips never sank: no landing as if from a fall", ctx -> {
             WayOutEnd end = ctx.get(WAY_OUT_END);
             ctx.log("hips over the feet at the lowest " + end.lowestHips);
             return end.lowestHips > 0.64f;
         });
-        s.check("off the car, the body faced where it was and turned one way only as the way out faded", ctx -> {
+        s.check("out, the body faced where it was and turned one way only as the way out faded", ctx -> {
             WayOutEnd end = ctx.get(WAY_OUT_END);
             ctx.log("turned at once " + end.atOnce + ", back " + end.turnedBack);
             return Math.abs(end.atOnce) < 1f && end.turnedBack < 1f;
@@ -593,13 +660,13 @@ public class VehicleAssetsScenario implements UIScenario {
             ctx.log("turned " + end.turned() + " of the view's " + end.toView);
             return end.turnedToTheView(45f);
         });
-        // the server's word that the way is over can come before the word that the player is off the car: in between,
-        // the car's camera came back for a tick
-        s.check("on the way out and off the car, never once looked through the car's camera again", ctx -> {
-            WayOutEnd end = ctx.get(WAY_OUT_END);
-            ctx.log("frames through the car's camera " + end.carCameraFrames);
-            return end.carCameraFrames == 0;
-        });
+        s.check("off the car, never once looked through the car's camera again, the view going back to the player's",
+                ctx -> {
+                    WayOutEnd end = ctx.get(WAY_OUT_END);
+                    ctx.log("frames through the car's camera " + end.carCameraFrames + ", blending back "
+                            + end.blendingBack);
+                    return end.carCameraFrames == 0 && end.blendingBack > 0;
+                });
         s.screenshot("got out");
         s.settleMs(200).check("the dashboard is down and the hands let go", ctx -> {
             float holding = handsVariable(ctx, DriverComponent.HANDS_ON_WHEEL);
@@ -610,33 +677,63 @@ public class VehicleAssetsScenario implements UIScenario {
                 promptSays(ctx, LEFT_DOOR, VehicleAssets.DRIVE_PROMPT));
         s.check("the model where the player is, out", VehicleAssetsScenario::modelOnPlayer);
 
-        // a sneak on the way in gets off there: a foot over the sill, the player is stepped straight out of the car's
-        // side, not taken to the door's spot; the montage stopped and the model where the player is
-        s.step("press G to get in again", ctx -> ClientKeys.hold(DriverAssets.GET_IN_KEY, 1f));
+        // a sneak on the way in gives it up there: a foot over the sill, the player stays where the way had them, let
+        // through the car rather than thrown out of it, and walks out of its side; the montage stopped and the model
+        // where the player is
+        // set off sneaking: only a sneak pressed on the way gives it up
+        s.step("sneak at the door", ctx -> Minecraft.getInstance().options.keyShift.setDown(true));
+        s.ticks(3).step("press G to get in again", ctx -> ClientKeys.hold(DriverAssets.GET_IN_KEY, 1f));
         s.ticks(3).step("let go of G to get in again", ctx -> ClientKeys.clearOverrides());
-        s.timeoutMs(4_000).waitUntil("on the way in again", ctx ->
-                ctx.player().getVehicle() == clientCar(ctx) && SeatTransitionComponent.isOnTheWay(ctx.player()));
-        // vanilla's sneak, which gets a rider off, reads the key itself: held as a key, not as an input of ours
-        s.ticks(54).step("sneak, a foot over the sill",
-                ctx -> Minecraft.getInstance().options.keyShift.setDown(true));
-        s.timeoutMs(2_000).waitUntil("off the car on the way", ctx -> ctx.player().getVehicle() == null);
+        s.timeoutMs(4_000).waitUntil("on the way in again", ctx -> SeatWayAbility.isOnTheWay(ctx.player()));
+        s.ticks(10).check("sneaking all the while, still on the way", ctx -> ctx.player().isShiftKeyDown()
+                && SeatWayAbility.isOnTheWay(ctx.player()));
         s.step("stop sneaking", ctx -> Minecraft.getInstance().options.keyShift.setDown(false));
-        s.checkServer("as the server has it", sc -> !sc.player().isPassenger());
-        // left on the ground at once and kept there: a spot only just clear of the car reads as in it on this client,
-        // which pushes the player out of it — up onto the car, or down into the ground
-        s.check("on the ground where left", ctx -> onTheGround(ctx));
-        s.ticks(10).check("still on the ground there, not pushed off the car", ctx -> onTheGround(ctx));
-        s.waitMs(500).check("left on the way, not taken to the door's spot, the montage stopped", ctx -> {
+        s.ticks(44).step("sneak, a foot over the sill",
+                ctx -> Minecraft.getInstance().options.keyShift.setDown(true));
+        s.timeoutMs(2_000).waitUntil("the way given up", ctx -> !SeatWayAbility.isOnTheWay(ctx.player()));
+        s.step("stop sneaking", ctx -> Minecraft.getInstance().options.keyShift.setDown(false));
+        s.timeoutMs(1_000).waitUntil("the door pulled to, the clicks back", ctx ->
+                !doorPlaying(clientCar(ctx), "door_l_open") && !MappingContexts.isAdded(busyContext()));
+        s.timeoutMs(2_000).waitUntilServer("as the server has it", sc -> !SeatWayAbility.isOnTheWay(sc.player())
+                && !sc.player().isPassenger());
+        s.checkServer("the seat free again", sc -> Seats.driverSeat(sc.level().getEntity(sc.<Integer>get(CAR))).isFree());
+        s.timeoutMs(1_000).waitUntil("and here", ctx -> Seats.driverSeat(clientCar(ctx)).isFree());
+        // gravity back, down onto the road through the car's floor; and not pushed out of the car by it
+        s.timeoutMs(2_000).waitUntil("on the ground where left", ctx -> onTheGround(ctx));
+        s.step("note where", ctx -> ctx.put(LEFT_AT, ctx.player().position()));
+        s.ticks(10).check("still there, in the car's side, let through it", ctx -> {
+            double moved = ctx.player().position().distanceTo(ctx.get(LEFT_AT));
+            ctx.log("moved " + moved);
+            return moved < 0.05 && onTheGround(ctx) && letThrough(ctx.player(), clientCar(ctx));
+        });
+        s.check("left on the way, not taken to the door's spot, the montage stopped", ctx -> {
             double off = ctx.player().position().subtract(seatAt(clientCar(ctx), LEFT_DOOR)).horizontalDistance();
             ctx.log("off the door's spot by " + off + ", montage " + wayMontage(ctx.player()));
-            return off > 1.5 && wayMontage(ctx.player()) == null && !SeatTransitionComponent.isOnTheWay(ctx.player());
+            return off > 1.5 && wayMontage(ctx.player()) == null;
         });
         s.check("standing there", ctx -> {
             ctx.log("pose " + ctx.player().getPose());
-            return ctx.player().getPose() == Pose.STANDING && onTheGround(ctx);
+            return ctx.player().getPose() == Pose.STANDING;
         });
-        s.check("the model where the player is, got off", VehicleAssetsScenario::modelOnPlayer);
-        s.screenshot("got off on the way in");
+        s.check("the model where the player is, given up", VehicleAssetsScenario::modelOnPlayer);
+        s.screenshot("given up on the way in");
+        s.step("walk out of the car's side", ctx -> {
+            Vec3 out = seatAt(clientCar(ctx), LEFT_DOOR).subtract(clientCar(ctx).position());
+            float yaw = (float) Math.toDegrees(Math.atan2(-out.x, out.z));
+            ctx.player().setYRot(yaw);
+            ctx.player().setYHeadRot(yaw);
+            // vanilla's walking reads the key itself: held as a key, not as an input of ours
+            Minecraft.getInstance().options.keyUp.setDown(true);
+        });
+        s.timeoutMs(3_000).waitUntil("clear of the car, which it meets again",
+                ctx -> !letThrough(ctx.player(), clientCar(ctx)));
+        s.step("stop", ctx -> Minecraft.getInstance().options.keyUp.setDown(false));
+        s.waitMs(500).check("out of the car's side, on the ground", ctx -> {
+            double from = ctx.player().position().subtract(clientCar(ctx).position()).horizontalDistance();
+            ctx.log("from the car's middle " + from);
+            return onTheGround(ctx) && from > 1.0;
+        });
+        s.check("the model where the player is, walked out", VehicleAssetsScenario::modelOnPlayer);
 
         // the right door leads to the passengers' seats
         s.step("watch from behind", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.THIRD_PERSON_BACK));
@@ -665,9 +762,11 @@ public class VehicleAssetsScenario implements UIScenario {
         s.teardown("keys", ctx -> {
             ClientKeys.clearOverrides();
             Minecraft.getInstance().options.keyShift.setDown(false);
+            Minecraft.getInstance().options.keyUp.setDown(false);
         });
         s.teardown("the GUI hidden again", ctx -> Minecraft.getInstance().options.hideGui = true);
         s.teardown("first person", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON));
+        s.teardown("not watching the view", ctx -> NeoForge.EVENT_BUS.unregister(WATCH_BLENDING_IN));
         s.teardownServer("the cars", sc -> {
             for (String key : List.of(CAR, OTHER_CAR)) {
                 Integer id = sc.get(key);
@@ -985,13 +1084,14 @@ public class VehicleAssetsScenario implements UIScenario {
     }
 
     /**
-     * The end of the way out as drawn, frame by frame from the last on the car: how low the hips came over the feet
-     * once off it, and the body's facing from where it was on the car — how far it turned in the first frame off, and
-     * the most it turned back the way it had turned after.
+     * The end of the way out as drawn, frame by frame from the last on the way: how low the hips came over the feet
+     * once it was over, and the body's facing from where the way left it — how far it turned in the first frame after,
+     * and the most it turned back the way it had turned after; and any frame looked at through the car's camera once
+     * off the car.
      */
     private static final class WayOutEnd {
         float lowestHips = Float.MAX_VALUE;
-        /** The facing drawn in the last frame on the car; NaN before. */
+        /** The facing drawn in the last frame on the car or on the way; NaN before. */
         float sat = Float.NaN;
 
         float atOnce = Float.NaN;
@@ -1008,13 +1108,18 @@ public class VehicleAssetsScenario implements UIScenario {
         long gone = -1;
         /** Frames looked at through the car's camera, not the player's own. */
         int carCameraFrames;
+        /** Frames the view was on its way back from the car's camera. */
+        int blendingBack;
 
         void frame(TestContext ctx) {
             LocalPlayer player = ctx.player();
             float pt = FrameTime.partialTicks();
             CameraComponent looking = ESCameraDriver.placedCamera();
-            if (looking != null && looking.hostEntity() != player) {
+            if (!player.isPassenger() && looking != null && looking.hostEntity() != player) {
                 carCameraFrames++;
+            }
+            if (ESCameraDriver.isBlending()) {
+                blendingBack++;
             }
             AnimationBlueprintComponent blueprint = ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
             AnimGraphInstance graph = blueprint == null ? null : blueprint.instance();
@@ -1024,7 +1129,7 @@ public class VehicleAssetsScenario implements UIScenario {
             }
             // the update writes its turn of vanilla's angle as one about +Y, a right turn negative
             float drawn = Mth.rotLerp(pt, player.yBodyRotO, player.yBodyRot) - graph.getParam(turn + 1);
-            if (player.isPassenger()) {
+            if (player.isPassenger() || SeatWayAbility.isOnTheWay(player)) {
                 sat = drawn;
                 return;
             }
@@ -1087,6 +1192,25 @@ public class VehicleAssetsScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    /** Whether {@code body}'s montage whose name has {@code part} plays on this side, and has not been told to stop. */
+    private static boolean doorPlaying(Entity body, String part) {
+        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(body, AnimationBlueprintComponent.class);
+        if (blueprint == null) {
+            return false;
+        }
+        for (MontageInstance instance : blueprint.montages().instances()) {
+            if (instance.isActive() && instance.assetRef().contains(part)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code rider}'s moves pass through {@code body}. */
+    private static boolean letThrough(Entity rider, Entity body) {
+        return com.lowdragmc.entitystudio.runtime.collision.Body.of(rider).ignoredWhenMoving().contains(body);
     }
 
     /** The context the driver adds while the player gets in or out, by the reference it is added under. */

@@ -50,56 +50,6 @@ public final class SeatLibrary {
     }
 
     /**
-     * Puts {@code rider} into the seat {@code entry} gives them, by that entry: the seat's way in played
-     * ({@link SeatTransitionComponent}) when it starts at this entry and something on the rider plays montages, else
-     * at once. The server's call.
-     *
-     * @param predictionKey the key the rider's client played the way in under ahead of the server, or 0
-     * @return whether they ride the body now, in the seat or on their way to it
-     */
-    public static boolean getInThrough(Entity rider, Seats.Entry entry, int predictionKey) {
-        SeatTransitionComponent way = SeatTransitionComponent.of(entry.seat());
-        if (way == null
-                || !way.startsAt(entry.entry())
-                || !way.canPlay(rider, SeatTransitionComponent.Way.IN)) {
-            return getIn(rider, entry.body(), entry.seat());
-        }
-        // on the way before they are on the body, so the seat taken is not a sitting down that opens the door again
-        way.prepare(rider, SeatTransitionComponent.Way.IN);
-        if (!getIn(rider, entry.body(), entry.seat())) {
-            way.forget();
-            return false;
-        }
-        // nothing played after all: seated at once
-        way.start(rider, SeatTransitionComponent.Way.IN, predictionKey);
-        return true;
-    }
-
-    /**
-     * Takes {@code rider} out of their seat by its way out, played ({@link SeatTransitionComponent}) while the body
-     * goes no faster than the way's entry lets anybody in, else at once. Nothing while they are on the way in or out
-     * already. The server's call.
-     *
-     * @param predictionKey the key the rider's client played the way out under ahead of the server, or 0
-     * @return whether they are out, or on their way
-     */
-    public static boolean getOutThrough(Entity rider, int predictionKey) {
-        if (rider.level().isClientSide || !rider.isPassenger()) {
-            return false;
-        }
-        SeatTransitionComponent way = SeatTransitionComponent.of(getSeat(rider));
-        if (way != null && way.isMoving()) {
-            return false;
-        }
-        if (way != null
-                && way.canPlay(rider, SeatTransitionComponent.Way.OUT)
-                && way.start(rider, SeatTransitionComponent.Way.OUT, predictionKey)) {
-            return true;
-        }
-        return getOut(rider);
-    }
-
-    /**
      * Takes {@code rider} off whatever they ride, at their seat's exit when there is room there. The server's call.
      *
      * @param rider who gets out; unwired, this script's own body

@@ -6,7 +6,12 @@ import static com.lowdragmc.esexamples.test.VehicleGameTest.GROUND;
 import static com.lowdragmc.esexamples.test.VehicleGameTest.START;
 import static com.lowdragmc.esexamples.test.VehicleGameTest.input;
 
+import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
@@ -16,8 +21,10 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.MountStates;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.esexamples.ESExamples;
 import com.lowdragmc.esexamples.ExampleTypes;
 import com.lowdragmc.esexamples.riding.DriverComponent;
@@ -25,7 +32,9 @@ import com.lowdragmc.esexamples.riding.SeatComponent;
 import com.lowdragmc.esexamples.riding.SeatLibrary;
 import com.lowdragmc.esexamples.riding.SeatMontageComponent;
 import com.lowdragmc.esexamples.riding.SeatTransitionComponent;
+import com.lowdragmc.esexamples.riding.SeatWayAbility;
 import com.lowdragmc.esexamples.riding.Seats;
+import com.lowdragmc.esexamples.dev.DriverAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.esexamples.vehicle.FlipResetComponent;
 import com.lowdragmc.entitystudio.runtime.movement.PhysicsBodyTarget;
@@ -56,6 +65,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * The shipped sports car, as its prefab file has it: the model, the movement and the seats agreeing with each other.
@@ -122,6 +132,13 @@ public final class SportsCarGameTest {
         assertTrue(helper, "a rider gets in", SeatLibrary.getIn(pig, car, null));
         assertTrue(helper, "the left door, for the driver's seat",
                 blueprint.montageIsActive(left) && !blueprint.montageIsActive(right));
+        // the right door's, played as a client takes up the server's (stopping the rest of its group), as somebody
+        // sits in the right seat: the left door goes on swinging
+        Montage rightDoor = tree.assets().get(ESAssetKinds.MONTAGE, right);
+        assertTrue(helper, "the right door's montage is there", rightDoor != null);
+        blueprint.montages().play(rightDoor, right, 1f, 0f, true);
+        assertTrue(helper, "⭐ one door's montage leaves the other's playing",
+                blueprint.montageIsActive(left) && blueprint.montageIsActive(right));
         // getting out plays the same door: only once the first has played out does a second play show
         helper.startSequence()
                 .thenWaitUntil(() -> assertTrue(helper, "the door has shut", !blueprint.montageIsActive(left)))
@@ -557,19 +574,31 @@ public final class SportsCarGameTest {
     }
 
     /**
-     * The driver's way in and out, played, by a wearer of the built-in player: the key at the left door puts it on the
-     * car at once, in the driver's seat, which is then nobody else's (the next at the door is given the seat behind),
-     * and the car stays parked. The montage carries it from a step off the door's spot onto the spot, along the car to
-     * the doorway, in through it and down into the seat, never by more than a stride a tick, the door opening as it
-     * goes; seated once the montage has played. The key again climbs it out the same way, onto the door's spot, off the
-     * car.
+     * The driver's way in and out, played, by a wearer of the built-in player: the key at the left door starts the way
+     * in with the wearer on foot, let through the car, and keeps the driver's seat for it (the next at the door is given
+     * the seat behind); the car stays parked. The montage walks it from a step off the door's spot onto the spot, along
+     * the car to the doorway, in through it and into the seat, never by more than a stride a tick; it rides once the
+     * montage has it seated, landed where the seat puts it. The key again takes it off at once, left in the seat, and
+     * the way out walks it onto the door's spot, on the ground, the car met again.
      */
     @GameTest(template = "empty", batch = "es_examples_sports_car_way", timeoutTicks = 300)
     @PrefixGameTestTemplate(false)
-    public static void theDriverClimbsInByTheLeftDoorAndOut(GameTestHelper helper) {
-        StudioEntity car = sportsCar(helper, 0f);
+    public static void theDriverWalksInByTheLeftDoorAndOut(GameTestHelper helper) {
+        walksInByTheLeftDoorAndOut(helper, CAR);
+    }
+
+    /** {@link #theDriverWalksInByTheLeftDoorAndOut} on the car in the physics, whose colliders let the rider through. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_physics_way", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void theDriverWalksInAndOutOfThePhysicsCar(GameTestHelper helper) {
+        walksInByTheLeftDoorAndOut(helper, PHYSICS_CAR);
+    }
+
+    private static void walksInByTheLeftDoorAndOut(GameTestHelper helper, ResourceLocation prefab) {
+        StudioEntity car = sportsCar(helper, 0f, prefab);
         PrefabInstance tree = ESEntityRuntime.instance(car, ESMount.BODY);
         Vec3 door = position(tree, "entry_left");
+        String sitDoor = door(tree, "left_seat");
         List<Entity> made = new ArrayList<>();
         Vec3 stood = door.add(0.4, 0, -0.3);
         DriverComponent driver = playerWearer(helper, made, stood);
@@ -578,70 +607,134 @@ public final class SportsCarGameTest {
         SeatTransitionComponent way = SeatTransitionComponent.of(seat);
         assertTrue(helper, "the driver's seat has a way in", way != null);
         assertTrue(helper, "the key starts the way in", driver.getInOrOut());
-        assertTrue(helper, "on the car at once", rider.getVehicle() == car);
-        assertEq(helper, "in the driver's seat", "driver_seat", seatName(driver));
-        assertTrue(helper, "on the way in", way.isMoving());
-        assertTrue(helper, "the door opens with it", playing(car, way.bodyGetIn().ref()));
+        assertTrue(helper, "on the way, on foot", SeatWayAbility.isOnTheWay(rider) && !rider.isPassenger());
+        assertTrue(helper, "the seat kept for it", seat.reservedById() == rider.getId() && !seat.isFree());
+        assertTrue(helper, "let through the car", letThrough(rider, car));
         DriverComponent next = wearer(helper, made, door);
         assertTrue(helper, "the next at the door gets in", next.getInOrOut());
-        assertEq(helper, "not the seat being climbed into", "left_seat", seatName(next));
+        assertEq(helper, "not the seat kept", "left_seat", seatName(next));
+        assertTrue(helper, "nor for one sitting down at once by the door the way holds", !playing(car, sitDoor));
+        DriverComponent third = wearer(helper, made, door);
+        assertTrue(helper, "nobody is put in the seat kept",
+                !SeatLibrary.getIn(third.hostEntity(), car, seat) && !third.hostEntity().isPassenger());
         next.hostEntity().stopRiding();
+        assertTrue(helper, "and vanilla's riding seats them elsewhere",
+                third.hostEntity().startRiding(car, true) && !"driver_seat".equals(seatName(third)));
+        third.hostEntity().stopRiding();
 
         double[] stride = {0};
         Vec3[] last = {rider.position()};
+        Vec3[] onFoot = {rider.position()};
+        // the ticks the rider sits while its run is still on: the seat is its own then, not kept
+        int[] seatedOnTheWay = {0};
+        boolean[] keptWhileSeated = {false};
         helper.onEachTick(() -> {
             Vec3 now = rider.position();
             stride[0] = Math.max(stride[0], now.distanceTo(last[0]));
             last[0] = now;
+            if (!rider.isPassenger()) {
+                onFoot[0] = now;
+            } else if (SeatWayAbility.isOnTheWay(rider)) {
+                seatedOnTheWay[0]++;
+                keptWhileSeated[0] |= seat.reservedById() == rider.getId();
+            }
         });
         helper.startSequence()
                 .thenExecuteAfter(1, () -> assertTrue(helper,
                         "taken from where it stood: " + rider.position().distanceTo(stood),
                         rider.position().distanceTo(stood) < 0.1))
-                .thenExecuteAfter(9, () -> assertTrue(helper,
-                        "on the door's spot by the time the hand is on the door: "
-                                + rider.position().subtract(door).horizontalDistance(),
-                        rider.position().subtract(door).horizontalDistance() < 0.05))
+                .thenExecuteAfter(Mth.ceil(DriverAssets.GET_IN_AT_DOOR * SharedConstants.TICKS_PER_SECOND) - 1,
+                        () -> assertTrue(helper,
+                                "on the door's spot by the time the hand is on the door: "
+                                        + rider.position().subtract(door).horizontalDistance(),
+                                rider.position().subtract(door).horizontalDistance() < 0.05))
+                .thenExecuteAfter(10, () -> assertTrue(helper,
+                        "walking along the car on the ground: " + rider.getY() + " by the door's " + door.y,
+                        Math.abs(rider.getY() - door.y) < 0.01))
                 .thenExecuteAfter(60, () -> {
                     assertTrue(helper, "inside by now, nearer the seat than the door",
                             rider.position().distanceTo(seatedFeet(car, seat, rider))
                                     < rider.position().distanceTo(door));
-                    assertTrue(helper, "still on the way", way.isMoving());
+                    assertTrue(helper, "still on the way, on foot",
+                            SeatWayAbility.isOnTheWay(rider) && !rider.isPassenger());
                     assertTrue(helper, "the car parked meanwhile", input(car).isParked());
+                    CompoundTag saved = rider.saveWithoutId(new CompoundTag());
+                    assertTrue(helper, "nothing pulls it down, and none of that is saved with it: " + saved,
+                            rider.getGravity() == 0.0
+                                    && !saved.getBoolean("NoGravity")
+                                    && !saved.toString().contains("seat_way_no_gravity"));
                 })
-                .thenWaitUntil(() -> assertTrue(helper, "seated", !way.isMoving()))
+                .thenWaitUntil(() -> assertTrue(helper, "seated", rider.getVehicle() == car))
                 .thenExecuteAfter(1, () -> {
+                    assertTrue(helper, "the way over", !SeatWayAbility.isOnTheWay(rider));
+                    assertEq(helper, "in the driver's seat", "driver_seat", seatName(driver));
                     assertTrue(helper, "where the seat sits it: " + rider.position() + " by "
                                     + seatedFeet(car, seat, rider),
                             rider.position().distanceTo(seatedFeet(car, seat, rider)) < 1e-3);
+                    assertTrue(helper, "walked there by the montage: " + onFoot[0] + " by "
+                                    + seatedFeet(car, seat, rider),
+                            onFoot[0].distanceTo(seatedFeet(car, seat, rider)) < 0.1);
                     assertTrue(helper, "never more than a stride a tick: " + stride[0], stride[0] < 0.4);
+                    assertTrue(helper, "its montage stopped", !playing(rider, way.riderGetIn().ref()));
+                    assertTrue(helper, "falling again, the car met again",
+                            rider.getGravity() > 0 && !letThrough(rider, car));
+                    assertTrue(helper, "seated a tick before the way ended, in a seat of its own: "
+                                    + seatedOnTheWay[0] + " ticks, kept " + keptWhileSeated[0],
+                            seatedOnTheWay[0] > 0 && !keptWhileSeated[0]);
+                    assertTrue(helper, "no door montage for the way's sitting down", !playing(car, sitDoor));
                     stride[0] = 0;
                     assertTrue(helper, "the key starts the way out", driver.getInOrOut());
-                    assertTrue(helper, "on the way out, still on the car",
-                            way.isMoving() && rider.getVehicle() == car);
-                    assertTrue(helper, "the door opens with it", playing(car, way.bodyGetOut().ref()));
+                    assertTrue(helper, "off the car at once", !rider.isPassenger() && SeatWayAbility.isOnTheWay(rider));
+                    assertTrue(helper, "left in the seat: " + rider.position().distanceTo(seatedFeet(car, seat, rider)),
+                            rider.position().distanceTo(seatedFeet(car, seat, rider)) < 0.01);
+                    assertTrue(helper, "the seat kept for it", seat.reservedById() == rider.getId());
+                    assertTrue(helper, "nor for the way's getting up", !playing(car, sitDoor));
                 })
-                .thenWaitUntil(() -> assertTrue(helper, "out", !rider.isPassenger()))
+                .thenWaitUntil(() -> assertTrue(helper, "out", !SeatWayAbility.isOnTheWay(rider)))
                 .thenExecute(() -> {
                     assertTrue(helper, "on the door's spot: " + rider.position().subtract(door).horizontalDistance(),
                             rider.position().subtract(door).horizontalDistance() < 0.05);
+                    assertTrue(helper, "on the ground: " + rider.getY() + " by the door's " + door.y,
+                            Math.abs(rider.getY() - door.y) < 0.05);
                     assertTrue(helper, "never more than a stride a tick: " + stride[0], stride[0] < 0.4);
-                    assertTrue(helper, "nobody on the way", !way.isMoving());
-                    assertTrue(helper, "its last frame held while the rider's own animation stands them up",
-                            playing(rider, way.riderGetOut().ref()));
+                    assertTrue(helper, "the seat free", seat.isFree());
+                    assertTrue(helper, "falling again", rider.getGravity() > 0);
                 })
-                .thenExecuteAfter(Mth.ceil(way.holdOut * SharedConstants.TICKS_PER_SECOND) + 1, () -> {
-                    assertTrue(helper, "then it fades out", !playing(rider, way.riderGetOut().ref()));
+                .thenExecuteAfter(1, () -> {
+                    assertTrue(helper, "clear of the car, which it meets again", !letThrough(rider, car));
                     made.forEach(Entity::discard);
                     car.discard();
                     VehicleGameTest.finish(helper);
                 });
     }
 
-    /** The car gone while the way out's last frame is held: it is let go at once, not held for good. */
-    @GameTest(template = "empty", batch = "es_examples_sports_car_way_out_gone", timeoutTicks = 200)
+    /** The car gone on the way in: the way ends there, the seat's keeping and the letting through with it. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_way_gone", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
-    public static void aWayOutHeldIsLetGoWhenTheCarGoes(GameTestHelper helper) {
+    public static void theWayEndsWhenTheCarGoes(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f);
+        PrefabInstance tree = ESEntityRuntime.instance(car, ESMount.BODY);
+        List<Entity> made = new ArrayList<>();
+        DriverComponent driver = playerWearer(helper, made, position(tree, "entry_left"));
+        Entity rider = driver.hostEntity();
+        SeatTransitionComponent way = SeatTransitionComponent.of(SeatsGameTest.seat(car, true));
+        assertTrue(helper, "the key starts the way in", driver.getInOrOut() && SeatWayAbility.isOnTheWay(rider));
+        helper.startSequence()
+                .thenExecuteAfter(20, car::discard)
+                .thenExecuteAfter(2, () -> {
+                    assertTrue(helper, "the way over", !SeatWayAbility.isOnTheWay(rider));
+                    assertTrue(helper, "its montage stopped", !playing(rider, way.riderGetIn().ref()));
+                    assertTrue(helper, "falling again, let through nothing",
+                            rider.getGravity() > 0 && !letThrough(rider, car));
+                    made.forEach(Entity::discard);
+                    VehicleGameTest.finish(helper);
+                });
+    }
+
+    /** The rider dead on the way in: the way ends there, and no seat is given to the dead. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_way_dead", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theWayEndsWhenTheRiderDies(GameTestHelper helper) {
         StudioEntity car = sportsCar(helper, 0f);
         PrefabInstance tree = ESEntityRuntime.instance(car, ESMount.BODY);
         List<Entity> made = new ArrayList<>();
@@ -649,29 +742,37 @@ public final class SportsCarGameTest {
         Entity rider = driver.hostEntity();
         SeatComponent seat = SeatsGameTest.seat(car, true);
         SeatTransitionComponent way = SeatTransitionComponent.of(seat);
-        assertTrue(helper, "sat down at once", SeatLibrary.getIn(rider, car, seat) && !way.isMoving());
-        assertTrue(helper, "the key starts the way out", driver.getInOrOut() && way.isMoving());
+        assertTrue(helper, "the key starts the way in", driver.getInOrOut() && SeatWayAbility.isOnTheWay(rider));
+        boolean[] seated = {false};
+        helper.onEachTick(() -> seated[0] |= rider.isPassenger());
+        // killed half a second before the montage seats it: the body is still there (gone a second after its death)
+        int seats = Mth.ceil(DriverAssets.GET_IN_SEATED * SharedConstants.TICKS_PER_SECOND);
         helper.startSequence()
-                .thenWaitUntil(() -> assertTrue(helper, "out", !rider.isPassenger()))
-                .thenExecute(() -> {
-                    assertTrue(helper, "its last frame held", playing(rider, way.riderGetOut().ref()));
-                    car.discard();
+                .thenExecuteAfter(seats - 10, rider::kill)
+                .thenExecuteAfter(2, () -> {
+                    assertTrue(helper, "dead", !rider.isAlive() && !rider.isRemoved());
+                    assertTrue(helper, "the way over", !SeatWayAbility.isOnTheWay(rider));
+                    assertTrue(helper, "its montage stopped", !playing(rider, way.riderGetIn().ref()));
+                    assertTrue(helper, "the seat free", seat.isFree());
                 })
-                .thenExecuteAfter(1, () -> {
-                    assertTrue(helper, "the car gone, let go at once", !playing(rider, way.riderGetOut().ref()));
+                // past where the montage would have seated it, the body not yet gone
+                .thenExecuteAfter(12, () -> {
+                    assertTrue(helper, "still there, dead", !rider.isRemoved());
+                    assertTrue(helper, "never seated", !seated[0] && seat.isFree());
                     made.forEach(Entity::discard);
+                    car.discard();
                     VehicleGameTest.finish(helper);
                 });
     }
 
     /**
-     * Off the car on the way in (a sneak, a command), walking along it to the doorway: the way ends, the montage that
-     * walked the rider in is stopped, not left to walk them on outside, and the rider is left standing where the way
-     * had them, not taken to the door's spot.
+     * Given up on the way in (a sneak), walking along the car to the doorway: the way ends, the montage that walked the
+     * rider in is stopped, not left to walk them on, and the rider is left standing where the way had them, not taken to
+     * the door's spot; the seat is free again.
      */
     @GameTest(template = "empty", batch = "es_examples_sports_car_way_off", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
-    public static void gettingOffOnTheWayInEndsIt(GameTestHelper helper) {
+    public static void givenUpOnTheWayInTheRiderStaysWhereItWas(GameTestHelper helper) {
         StudioEntity car = sportsCar(helper, 0f);
         PrefabInstance tree = ESEntityRuntime.instance(car, ESMount.BODY);
         Vec3 door = position(tree, "entry_left");
@@ -679,7 +780,7 @@ public final class SportsCarGameTest {
         DriverComponent driver = playerWideWearer(helper, made, door);
         Entity rider = driver.hostEntity();
         SeatTransitionComponent way = SeatTransitionComponent.of(SeatsGameTest.seat(car, true));
-        assertTrue(helper, "the key starts the way in", driver.getInOrOut() && way.isMoving());
+        assertTrue(helper, "the key starts the way in", driver.getInOrOut() && SeatWayAbility.isOnTheWay(rider));
         Vec3[] was = new Vec3[1];
         helper.startSequence()
                 .thenExecuteAfter(25, () -> {
@@ -687,15 +788,25 @@ public final class SportsCarGameTest {
                     was[0] = rider.position();
                     assertTrue(helper, "walked off the door's spot: " + was[0].subtract(door).horizontalDistance(),
                             was[0].subtract(door).horizontalDistance() > 0.5);
-                    SeatLibrary.getOut(rider);
+                    SeatWayAbility.giveUp(rider);
                 })
                 .thenExecuteAfter(2, () -> {
-                    assertTrue(helper, "off the car", !rider.isPassenger());
-                    assertTrue(helper, "left where it was, on the ground: " + rider.position() + " by " + was[0],
-                            rider.position().distanceTo(was[0]) < 0.01 && Math.abs(rider.getY() - door.y) < 0.05);
-                    assertTrue(helper, "the way is over", !way.isMoving());
+                    assertTrue(helper, "the way is over", !SeatWayAbility.isOnTheWay(rider));
+                    assertTrue(helper, "on foot", !rider.isPassenger());
                     assertTrue(helper, "its montage stopped", !playing(rider, way.riderGetIn().ref()));
                     assertTrue(helper, "the seat free", SeatsGameTest.seat(car, true).isFree());
+                    assertTrue(helper, "falling again", rider.getGravity() > 0);
+                })
+                // the montage's fade-out still carries it a step on, as its last ticks of walking
+                .thenExecuteAfter(8, () -> {
+                    assertTrue(helper, "left where it was, on the ground: " + rider.position() + " by " + was[0],
+                            rider.position().subtract(was[0]).horizontalDistance() < 0.15
+                                    && Math.abs(rider.getY() - door.y) < 0.05);
+                    was[0] = rider.position();
+                })
+                .thenExecuteAfter(5, () -> {
+                    assertTrue(helper, "and stays there: " + rider.position() + " by " + was[0],
+                            rider.position().distanceTo(was[0]) < 0.01);
                     made.forEach(Entity::discard);
                     car.discard();
                     VehicleGameTest.finish(helper);
@@ -703,50 +814,259 @@ public final class SportsCarGameTest {
     }
 
     /**
-     * Off the car a foot over the sill, inside the car's side: stepped straight out of the side to the first spot clear
-     * of the car, on the ground — not stood inside it, for its physics to throw them out, nor taken to the door's spot.
+     * Given up a foot over the sill, inside the car's side: the rider stays there, let through the car rather than
+     * thrown out of it by its physics, until it walks clear of the car; then it meets the car again, and is not pushed.
      */
-    @GameTest(template = "empty", batch = "es_examples_sports_car_way_off_inside", timeoutTicks = 120)
+    @GameTest(template = "empty", batch = "es_examples_sports_car_way_off_inside", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
-    public static void gettingOffInTheDoorwayLeavesThemOutsideOnTheWay(GameTestHelper helper) {
-        StudioEntity car = sportsCar(helper, 0f);
+    public static void givenUpInTheDoorwayTheRiderWalksOutThroughTheCar(GameTestHelper helper) {
+        givenUpInTheDoorway(helper, CAR);
+    }
+
+    /** {@link #givenUpInTheDoorwayTheRiderWalksOutThroughTheCar} on the car in the physics. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_physics_way_off_inside", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void givenUpInThePhysicsCarsDoorwayTheRiderWalksOut(GameTestHelper helper) {
+        givenUpInTheDoorway(helper, PHYSICS_CAR);
+    }
+
+    private static void givenUpInTheDoorway(GameTestHelper helper, ResourceLocation prefab) {
+        StudioEntity car = sportsCar(helper, 0f, prefab);
         PrefabInstance tree = ESEntityRuntime.instance(car, ESMount.BODY);
         Vec3 door = position(tree, "entry_left");
         List<Entity> made = new ArrayList<>();
         DriverComponent driver = playerWideWearer(helper, made, door);
         Entity rider = driver.hostEntity();
         SeatTransitionComponent way = SeatTransitionComponent.of(SeatsGameTest.seat(car, true));
-        assertTrue(helper, "the key starts the way in", driver.getInOrOut() && way.isMoving());
+        assertTrue(helper, "the key starts the way in", driver.getInOrOut() && SeatWayAbility.isOnTheWay(rider));
         Vec3[] was = new Vec3[1];
+        // out of the car's side, the way the door's spot is from its middle
+        Vec3 out = door.subtract(car.position()).multiply(1, 0, 1).normalize();
         // the car's own box is as wide as its body and square, so it covers the doorway: in it is inside the car's side
         helper.startSequence()
                 .thenExecuteAfter(55, () -> {
-                    was[0] = rider.position();
                     assertTrue(helper, "a foot over the sill: " + rider.getBoundingBox() + " in " + car.getBoundingBox(),
                             rider.getBoundingBox().intersects(car.getBoundingBox()));
-                    SeatLibrary.getOut(rider);
-                })
-                .thenExecuteAfter(2, () -> {
-                    Vec3 left = rider.position();
-                    assertTrue(helper, "off the car", !rider.isPassenger());
-                    assertTrue(helper, "clear of the car: " + rider.getBoundingBox() + " by " + car.getBoundingBox(),
-                            !rider.getBoundingBox().intersects(car.getBoundingBox()));
-                    assertTrue(helper, "out of the side by where it was, far from the door's spot: " + left + " from "
-                                    + was[0],
-                            left.subtract(was[0]).horizontalDistance() < 1.0
-                                    && left.subtract(door).horizontalDistance() > 1.5);
-                    assertTrue(helper, "on the ground: " + left.y + " by the door's " + door.y,
-                            Math.abs(left.y - door.y) < 0.05);
-                    assertTrue(helper, "its montage stopped", !playing(rider, way.riderGetIn().ref()));
-                    was[0] = left;
+                    SeatWayAbility.giveUp(rider);
                 })
                 .thenExecuteAfter(10, () -> {
-                    assertTrue(helper, "and left there, not pushed off the car: " + rider.position() + " from " + was[0],
+                    assertTrue(helper, "the way is over", !SeatWayAbility.isOnTheWay(rider));
+                    assertTrue(helper, "its montage stopped", !playing(rider, way.riderGetIn().ref()));
+                    assertTrue(helper, "still in the car's side, let through it",
+                            rider.getBoundingBox().intersects(car.getBoundingBox()) && letThrough(rider, car));
+                    was[0] = rider.position();
+                })
+                .thenExecuteAfter(10, () -> {
+                    assertTrue(helper, "not thrown out: " + rider.position() + " from " + was[0],
+                            rider.position().distanceTo(was[0]) < 0.05);
+                    helper.onEachTick(() -> {
+                        if (letThrough(rider, car)) {
+                            rider.move(MoverType.SELF, out.scale(0.2));
+                        }
+                    });
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "walked clear", !letThrough(rider, car)))
+                .thenExecute(() -> {
+                    assertTrue(helper, "out of the car's side, by the doorway: " + rider.position(),
+                            rider.position().subtract(door).horizontalDistance() < 1.5);
+                    was[0] = rider.position();
+                })
+                .thenExecuteAfter(10, () -> {
+                    assertTrue(helper, "and left there, not pushed: " + rider.position() + " from " + was[0],
                             rider.position().distanceTo(was[0]) < 0.05);
                     made.forEach(Entity::discard);
                     car.discard();
                     VehicleGameTest.finish(helper);
                 });
+    }
+
+    /**
+     * A way the ability system refuses (another ability blocking it) is not got round: the key gets nobody in or out at
+     * once instead. Unblocked, the key starts the way.
+     */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_way_refused", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aRefusedWayIsNotGotRoundByGettingInAtOnce(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f);
+        PrefabInstance tree = ESEntityRuntime.instance(car, ESMount.BODY);
+        List<Entity> made = new ArrayList<>();
+        DriverComponent driver = playerWearer(helper, made, position(tree, "entry_left"));
+        Entity rider = driver.hostEntity();
+        SeatComponent seat = SeatsGameTest.seat(car, true);
+        AbilitySystemComponent system = Objects.requireNonNull(AbilitySystems.of(rider));
+        GameplayTagContainer ways = GameplayTagContainer.of(SeatWayAbility.ON_THE_WAY);
+        try {
+            system.blockAbilitiesWithTags(ways);
+            assertTrue(helper, "blocked, the key does nothing", !driver.getInOrOut());
+            assertTrue(helper, "nor gets in at once",
+                    !rider.isPassenger() && !SeatWayAbility.isOnTheWay(rider) && seat.isFree());
+            assertTrue(helper, "seated by other means", SeatLibrary.getIn(rider, car, seat));
+            assertTrue(helper, "blocked, the key does not get out at once either",
+                    !driver.getInOrOut() && rider.getVehicle() == car);
+            system.unBlockAbilitiesWithTags(ways);
+            assertTrue(helper, "unblocked, the key starts the way out",
+                    driver.getInOrOut() && SeatWayAbility.isOnTheWay(rider) && !rider.isPassenger());
+        } finally {
+            made.forEach(Entity::discard);
+            car.discard();
+        }
+        VehicleGameTest.finish(helper);
+    }
+
+    /**
+     * Given up just after the way out starts, the rider is left where it was, by the seat inside the car: let through
+     * the car, falling again, the seat free. The car gone, nothing is let through any more.
+     */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_way_out_off", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void givenUpOnTheWayOutTheRiderIsLetThroughTheCar(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f);
+        PrefabInstance tree = ESEntityRuntime.instance(car, ESMount.BODY);
+        List<Entity> made = new ArrayList<>();
+        DriverComponent driver = playerWideWearer(helper, made, position(tree, "entry_left"));
+        Entity rider = driver.hostEntity();
+        SeatComponent seat = SeatsGameTest.seat(car, true);
+        SeatTransitionComponent way = Objects.requireNonNull(SeatTransitionComponent.of(seat));
+        assertTrue(helper, "seated", SeatLibrary.getIn(rider, car, seat));
+        helper.startSequence()
+                .thenExecuteAfter(2, () -> assertTrue(helper, "the key starts the way out",
+                        driver.getInOrOut() && SeatWayAbility.isOnTheWay(rider) && !rider.isPassenger()))
+                .thenExecuteAfter(3, () -> SeatWayAbility.giveUp(rider))
+                .thenExecuteAfter(2, () -> {
+                    assertTrue(helper, "the way is over", !SeatWayAbility.isOnTheWay(rider));
+                    assertTrue(helper, "its montage stopped", !playing(rider, way.riderGetOut().ref()));
+                    assertTrue(helper, "on foot, falling again, the seat free",
+                            !rider.isPassenger() && rider.getGravity() > 0 && seat.isFree());
+                    assertTrue(helper, "inside the car, let through it: " + rider.getBoundingBox(),
+                            rider.getBoundingBox().intersects(car.getBoundingBox()) && letThrough(rider, car));
+                    car.discard();
+                })
+                .thenExecuteAfter(2, () -> {
+                    assertTrue(helper, "the car gone, let through nothing", !letThrough(rider, car));
+                    made.forEach(Entity::discard);
+                    VehicleGameTest.finish(helper);
+                });
+    }
+
+    /**
+     * The rider taken away from the car on the way in (teleported): the way ends, and once clear of the car nothing is
+     * let through. The rider gone on the way: the seat kept for it is free, and the next gets in by the way.
+     */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_way_taken", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theWayEndsWhenTheRiderIsTakenAwayOrGone(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f);
+        PrefabInstance tree = ESEntityRuntime.instance(car, ESMount.BODY);
+        Vec3 door = position(tree, "entry_left");
+        List<Entity> made = new ArrayList<>();
+        DriverComponent driver = playerWearer(helper, made, door);
+        Entity rider = driver.hostEntity();
+        SeatComponent seat = SeatsGameTest.seat(car, true);
+        SeatTransitionComponent way = Objects.requireNonNull(SeatTransitionComponent.of(seat));
+        assertTrue(helper, "the key starts the way in", driver.getInOrOut() && SeatWayAbility.isOnTheWay(rider));
+        DriverComponent[] other = new DriverComponent[1];
+        helper.startSequence()
+                // in the warp window onto the door, which would pull the rider back before the next look
+                .thenExecuteAfter(10, () -> {
+                    // along the car, far behind it and still on the floor whose chunks tick (VehicleGameTest.arena): a
+                    // rider taken out of those stops ticking, and the way with it
+                    Vec3 away = helper.absoluteVec(new Vec3(START.getX() + 0.5, GROUND, 22.5));
+                    rider.teleportTo(away.x, rider.getY(), away.z);
+                })
+                .thenExecuteAfter(2, () -> {
+                    assertTrue(helper, "the way is over", !SeatWayAbility.isOnTheWay(rider));
+                    assertTrue(helper, "its montage stopped", !playing(rider, way.riderGetIn().ref()));
+                    assertTrue(helper, "falling again, the seat free", rider.getGravity() > 0 && seat.isFree());
+                })
+                .thenExecuteAfter(2, () -> {
+                    assertTrue(helper, "clear of the car, let through nothing", !letThrough(rider, car));
+                    other[0] = playerWearer(helper, made, door);
+                    assertTrue(helper, "the next starts the way in",
+                            other[0].getInOrOut() && seat.reservedById() == other[0].hostEntity().getId());
+                })
+                .thenExecuteAfter(10, () -> other[0].hostEntity().discard())
+                .thenExecuteAfter(2, () -> {
+                    assertTrue(helper, "gone on the way, its seat is free", seat.isFree());
+                    DriverComponent third = playerWearer(helper, made, door);
+                    assertTrue(helper, "and the next gets in by the way",
+                            third.getInOrOut() && SeatWayAbility.isOnTheWay(third.hostEntity()));
+                    made.forEach(Entity::discard);
+                    car.discard();
+                    VehicleGameTest.finish(helper);
+                });
+    }
+
+    /** Another montage played on the rider on the way stops the way's: the way ends, as given up. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_way_interrupted", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void anotherMontageOnTheRiderEndsTheWay(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f);
+        PrefabInstance tree = ESEntityRuntime.instance(car, ESMount.BODY);
+        List<Entity> made = new ArrayList<>();
+        DriverComponent driver = playerWearer(helper, made, position(tree, "entry_left"));
+        Entity rider = driver.hostEntity();
+        SeatComponent seat = SeatsGameTest.seat(car, true);
+        SeatTransitionComponent way = Objects.requireNonNull(SeatTransitionComponent.of(seat));
+        assertTrue(helper, "the key starts the way in", driver.getInOrOut() && SeatWayAbility.isOnTheWay(rider));
+        AnimationBlueprintComponent blueprint =
+                Objects.requireNonNull(ESEntityRuntime.find(rider, AnimationBlueprintComponent.class));
+        helper.startSequence()
+                .thenExecuteAfter(15, () -> assertTrue(helper, "another montage plays",
+                        MontagePlays.play(
+                                        blueprint.owner().tree(),
+                                        null,
+                                        false,
+                                        "test",
+                                        blueprint,
+                                        way.riderGetOut().ref(),
+                                        1f,
+                                        0f,
+                                        "",
+                                        true,
+                                        0,
+                                        RootMotionMix.DEFAULT,
+                                        "test")
+                                .played()))
+                .thenExecuteAfter(2, () -> {
+                    assertTrue(helper, "the way is over", !SeatWayAbility.isOnTheWay(rider));
+                    assertTrue(helper, "its montage stopped", !playing(rider, way.riderGetIn().ref()));
+                    assertTrue(helper, "on foot, falling again, the seat free",
+                            !rider.isPassenger() && rider.getGravity() > 0 && seat.isFree());
+                    made.forEach(Entity::discard);
+                    car.discard();
+                    VehicleGameTest.finish(helper);
+                });
+    }
+
+    /**
+     * The brake and handbrake keys are read every step, also where the car does not drive (gravity turned on its side):
+     * held, the brake lights would show it; let go, they would not.
+     */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_brake_keys", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void theBrakeKeysAreReadWhereTheCarDoesNotDrive(GameTestHelper helper) {
+        StudioEntity car = sportsCar(helper, 0f);
+        VehicleMovementComponent mover = VehicleGameTest.mover(car);
+        VehicleInputComponent input = drivenByHand(car);
+        mover.setGravityOverride(true, new Vector3f(9.8f, 0f, 0f));
+        input.setBrakeInput(1f);
+        input.setHandbrakeInput(true);
+        helper.startSequence()
+                .thenExecuteAfter(3, () -> {
+                    assertTrue(helper, "held", mover.isBrakeHeld() && mover.isHandbrakeHeld());
+                    input.setBrakeInput(0f);
+                    input.setHandbrakeInput(false);
+                })
+                .thenExecuteAfter(3, () -> {
+                    assertTrue(helper, "let go", !mover.isBrakeHeld() && !mover.isHandbrakeHeld());
+                    car.discard();
+                    VehicleGameTest.finish(helper);
+                });
+    }
+
+    /** Whether {@code rider}'s moves pass through {@code body}. */
+    private static boolean letThrough(Entity rider, Entity body) {
+        return com.lowdragmc.entitystudio.runtime.collision.Body.of(rider).ignoredWhenMoving().contains(body);
     }
 
     /** Whether {@code entity} plays the montage {@code ref}, and has not been told to stop. */

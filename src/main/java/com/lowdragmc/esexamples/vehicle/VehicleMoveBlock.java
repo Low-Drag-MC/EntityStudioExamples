@@ -1,5 +1,8 @@
 package com.lowdragmc.esexamples.vehicle;
 
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
+import com.lowdragmc.entitystudio.core.movement.MoveInput;
+import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveStateBlocks;
@@ -23,7 +26,8 @@ import org.joml.Vector3d;
  *
  * <p>In two parts on the wire. What a watching client draws or asks (the gears, the engine speed, whether the car is
  * airborne or asleep, each wheel's turn, steer, spring and slip) goes to every watcher; everything the next step reads goes only in a correction and to disk, so the
- * many numbers a replay needs do not travel to every watcher every tick.
+ * many numbers a replay needs do not travel to every watcher every tick. Beside them, the brake and handbrake keys as
+ * held go to watchers and are not saved.
  *
  * @implNote Unreal keeps the same between frames in its physics-thread vehicle ({@code FWheeledVehicleState}, each
  *     system's own members) and, under network physics prediction, sends {@code FNetworkWheeledVehicleState}: the
@@ -37,6 +41,8 @@ public final class VehicleMoveBlock implements MoveStateBlock {
                     VehicleMoveBlock::readWatched)
             .custom("simulation", ESStateField.SAVE, VehicleMoveBlock::writeSimulation,
                     VehicleMoveBlock::readSimulation)
+            .bool("brakeHeld", ESStateField.NET, b -> b.brakeHeld, (b, v) -> b.brakeHeld = v)
+            .bool("handbrakeHeld", ESStateField.NET, b -> b.handbrakeHeld, (b, v) -> b.handbrakeHeld = v)
             .build();
 
     public static final MoveStateBlockType<VehicleMoveBlock> TYPE =
@@ -56,6 +62,24 @@ public final class VehicleMoveBlock implements MoveStateBlock {
     public boolean gearUpHeld;
 
     public boolean gearDownHeld;
+    /**
+     * Whether the driver holds the brake or the handbrake this tick: what they asked for, whatever the car makes of it
+     * (a brake held at a stop backs the car up). Sent to watchers, who draw the brake lights from it; not saved.
+     */
+    public boolean brakeHeld;
+
+    public boolean handbrakeHeld;
+
+    /**
+     * The keys held, read from every request before the car's mode runs: a tick the mode steps nothing in (no body
+     * yet, gravity not upright) still lets go of them.
+     */
+    @Override
+    public void observeInput(MoveState state, MoveInput input, MoveEnv env) {
+        VehicleIntent intent = input.peekIntentBlock(VehicleIntent.TYPE);
+        brakeHeld = intent != null && intent.brake > 0f;
+        handbrakeHeld = intent != null && intent.handbrake;
+    }
 
     @Override
     public void copyFrom(MoveStateBlock other) {
@@ -67,11 +91,14 @@ public final class VehicleMoveBlock implements MoveStateBlock {
         placed = from.placed;
         gearUpHeld = from.gearUpHeld;
         gearDownHeld = from.gearDownHeld;
+        brakeHeld = from.brakeHeld;
+        handbrakeHeld = from.handbrakeHeld;
     }
 
     @Override
     public boolean matches(MoveStateBlock other) {
-        // what a step only reports (the forces, the probes' hits) is left out, as VehicleState.matches says
+        // what a step only reports (the forces, the probes' hits) is left out, as VehicleState.matches says; so are the
+        // keys held, which every step reads afresh from its request and a save leaves out
         return other instanceof VehicleMoveBlock o
                 && placed == o.placed
                 && gearUpHeld == o.gearUpHeld
@@ -91,6 +118,8 @@ public final class VehicleMoveBlock implements MoveStateBlock {
         placed = false;
         gearUpHeld = false;
         gearDownHeld = false;
+        brakeHeld = false;
+        handbrakeHeld = false;
     }
 
     /** Makes the systems' state fit a car of {@code wheels} wheels, from rest, when it does not already. */

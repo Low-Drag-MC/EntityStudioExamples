@@ -12,9 +12,17 @@ import com.lowdragmc.esexamples.riding.Seats;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -65,6 +73,36 @@ public final class CarMpClient {
     /** Lets go of every key. */
     public static void release() {
         ClientKeys.clearOverrides();
+    }
+
+    /** The reads still waiting for their tick: a scenario that timed out first lets go of them ({@link #stopReading}). */
+    private static final List<Consumer<ClientTickEvent.Post>> READING = new ArrayList<>();
+
+    /**
+     * Puts {@code read} under {@code key} once, at the end of the first client tick {@code when} holds. A step's check
+     * runs at the end of a frame, and a slow frame runs several ticks, the server's answers handled among them: what
+     * held for one tick between two of them is never seen there.
+     */
+    public static <T> void readOnFirstTick(
+            TestContext ctx, Predicate<TestContext> when, Function<TestContext, T> read, String key) {
+        Consumer<ClientTickEvent.Post> listener = new Consumer<>() {
+            @Override
+            public void accept(ClientTickEvent.Post event) {
+                if (when.test(ctx)) {
+                    ctx.put(key, read.apply(ctx));
+                    NeoForge.EVENT_BUS.unregister(this);
+                    READING.remove(this);
+                }
+            }
+        };
+        READING.add(listener);
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, ClientTickEvent.Post.class, listener);
+    }
+
+    /** Lets go of every read still waiting. */
+    public static void stopReading() {
+        READING.forEach(NeoForge.EVENT_BUS::unregister);
+        READING.clear();
     }
 
     /** Shows the GUI, which a HUD is drawn with, or hides it again. */

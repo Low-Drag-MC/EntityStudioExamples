@@ -11,7 +11,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.esexamples.riding.SeatComponent;
-import com.lowdragmc.esexamples.riding.SeatTransitionComponent;
 import com.lowdragmc.esexamples.riding.Seats;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.util.Mth;
@@ -159,19 +158,16 @@ public class VehicleInputComponent extends PlayerInputComponent {
     }
 
     /**
-     * Whether nobody drives it: a car of its own whose driver's seat is free, or whose driver is on the way in or out.
-     * One worn as somebody's body (Play as Player wears it on the player) is driven by them, its seat empty or not.
+     * Whether nobody drives it: a car of its own whose driver's seat nobody sits in — a driver on the way in or out is
+     * not in it. One worn as somebody's body (Play as Player wears it on the player) is driven by them, its seat empty
+     * or not.
      */
     private boolean nobodyDrives() {
         if (!(hostEntity() instanceof StudioEntity car)) {
             return false;
         }
         SeatComponent seat = Seats.driverSeat(car);
-        if (seat == null) {
-            return false;
-        }
-        SeatTransitionComponent way = SeatTransitionComponent.of(seat);
-        return seat.isFree() || way != null && way.isMoving();
+        return seat != null && !seat.isOccupied();
     }
 
     private float level(AssetRef action) {

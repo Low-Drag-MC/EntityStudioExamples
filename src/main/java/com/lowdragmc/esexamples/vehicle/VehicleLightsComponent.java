@@ -27,11 +27,17 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector4f;
 
 /**
- * A car's lamps: headlights switched on and off by the driver, brake lights lit while the brake is down.
+ * A car's lamps: headlights switched on and off by the driver, brake lights lit while the brake or the handbrake is
+ * held.
  *
  * <p>The headlights are the lights under one object, switched with the glow of the lamps' glass; whether they are on
- * is the server's, sent to everyone and saved. The brake lights follow the car's brake, which every machine already
- * has, so nothing more is sent for them.
+ * is the server's, sent to everyone and saved. The brake lights follow the driver's brake and handbrake as held, which
+ * the car's movement sends to every machine with the rest of its state.
+ *
+ * @implNote Unreal's vehicle template lights them from the brake and handbrake keys' Started and Completed
+ *     ({@code ATP_VehicleAdvPawn::DoBrakeStart} / {@code DoHandbrakeStart}, TP_VehicleAdvPawn.cpp:210-240), on the
+ *     driver's machine only: here every machine lights them, and letting go of one key leaves them lit while the
+ *     other is held, where the template turns them off.
  */
 @ScriptClass(category = "es_examples.vehicle")
 public class VehicleLightsComponent extends ESComponent {
@@ -40,9 +46,6 @@ public class VehicleLightsComponent extends ESComponent {
 
     private static final String TOGGLE = "toggle_headlights";
     private static final String SET = "set_headlights";
-
-    /** A pedal pressed this far lights the brake lights; below, a foot resting on it does not. */
-    private static final float BRAKING = 0.05f;
 
     @Configurable(name = "es_examples.vehicle_lights.action", tips = "es_examples.vehicle_lights.action.tips")
     @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
@@ -121,7 +124,10 @@ public class VehicleLightsComponent extends ESComponent {
         return headlightsOn;
     }
 
-    /** Whether the brake lights are lit on this client: the brake is down. Always false on a server, which draws none. */
+    /**
+     * Whether the brake lights are lit on this client: the brake or the handbrake is held. Always false on a server,
+     * which draws none.
+     */
     @ScriptCallable(pure = true)
     public boolean areBrakeLightsLit() {
         return shownBrake != null && shownBrake;
@@ -183,7 +189,7 @@ public class VehicleLightsComponent extends ESComponent {
             glow(headlightGlass.resolve(self.root()), headlightsOn ? headlightGlow : 0);
         }
         boolean braking = ESEntityRuntime.mover(host) instanceof VehicleMovementComponent mover
-                && mover.getBrakeInput() > BRAKING;
+                && (mover.isBrakeHeld() || mover.isHandbrakeHeld());
         if (shownBrake == null || shownBrake != braking) {
             shownBrake = braking;
             glow(brakeGlass.resolve(self.root()), braking ? brakeGlow : 0);

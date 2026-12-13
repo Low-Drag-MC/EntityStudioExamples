@@ -51,8 +51,15 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDLayer;
 import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
+import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
+import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.esexamples.riding.DriverComponent;
+import com.lowdragmc.esexamples.riding.SeatDoorNotify;
 import com.lowdragmc.esexamples.riding.SeatEntryComponent;
+import com.lowdragmc.esexamples.riding.SeatWayAbility;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
@@ -68,6 +75,7 @@ import dev.vfyjxf.taffy.style.AlignContent;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -141,6 +149,13 @@ public final class DriverAssets {
         driver.setGetInAction(AssetRef.of(action));
         driver.setBusyContext(AssetRef.of(busy));
         root.addComponent(driver);
+        // the way in and out of a seat, given to the body's ability system, and the warp targets it walks to
+        AbilityGrantComponent abilities = new AbilityGrantComponent();
+        abilities.setAbilityEntries(List.of(
+                new AbilitySetDef.Entry(SeatWayAbility.GET_IN, -1),
+                new AbilitySetDef.Entry(SeatWayAbility.GET_OUT, -1)));
+        root.addComponent(abilities);
+        root.addComponent(new MotionWarpingComponent());
         InputContextComponent keys = new InputContextComponent();
         keys.setContextRef(controls);
         root.addComponent(keys);
@@ -173,22 +188,37 @@ public final class DriverAssets {
     public static final String CLIPS_UUID = "8e1f4c2a-6b3d-4f7e-9a05-2c7d1e6b9f34";
 
     /**
-     * When the hand is on the door in the clips: getting in, it opens the door, and once in pulls it to from inside;
-     * getting out, it pushes it open from inside, and from outside pushes it shut. Seconds; the clips' own.
+     * The clips' own moments, seconds: getting in, the rider stands at the door's spot opening the door until
+     * {@link #GET_IN_AT_DOOR}, walks along the car on the ground and turns into the doorway at
+     * {@link #GET_IN_IN_DOORWAY}, pulls the door to from inside at {@link #GET_IN_DOOR_SHUTS}, and is seated at
+     * {@link #GET_IN_SEATED}; getting out, they push it open from inside at {@link #GET_OUT_DOOR_OPENS}, are back on
+     * the door's spot at {@link #GET_OUT_AT_DOOR}, and push it shut from outside at {@link #GET_OUT_DOOR_SHUTS}.
      */
     public static final float GET_IN_DOOR_OPENS = 0.30f;
 
+    public static final float GET_IN_AT_DOOR = 0.60f;
+    public static final float GET_IN_IN_DOORWAY = 2.05f;
     public static final float GET_IN_DOOR_SHUTS = 3.40f;
+    public static final float GET_IN_SEATED = 5.20f;
     public static final float GET_OUT_DOOR_OPENS = 1.85f;
+    public static final float GET_OUT_AT_DOOR = 4.60f;
     public static final float GET_OUT_DOOR_SHUTS = 4.80f;
 
     /**
-     * The rider's montages of the way in and out: the clips imported, copied out offering their travel as movement
-     * (the way's travel is where the rider is), each on the full-body slot with its input locked from start to end.
-     * The way out holds its last frame rather than blending out by itself: the rider is still on the car until it has
-     * played, and what shows under a montage blending out there is the rider's graph sitting them down; the seat stops
-     * it once they are off and their graph has stood them up ({@code SeatTransitionComponent.holdOut}). By
-     * {@link #WAY_IN} and {@link #WAY_OUT}.
+     * The rider's montages of the way in and out ({@link SeatWayAbility}): the clips imported, copied out offering
+     * their travel as movement, each on the full-body slot with its input locked from start to end, and their notifies
+     * put where the clips have the rider:
+     * <ul>
+     *   <li>warp windows onto the car's objects: getting in, onto the door's spot while the rider stands there opening
+     *       the door, then from the doorway on to the seat by the time they sit (not before: spread over the walk along
+     *       the car, the climb up to the seat would lift them off the ground there); getting out, back to the door's
+     *       spot;</li>
+     *   <li>the door's window ({@link SeatDoorNotify}) while the hand has it;</li>
+     *   <li>getting in, {@link SeatWayAbility#SEATED} where the rider sits.</li>
+     * </ul>
+     * The way in holds its last frame rather than blending out by itself: what would show under it is the rider
+     * standing, until the server's word that they sit arrives (the ability stops it then). By {@link #WAY_IN} and
+     * {@link #WAY_OUT}.
      */
     static Map<String, String> writeWays() {
         SourceModel source = VehicleAssets.importModel(
@@ -197,12 +227,26 @@ public final class DriverAssets {
                 AssetFolders.fileAt(VehicleAssets.NS + "/vehicle/es_player_car.es_source.nbt"));
         Map<String, String> clips = VehicleAssets.clips(source);
         Map<String, String> out = new LinkedHashMap<>();
-        out.put(WAY_IN, writeWay("vehicle/anim/driver_get_in", clips.get("car_get_in_left"), true));
-        out.put(WAY_OUT, writeWay("vehicle/anim/driver_get_out", clips.get("car_get_out_left"), false));
+        out.put(WAY_IN, writeWay("vehicle/anim/driver_get_in", clips.get("car_get_in_left"), false, List.of(
+                NotifyEvent.state(2, 0f, GET_IN_AT_DOOR, 1, warp(SeatWayAbility.AT_ENTRY)),
+                NotifyEvent.state(
+                        3, GET_IN_IN_DOORWAY, GET_IN_SEATED - GET_IN_IN_DOORWAY, 2, warp(SeatWayAbility.IN_SEAT)),
+                NotifyEvent.state(4, GET_IN_DOOR_OPENS, GET_IN_DOOR_SHUTS - GET_IN_DOOR_OPENS, 3, new SeatDoorNotify()),
+                NotifyEvent.instant(5, GET_IN_SEATED, 4, new MontageNotify(SeatWayAbility.SEATED)))));
+        out.put(WAY_OUT, writeWay("vehicle/anim/driver_get_out", clips.get("car_get_out_left"), true, List.of(
+                NotifyEvent.state(2, 0f, GET_OUT_AT_DOOR, 1, warp(SeatWayAbility.AT_ENTRY)),
+                NotifyEvent.state(
+                        3, GET_OUT_DOOR_OPENS, GET_OUT_DOOR_SHUTS - GET_OUT_DOOR_OPENS, 2, new SeatDoorNotify()))));
         return out;
     }
 
-    private static String writeWay(String path, @Nullable String clipRef, boolean autoBlendOut) {
+    /** A warp window onto {@code target}, the height too: the rider has no gravity on the way. */
+    private static MotionWarpNotify warp(String target) {
+        return new MotionWarpNotify(target).setIgnoreVertical(false);
+    }
+
+    private static String writeWay(
+            String path, @Nullable String clipRef, boolean autoBlendOut, List<NotifyEvent> notifies) {
         Clip clip = clipRef == null ? null : AssetLookup.findByRef(ClipResource.INSTANCE, clipRef);
         if (clip == null || clip.rootMotion() == null) {
             throw new IllegalStateException("the import has no travelling clip for " + path);
@@ -213,6 +257,9 @@ public final class DriverAssets {
                 ClipResource.INSTANCE.getName(),
                 ClipCodec.write(clip.withRootMotionEnabled(true)));
         float duration = clip.duration();
+        List<NotifyEvent> all = new ArrayList<>();
+        all.add(NotifyEvent.state(1, 0f, duration, 0, new InputLockWindowNotify()));
+        all.addAll(notifies);
         String name = path.substring(path.lastIndexOf('/') + 1);
         Montage montage = new Montage(
                 name,
@@ -226,7 +273,7 @@ public final class DriverAssets {
                 autoBlendOut,
                 "",
                 0,
-                new NotifyEvent[] {NotifyEvent.state(1, 0f, duration, 0, new InputLockWindowNotify())});
+                all.toArray(NotifyEvent[]::new));
         return VehicleAssets.write(path + ".es_montage.nbt", "es_montage", MontageCodec.write(montage));
     }
 

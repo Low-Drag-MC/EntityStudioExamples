@@ -94,6 +94,13 @@ public class SeatComponent extends ESComponent implements Rideable {
     private int occupant = EMPTY;
 
     /**
+     * Who is on their way into or out of this seat ({@link SeatWayAbility}), or {@link #EMPTY}: the seat is theirs, so
+     * nobody else gets in. The server's say, sent to every client; the rider's own machine says it ahead of the server,
+     * as it starts the way ahead of it.
+     */
+    private int reservedBy = EMPTY;
+
+    /**
      * Who last got up from here, until somebody sits down: vanilla asks where to put a rider down only after it has
      * taken them off ({@code LivingEntity.stopRiding}), when the seat is already empty.
      */
@@ -127,7 +134,25 @@ public class SeatComponent extends ESComponent implements Rideable {
                         "occupant",
                         ESStateField.NET,
                         seat -> seat.occupant + 1,
-                        (seat, value) -> seat.occupantFromServer(value - 1));
+                        (seat, value) -> seat.occupantFromServer(value - 1))
+                .varInt(
+                        "reserved_by",
+                        ESStateField.NET,
+                        seat -> seat.reservedBy + 1,
+                        (seat, value) -> seat.reservedBy = value - 1);
+    }
+
+    /** On the server, a seat kept for a rider who is gone is let go: for a way let go of without its end. */
+    @Override
+    public void updateTick(float deltaSeconds) {
+        Entity host = hostEntity();
+        if (reservedBy == EMPTY || host == null || host.level().isClientSide) {
+            return;
+        }
+        Entity rider = host.level().getEntity(reservedBy);
+        if (rider == null || rider.isRemoved()) {
+            release(reservedBy);
+        }
     }
 
     // ---- vanilla's riding methods, for the whole body
@@ -174,12 +199,7 @@ public class SeatComponent extends ESComponent implements Rideable {
     @Override
     public Quaternionf riderRotation(Entity vehicle, Entity passenger) {
         SeatComponent seat = Seats.seatOf(vehicle, passenger);
-        if (seat == null) {
-            return null;
-        }
-        SeatTransitionComponent way = SeatTransitionComponent.of(seat);
-        SeatTransitionComponent.Placement moving = way == null ? null : way.placement(vehicle, passenger);
-        return moving != null ? moving.facing() : Seats.facingOf(seat);
+        return seat == null ? null : Seats.facingOf(seat);
     }
 
     // ---- who sits here
@@ -199,10 +219,46 @@ public class SeatComponent extends ESComponent implements Rideable {
         return heard == rider;
     }
 
-    /** Whether nobody sits here. */
+    /** Whether nobody sits here, and nobody is on their way in or out. */
     @ScriptCallable(pure = true)
     public boolean isFree() {
-        return occupant == EMPTY;
+        return occupant == EMPTY && reservedBy == EMPTY;
+    }
+
+    /** Whether {@code rider} may sit here: nobody else sits here, and nobody else is on their way in or out. */
+    public boolean isFreeFor(Entity rider) {
+        int id = rider.getId();
+        return (occupant == EMPTY || occupant == id) && (reservedBy == EMPTY || reservedBy == id);
+    }
+
+    /** Whether somebody sits here: a seat kept for somebody on the way is not sat in. */
+    @ScriptCallable(pure = true)
+    public boolean isOccupied() {
+        return occupant != EMPTY;
+    }
+
+    /** Who is on their way into or out of this seat, or {@link #EMPTY}. */
+    public int reservedById() {
+        return reservedBy;
+    }
+
+    /**
+     * Keeps the seat for {@code rider} on their way in or out. The server's word, told to every client; on the rider's
+     * own client, ahead of it.
+     */
+    void reserve(int rider) {
+        if (reservedBy != rider) {
+            reservedBy = rider;
+            markStateDirty();
+        }
+    }
+
+    /** Lets go of the seat kept for {@code rider}; one kept for somebody else stays kept. */
+    void release(int rider) {
+        if (reservedBy == rider && rider != EMPTY) {
+            reservedBy = EMPTY;
+            markStateDirty();
+        }
     }
 
     /** Whoever sits here, or nothing — also nothing while the rider is not in this side's level yet. */

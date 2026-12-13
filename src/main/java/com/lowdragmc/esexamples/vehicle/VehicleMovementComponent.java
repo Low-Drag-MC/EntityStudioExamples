@@ -233,6 +233,21 @@ public class VehicleMovementComponent extends MovementComponent {
         return st == null ? 0f : (float) st.handbrakeInput;
     }
 
+    /**
+     * Whether the driver holds the brake: as asked, whatever the car makes of it — held at a stop it backs the car up,
+     * and {@link #getBrakeInput} stays 0. Every machine has it.
+     */
+    public boolean isBrakeHeld() {
+        VehicleMoveBlock block = state.peek(VehicleMoveBlock.TYPE);
+        return block != null && block.brakeHeld;
+    }
+
+    /** Whether the driver holds the handbrake, as asked; a car parked with nobody driving is not held. */
+    public boolean isHandbrakeHeld() {
+        VehicleMoveBlock block = state.peek(VehicleMoveBlock.TYPE);
+        return block != null && block.handbrakeHeld;
+    }
+
     /** Whether the car is still and asleep: nothing it does is simulated until something wakes it. */
     @ScriptCallable(pure = true, keywords = {"sleep", "still", "parked"})
     public boolean isSleeping() {

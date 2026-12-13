@@ -1,6 +1,7 @@
 package com.lowdragmc.esexamples.test.mp;
 
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -14,8 +15,10 @@ import com.lowdragmc.esexamples.riding.DriverComponent;
 import com.lowdragmc.esexamples.riding.SeatComponent;
 import com.lowdragmc.esexamples.riding.SeatEntryComponent;
 import com.lowdragmc.esexamples.riding.SeatLibrary;
-import com.lowdragmc.esexamples.riding.SeatTransitionComponent;
+import com.lowdragmc.esexamples.riding.SeatWayAbility;
 import com.lowdragmc.esexamples.riding.Seats;
+import com.lowdragmc.esexamples.vehicle.VehicleInputComponent;
+import com.lowdragmc.esexamples.vehicle.VehicleLightsComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
@@ -64,12 +67,14 @@ public abstract class SportsCarMpScenario implements MPScenario {
     static final KeySpec FORWARD = KeySpec.vanilla("key.forward");
     static final KeySpec RIGHT = KeySpec.vanilla("key.right");
     static final KeySpec HANDBRAKE = KeySpec.vanilla("key.jump");
+    static final KeySpec BACK = KeySpec.vanilla("key.back");
 
     private static final String CAR = "car.id";
     private static final String CORRECTIONS = "car.corrections";
     private static final String START = "car.start";
     private static final String SERVER_CAR = "car.server_place";
     private static final String DRIVER_SEAT = "car.driver_seat";
+    private static final String WAY_OUT_START = "car.way_out_start";
     /** The car's doors, by their entries' object names, and what their prompts say. */
     static final String LEFT_DOOR = "entry_left";
 
@@ -142,21 +147,30 @@ public abstract class SportsCarMpScenario implements MPScenario {
                         && CarMpClient.prompt(ctx, carHere(ctx), RIGHT_DOOR) == null));
         s.client(DRIVER, "the driver's key starts the way in here at once", b -> pressGetIn(b)
                 .timeoutMs(2_000)
-                .waitUntil("on the car, on the way in", ctx -> CarMpClient.self(ctx).getVehicle() == carHere(ctx)
+                .waitUntil("on foot, on the way in", ctx -> CarMpClient.self(ctx).getVehicle() == null
+                        && SeatWayAbility.isOnTheWay(CarMpClient.self(ctx))
                         && wayKey(CarMpClient.self(ctx)) != 0)
-                .check("steering nothing on the way", ctx -> DrivenEntities.steeredMover(CarMpClient.self(ctx)) == null)
+                .check("the seat kept here, not sat in", ctx -> {
+                    SeatComponent seat = Seats.driverSeat(carHere(ctx));
+                    return seat != null
+                            && seat.reservedById() == CarMpClient.self(ctx).getId()
+                            && !seat.isOccupied();
+                })
+                .check("the car parked here meanwhile", ctx -> parked(carHere(ctx)))
                 .check("and no dashboard yet", ctx -> !driver(ctx).isDashboardShown()));
         s.server("the server plays the way in under the driver's key", sc -> {
-            sc.check("on the way", wayOf(car).isMoving());
+            sc.check("on the way", SeatWayAbility.isOnTheWay(sc.player(DRIVER)));
             sc.check("the driver's montage confirmed", wayKey(sc.player(DRIVER)) != 0);
-            sc.check("nobody steers the car meanwhile", car.getControllingPassenger() == null);
+            sc.check("the seat kept for the driver", Seats.driverSeat(car).reservedById() == sc.player(DRIVER).getId());
+            sc.check("the car parked meanwhile", parked(car));
         });
-        s.client(OTHER, "the other sees the driver climb in", b -> b.timeoutMs(2_000)
-                .waitUntil("on the car, on the way", ctx -> {
+        s.client(OTHER, "the other sees the driver walk in", b -> b.timeoutMs(2_000)
+                .waitUntil("on foot, the way in playing", ctx -> {
                     Player driver = CarMpClient.playerNamed(ctx, DRIVER_NAME);
-                    return driver != null && driver.getVehicle() == carHere(ctx) && wayOf(carHere(ctx)).isMoving();
+                    return driver != null && driver.getVehicle() == null && wayMontage(driver) != null;
                 })
-                .check("playing the way in", ctx -> wayMontage(CarMpClient.playerNamed(ctx, DRIVER_NAME)) != null));
+                .timeoutMs(3_000)
+                .waitUntil("the driver's hand opens the door here too", ctx -> doorOpen(carHere(ctx))));
         s.client(DRIVER, "the driver sits down", b -> b.timeoutMs(10_000)
                 .waitUntil("in the driver's seat, predicting the car", SportsCarMpScenario::isDriving)
                 .step("note the car's corrections", ctx -> ctx.put(CORRECTIONS, carMover(ctx).correctionsApplied())));
@@ -209,6 +223,20 @@ public abstract class SportsCarMpScenario implements MPScenario {
                 })
                 .check("not predicted here", ctx -> carMover(ctx).role() != MovementRole.AUTONOMOUS));
 
+        // the brake lights follow the driver's keys on every machine: the watcher has them from the car's movement
+        s.client(OTHER, "the watcher's brake lights are out", b -> b.check("out", ctx -> !brakeLightsLit(carHere(ctx))));
+        // S at a standstill backs up rather than brakes: the lights follow the key all the same
+        s.client(DRIVER, "hold S, standing", b -> b.step("hold it", ctx -> CarMpClient.hold(BACK)));
+        s.client(OTHER, "the watcher sees the brake lights come on", b -> b.timeoutMs(3_000)
+                .waitUntil("lit", ctx -> brakeLightsLit(carHere(ctx))));
+        s.client(DRIVER, "the handbrake instead, till stopped", b -> b.step("pull it", ctx -> CarMpClient.hold(HANDBRAKE))
+                .timeoutMs(10_000)
+                .waitUntil("stopped", SportsCarMpScenario::stopped));
+        s.client(OTHER, "still lit for the handbrake", b -> b.check("lit", ctx -> brakeLightsLit(carHere(ctx))));
+        s.client(DRIVER, "let go of the handbrake", b -> b.step("let go", ctx -> CarMpClient.release()));
+        s.client(OTHER, "and go out", b -> b.timeoutMs(3_000)
+                .waitUntil("out", ctx -> !brakeLightsLit(carHere(ctx))));
+
         // ---- B rides along
 
         s.server("the other walks up to the right door", sc -> standAt(sc, sc.player(OTHER), RIGHT_DOOR));
@@ -258,15 +286,50 @@ public abstract class SportsCarMpScenario implements MPScenario {
 
         // ---- out again
 
-        s.client(DRIVER, "the driver's key gets out", b -> pressGetIn(b)
+        // read on the tick the way starts here, a client tick ahead of the server's word that the driver is off
+        s.client(DRIVER, "the driver's key gets out", b -> b.step("press G", ctx -> {
+                    CarMpClient.readOnFirstTick(
+                            ctx,
+                            c -> SeatWayAbility.isOnTheWay(CarMpClient.self(c)),
+                            c -> {
+                                var self = CarMpClient.self(c);
+                                var here = carHere(c);
+                                return new boolean[] {
+                                    self.isPassenger(),
+                                    DrivenEntities.steeredMover(self) == null
+                                            && (here == null || here.getControllingPassenger() == null)
+                                };
+                            },
+                            WAY_OUT_START);
+                    CarMpClient.hold(GET_IN);
+                })
                 .timeoutMs(2_000)
-                .waitUntil("on the way out, still on the car", ctx -> CarMpClient.self(ctx).getVehicle() == carHere(ctx)
-                        && wayKey(CarMpClient.self(ctx)) != 0)
-                .check("steering nothing on the way", ctx -> DrivenEntities.steeredMover(CarMpClient.self(ctx)) == null)
+                .waitUntil(
+                        "on the way out",
+                        ctx -> ctx.get(WAY_OUT_START) != null && wayKey(CarMpClient.self(ctx)) != 0)
+                .check("still on the car here, steering nothing", ctx -> {
+                    boolean[] then = ctx.get(WAY_OUT_START);
+                    ctx.log("on the car " + then[0] + ", steering nothing " + then[1]);
+                    return then[0] && then[1];
+                })
+                .step("let go of G", ctx -> CarMpClient.release())
+                .waitUntil("off the car as the way starts", ctx -> !CarMpClient.self(ctx).isPassenger()
+                        && SeatWayAbility.isOnTheWay(CarMpClient.self(ctx)))
                 .timeoutMs(10_000)
-                .waitUntil("out", ctx -> !CarMpClient.self(ctx).isPassenger())
+                .waitUntil("out", ctx -> !SeatWayAbility.isOnTheWay(CarMpClient.self(ctx)))
                 .waitUntil("the car not predicted here any more", ctx -> carMover(ctx).role() != MovementRole.AUTONOMOUS)
-                .check("the dashboard down", ctx -> !driver(ctx).isDashboardShown()));
+                .check("the dashboard down", ctx -> !driver(ctx).isDashboardShown())
+                // the way out's first round trip is walked still on the car here, and dropped: the warp makes it up
+                .check("out on the left door's spot", ctx -> {
+                    double off = offTheDoor(carHere(ctx), CarMpClient.self(ctx), LEFT_DOOR);
+                    ctx.log("the driver got out " + off + " off the left door's spot");
+                    return off < 0.1;
+                }));
+        s.serverSettle(5);
+        s.server("the server has the driver there too", sc -> {
+            double off = offTheDoor(car, sc.player(DRIVER), LEFT_DOOR);
+            sc.check("out on the left door's spot, " + off + " off", off < 0.1);
+        });
         s.serverWaitUntil(
                 "nobody steers the car, the passenger still in it",
                 sc -> car.getControllingPassenger() == null && car.getPassengers().size() == 1);
@@ -275,8 +338,47 @@ public abstract class SportsCarMpScenario implements MPScenario {
                 .waitUntil("out", ctx -> !CarMpClient.self(ctx).isPassenger()));
         s.serverWaitUntil("nobody in it", sc -> car.getPassengers().isEmpty());
 
+        // ---- both at the left door at once: one walks into the driver's seat; the other is refused there, its own
+        // way taken back, or (having heard of the first) sits behind at once
+
+        s.server("both walk up to the left door", sc -> {
+            standAt(sc, sc.player(DRIVER), LEFT_DOOR);
+            standAt(sc, sc.player(OTHER), LEFT_DOOR);
+        });
+        s.serverSettle(10);
+        s.allClients("both press G at once", SportsCarMpScenario::pressGetIn);
+        s.timeoutMs(15_000).serverWaitUntil("one of them seated at the wheel, the other settled", sc -> {
+            ServerPlayer winner = atTheWheel(sc);
+            ServerPlayer loser = winner == null ? null : sc.player(winner == sc.player(DRIVER) ? OTHER : DRIVER);
+            return loser != null
+                    && !SeatWayAbility.isOnTheWay(winner)
+                    && !SeatWayAbility.isOnTheWay(loser)
+                    && (loser.getVehicle() == car
+                            || loser.getGravity() > 0 && !Body.of(loser).ignoredWhenMoving().contains(car));
+        });
+        s.server("the seat the winner's own, nothing left over", sc -> {
+            ServerPlayer winner = atTheWheel(sc);
+            ServerPlayer loser = sc.player(winner == sc.player(DRIVER) ? OTHER : DRIVER);
+            sc.log(winner.getGameProfile().getName() + " got the wheel; the other "
+                    + (loser.getVehicle() == car ? "sat behind" : "was refused"));
+            sc.check("the seat not kept any more", Seats.driverSeat(car).reservedById() == SeatComponent.EMPTY);
+            sc.check("the other not at the wheel", SeatLibrary.getSeat(loser) == null || !SeatLibrary.getSeat(loser).driver);
+        });
+        s.allClients("and here: nobody half way, nobody floating", b -> b.timeoutMs(5_000)
+                .waitUntil("settled here as on the server", ctx -> {
+                    Player me = CarMpClient.self(ctx);
+                    SeatComponent wheel = Seats.driverSeat(carHere(ctx));
+                    return wheel != null
+                            && wheel.isOccupied()
+                            && wheel.reservedById() == SeatComponent.EMPTY
+                            && !SeatWayAbility.isOnTheWay(me)
+                            && wayMontage(me) == null
+                            && (me.isPassenger() || me.getGravity() > 0);
+                }));
+
         s.teardownAllClients("give the keyboard and the GUI back", b -> b.step("release", ctx -> {
             CarMpClient.release();
+            CarMpClient.stopReading();
             CarMpClient.showGui(ctx, false);
         }));
         s.teardownServer("take the car and the drivers away", sc -> {
@@ -339,15 +441,19 @@ public abstract class SportsCarMpScenario implements MPScenario {
                 && Math.abs(Integer.parseInt(rpm) - car.getEngineRotationSpeed()) < 300f;
     }
 
-    /** The way in and out of the car's driver's seat. */
-    private static SeatTransitionComponent wayOf(Entity car) {
-        for (SeatComponent seat : Seats.of(car)) {
-            SeatTransitionComponent way = seat.driver ? SeatTransitionComponent.of(seat) : null;
-            if (way != null) {
-                return way;
+    /** Whether the car's left door is held open here, by a rider's hand on the way. */
+    private static boolean doorOpen(@Nullable Entity car) {
+        AnimationBlueprintComponent blueprint =
+                car == null ? null : ESEntityRuntime.find(car, AnimationBlueprintComponent.class);
+        if (blueprint == null) {
+            return false;
+        }
+        for (MontageInstance instance : blueprint.montages().instances()) {
+            if (instance.isActive() && instance.assetRef().contains("sports_car_door_l_open")) {
+                return true;
             }
         }
-        throw new IllegalStateException("the car's driver's seat has no way in");
+        return false;
     }
 
     /** The montage walking {@code rider} in or out that has not been cut, or null. */
@@ -390,6 +496,24 @@ public abstract class SportsCarMpScenario implements MPScenario {
         return CarMpClient.entity(ctx, ctx.get(CAR));
     }
 
+    /** The player in the car's driver's seat, on the server; null when neither is. */
+    @Nullable
+    private ServerPlayer atTheWheel(ServerContext sc) {
+        SeatComponent wheel = Seats.driverSeat(car);
+        Entity sitting = wheel == null ? null : wheel.getOccupant();
+        return sitting == sc.player(DRIVER) || sitting == sc.player(OTHER) ? (ServerPlayer) sitting : null;
+    }
+
+    private static boolean parked(@Nullable Entity car) {
+        VehicleInputComponent input = car == null ? null : ESEntityRuntime.find(car, VehicleInputComponent.class);
+        return input != null && input.isParked();
+    }
+
+    private static boolean brakeLightsLit(@Nullable Entity car) {
+        VehicleLightsComponent lights = car == null ? null : ESEntityRuntime.find(car, VehicleLightsComponent.class);
+        return lights != null && lights.areBrakeLightsLit();
+    }
+
     @Nullable
     private static MovementComponent carMover(TestContext ctx) {
         Entity c = carHere(ctx);
@@ -408,6 +532,20 @@ public abstract class SportsCarMpScenario implements MPScenario {
         sc.check("the car has its " + door, at != null);
         Vec3 toCar = c.position().subtract(at);
         place(player, sc.server().overworld(), at.x, at.z, (float) Math.toDegrees(Math.atan2(-toCar.x, toCar.z)));
+    }
+
+    /** How far {@code rider} stands from the spot of {@code car}'s {@code door} entry, sideways; infinite if none. */
+    private static double offTheDoor(@Nullable Entity car, @Nullable Entity rider, String door) {
+        if (car == null || rider == null) {
+            return Double.POSITIVE_INFINITY;
+        }
+        for (SeatEntryComponent entry : Seats.entriesOf(car)) {
+            Vec3 at = entry.position();
+            if (entry.owner().name().equals(door) && at != null) {
+                return rider.position().subtract(at).horizontalDistance();
+            }
+        }
+        return Double.POSITIVE_INFINITY;
     }
 
     /**

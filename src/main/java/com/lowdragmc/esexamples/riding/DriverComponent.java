@@ -1,13 +1,11 @@
 package com.lowdragmc.esexamples.riding;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.montage.MontageInstance;
-import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
-import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
 import com.lowdragmc.entitystudio.runtime.input.MappingContexts;
@@ -20,7 +18,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
-import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -28,7 +25,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import java.util.Comparator;
-import net.minecraft.SharedConstants;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -47,11 +43,10 @@ import org.joml.Vector3f;
  * ({@link Seats#entryFor}, which the server asks too): another player's key may do something else, or nothing.
  *
  * <p>Where the seat has a way in and out to play ({@link SeatTransitionComponent}), the key first walks the wearer up
- * to the entry's spot, where the way in starts and turns them to the body; a movement key of theirs, or the key again,
- * stops the walk. Then the wearer's machine plays the way, ahead of the server, under a prediction key sent with
- * the request; the server plays it under the same key, or sends the key back and the play is taken back. While the
- * wearer gets in or out the {@link #busyContext} is added (its clicks off), the prompt and the dashboard are down, the
- * hands are the montage's, and the key does nothing.
+ * to the entry's spot, where the way in starts; a movement key of theirs, or the key again, stops the walk. Then it
+ * starts the wearer's {@link SeatWayAbility}, which plays the way on their machine at once and asks the server. While
+ * the wearer gets in or out the {@link #busyContext} is added (its clicks off), the prompt and the dashboard are down,
+ * the hands are the montage's, the key does nothing, and a sneak gives the way up where it is.
  *
  * <p>The hands are the job of the Anim Layer Overlay beside it, whose blueprint reaches the arms to two points: this
  * writes the seat's two hand targets into that blueprint's {@link #LEFT_HAND} and {@link #RIGHT_HAND}, and
@@ -81,7 +76,6 @@ public class DriverComponent extends ESComponent {
     public static final String RPM = "rpm";
 
     private static final String GET_IN_OR_OUT = "get_in_or_out";
-    private static final String REFUSED = "get_in_or_out_refused";
 
     @Configurable(name = "es_examples.driver.action", tips = "es_examples.driver.action.tips")
     @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
@@ -96,16 +90,14 @@ public class DriverComponent extends ESComponent {
     @ESAssetRef(ESAssetKinds.INPUT_CONTEXT_ID)
     private AssetRef busyContext = AssetRef.EMPTY;
 
-    /**
-     * How long the wearer's machine waits for the server to put them on the body they started getting into, ticks:
-     * past it, a request lost or refused without a word, the montage it played ahead is taken back.
-     */
-    private static final int ANSWER_TICKS = 40;
-
     private transient boolean keyHeld;
-    /** On the wearer's client, the way in or out it played ahead of the server, until it plays out. */
+    private transient boolean sneakHeld;
+    /**
+     * The body the wearer was let through on a way in or out that is over, until they are clear of it or ride it
+     * ({@link #letThroughUntilClear}); on every side, as the letting through is.
+     */
     @Nullable
-    private transient Predicted predicted;
+    private transient Entity letThrough;
     /** The busy context this added, so it is taken away once, and the one added. */
     @Nullable
     private transient String busyAdded;
@@ -132,182 +124,120 @@ public class DriverComponent extends ESComponent {
         builder.as(DriverComponent.class)
                 .server(
                         GET_IN_OR_OUT,
-                        RpcArgs.of(RpcArgTypes.INT),
-                        (self, args, call) -> self.getInOrOut((Integer) args[0]),
+                        RpcArgs.of(),
+                        (self, args, call) -> self.atOnce(),
                         // a player's own key, nobody else's
-                        (self, args, call) -> call.sender() != null && call.sender() == self.hostEntity())
-                .client(REFUSED, RpcArgs.of(RpcArgTypes.INT), (self, args, call) -> self.takeBack((Integer) args[0]));
+                        (self, args, call) -> call.sender() != null && call.sender() == self.hostEntity());
     }
 
     // ---- getting in and out
 
     /**
      * Gets out of what the wearer rides, or in: by the entry they stand at ({@link Seats#entryFor}), into the seat it
-     * gives; else, into the nearest body in reach that has seats and no entry. A seat's way in and out is played
-     * where it has one ({@link SeatTransitionComponent}). The server's to do; a client's call asks it, playing the
-     * wearer's way in or out ahead of the answer.
+     * gives; else, into the nearest body in reach that has seats and no entry. A seat's way in and out is played where
+     * it has one ({@link SeatTransitionComponent}) and the wearer has been given it ({@link SeatWayAbility}), by the
+     * side that moves the wearer: a player's own client, the server for anything else. Otherwise the server seats them,
+     * or takes them out, at once; a client's call asks it to.
      *
-     * @return on the server, whether the wearer got in or out, or is on the way; on a client, whether it asked
+     * @return whether the wearer got in or out, is on the way, or (a client asking the server) asked
      */
     @ScriptCallable(keywords = {"enter", "exit", "vehicle", "seat"})
     public boolean getInOrOut() {
         Entity host = hostEntity();
-        if (host == null) {
+        if (host == null || SeatWayAbility.isOnTheWay(host)) {
             return false;
         }
-        if (host.level().isClientSide) {
-            return ask(host);
+        if (ESEntityRuntime.isLocallyControlled(host)) {
+            Boolean started = startWay(host);
+            if (started != null) {
+                return started;
+            }
         }
-        return getInOrOut(0);
+        return host.level().isClientSide ? rpc(GET_IN_OR_OUT) : atOnce();
     }
 
     /**
-     * The server's half of {@link #getInOrOut()}, for a request whose way in or out the wearer's client played ahead
-     * under {@code predictionKey} (0 for none). A key the server played nothing under is sent back, for the client to
-     * take its play back.
+     * Starts the wearer's way in or out where the seat has one to play: out of the seat they sit in, or in by the
+     * entry they stand at.
+     *
+     * @return whether it started; null when there is no way to play, for the key to get in or out at once. A way
+     *     refused (another ability blocking it, say) is not got round that way
      */
-    public boolean getInOrOut(int predictionKey) {
-        Entity host = hostEntity();
-        if (host == null || host.level().isClientSide) {
-            return false;
-        }
-        boolean done;
-        if (host.isPassenger()) {
-            done = SeatLibrary.getOutThrough(host, predictionKey);
-        } else {
-            Seats.Entry entry = Seats.entryFor(host);
-            if (entry != null) {
-                done = SeatLibrary.getInThrough(host, entry, predictionKey);
-            } else {
-                Entity body = nearestWithSeats(host);
-                done = body != null && SeatLibrary.getIn(host, body, null);
-            }
-        }
-        if (predictionKey != 0 && !playsUnder(host, predictionKey)) {
-            rpc(REFUSED, predictionKey);
-        }
-        return done;
-    }
-
-    /**
-     * On the wearer's client: asks the server, playing first the way in or out it will play (the same questions,
-     * asked here), so the key answers at once. Nothing while the wearer is on the way already.
-     */
-    private boolean ask(Entity host) {
-        if (predicted != null || SeatTransitionComponent.isOnTheWay(host)) {
-            return false;
-        }
-        SeatTransitionComponent way;
-        SeatTransitionComponent.Way which;
-        if (host.isPassenger()) {
-            way = SeatTransitionComponent.of(SeatLibrary.getSeat(host));
-            which = SeatTransitionComponent.Way.OUT;
-        } else {
-            Seats.Entry entry = Seats.entryFor(host);
-            way = entry == null ? null : SeatTransitionComponent.of(entry.seat());
-            if (way != null && !way.startsAt(entry.entry())) {
-                way = null;
-            }
-            which = SeatTransitionComponent.Way.IN;
-        }
-        int key = 0;
-        if (way != null && !way.isMoving() && way.canPlay(host, which)) {
-            MontagePlays.Played played = way.play(host, which, true, 0);
-            if (played.played()) {
-                key = played.key();
-                predicted = new Predicted(way, which, key, host.level().getGameTime());
-            }
-        }
-        return rpc(GET_IN_OR_OUT, key);
-    }
-
-    /** The server refused what this client played ahead under {@code key}: taken back. */
-    private void takeBack(int key) {
-        Entity host = hostEntity();
-        MontagePlayer player = host == null ? null : montages(host);
-        MontageInstance instance = player == null ? null : player.instanceByPredictionKey(key);
-        if (instance != null && instance.isValid()) {
-            player.stopInstance(instance.instanceId(), MontagePlays.PREDICTION_REJECT_FADE_SECONDS);
-        }
-        if (predicted != null && predicted.key == key) {
-            predicted = null;
-        }
-    }
-
-    /**
-     * On the wearer's client, each tick, as the server stops its own play (a montage played ahead is not stopped by
-     * the server's word): the way in given up when the wearer was put on no body to go with it, or got off it on the
-     * way; the way out, which holds its last frame, ended once the wearer is off the body: before its end at once, at
-     * its end once held for the seat's {@link SeatTransitionComponent#holdOut} more.
-     */
-    private void watchPredicted(Entity host) {
-        Predicted mine = predicted;
-        if (mine == null) {
-            return;
-        }
-        MontagePlayer player = montages(host);
-        MontageInstance instance = player == null ? null : player.instanceByPredictionKey(mine.key);
-        if (instance == null || !instance.isValid() || instance.isInterrupted()) {
-            predicted = null;
-            return;
-        }
-        boolean riding = host.getVehicle() != null && host.getVehicle() == mine.way.hostEntity();
-        mine.rode |= riding;
-        long now = host.level().getGameTime();
-        boolean over;
-        if (mine.which == SeatTransitionComponent.Way.IN) {
-            over = mine.rode ? !riding : now - mine.since > ANSWER_TICKS;
-        } else if (riding) {
-            over = false;
-        } else if (instance.position() < instance.montage().length() - 1e-3f) {
-            over = true;
-        } else {
-            if (mine.off < 0) {
-                mine.off = now;
-            }
-            over = (now - mine.off) / (float) SharedConstants.TICKS_PER_SECOND >= mine.way.holdOut - 1e-4f;
-        }
-        if (over) {
-            player.stopInstance(instance.instanceId(), SeatTransitionComponent.STOP_BLEND);
-            predicted = null;
-        }
-    }
-
-    private static boolean playsUnder(Entity host, int key) {
-        MontagePlayer player = montages(host);
-        MontageInstance instance = player == null ? null : player.instanceByPredictionKey(key);
-        return instance != null && instance.isValid();
-    }
-
     @Nullable
-    private static MontagePlayer montages(Entity host) {
-        AnimationBlueprintComponent blueprint = ESEntityRuntime.find(host, AnimationBlueprintComponent.class);
-        return blueprint == null ? null : blueprint.montages();
+    private Boolean startWay(Entity host) {
+        if (host.isPassenger()) {
+            SeatComponent seat = SeatLibrary.getSeat(host);
+            SeatTransitionComponent way = SeatTransitionComponent.of(seat);
+            if (way == null
+                    || !way.canPlay(host, SeatTransitionComponent.Way.OUT)
+                    || !SeatWayAbility.isGiven(host, SeatTransitionComponent.Way.OUT)) {
+                return null;
+            }
+            return SeatWayAbility.start(host, SeatTransitionComponent.Way.OUT, host.getVehicle(), null, seat);
+        }
+        Seats.Entry entry = Seats.entryFor(host);
+        if (!playsWayIn(host, entry)) {
+            return null;
+        }
+        return SeatWayAbility.start(host, SeatTransitionComponent.Way.IN, entry.body(), entry.entry(), entry.seat());
     }
 
-    /** A way in or out this client played ahead of the server. */
-    private static final class Predicted {
-        final SeatTransitionComponent way;
-        final SeatTransitionComponent.Way which;
-        final int key;
-        final long since;
-        /** Whether the wearer has been on the body since. */
-        boolean rode;
-        /** The game time the wearer was seen off the body at the way out's end, or -1. */
-        long off = -1;
+    /** Whether getting in by {@code entry} plays its seat's way in, for {@code host}. */
+    private static boolean playsWayIn(Entity host, @Nullable Seats.Entry entry) {
+        SeatTransitionComponent way = entry == null ? null : SeatTransitionComponent.of(entry.seat());
+        return way != null
+                && way.startsAt(entry.entry())
+                && way.canPlay(host, SeatTransitionComponent.Way.IN)
+                && SeatWayAbility.isGiven(host, SeatTransitionComponent.Way.IN);
+    }
 
-        Predicted(SeatTransitionComponent way, SeatTransitionComponent.Way which, int key, long since) {
-            this.way = way;
-            this.which = which;
-            this.key = key;
-            this.since = since;
+    /** On the server: the wearer out of what they ride, or into a seat, at once. */
+    private boolean atOnce() {
+        Entity host = hostEntity();
+        if (host == null || host.level().isClientSide || SeatWayAbility.isOnTheWay(host)) {
+            return false;
+        }
+        if (host.isPassenger()) {
+            return SeatLibrary.getOut(host);
+        }
+        Seats.Entry entry = Seats.entryFor(host);
+        if (entry != null) {
+            return SeatLibrary.getIn(host, entry.body(), entry.seat());
+        }
+        Entity body = nearestWithSeats(host);
+        return body != null && SeatLibrary.getIn(host, body, null);
+    }
+
+    /**
+     * Lets {@code rider}, at the end of a way in or out of {@code body}, through it until they are clear of it or ride
+     * it, so one given up inside it walks out rather than being thrown out. Kept by the driver they wear; with none, the
+     * letting through ends at once.
+     */
+    static void letThroughUntilClear(Entity rider, Entity body) {
+        DriverComponent driver = ESEntityRuntime.find(rider, DriverComponent.class);
+        if (driver != null && driver.isActive()) {
+            // one body at a time: another still held (given up inside it, then off into this one) is let go
+            Entity before = driver.letThrough;
+            if (before != null && before != body) {
+                Body.of(rider).ignoreWhenMoving(before, false);
+            }
+            driver.letThrough = body;
+            driver.holdLetThrough(rider);
+        } else {
+            Body.of(rider).ignoreWhenMoving(body, false);
         }
     }
 
-    /** On the wearer's client: whether they are on their way in or out, ahead of the server or with it. */
-    public boolean isGettingInOrOut() {
-        Entity host = hostEntity();
-        return predicted != null || host != null && SeatTransitionComponent.isOnTheWay(host);
+    /** Ends {@link #letThrough} once the wearer is clear of the body or rides it; not while on another way. */
+    private void holdLetThrough(Entity host) {
+        Entity body = letThrough;
+        if (body == null || SeatWayAbility.isOnTheWay(host)) {
+            return;
+        }
+        if (body.isRemoved() || host.getVehicle() == body || Seats.clearOf(body, host)) {
+            letThrough = null;
+            Body.of(host).ignoreWhenMoving(body, false);
+        }
     }
 
     /** The busy context added while the wearer gets in or out, taken away after. */
@@ -366,18 +296,14 @@ public class DriverComponent extends ESComponent {
      * @return false when there is nothing to walk to, for the key to ask at once
      */
     private boolean walkUp(Entity host) {
-        if (host.isPassenger() || predicted != null || SeatTransitionComponent.isOnTheWay(host)) {
+        if (host.isPassenger() || SeatWayAbility.isOnTheWay(host)) {
             return false;
         }
         Seats.Entry entry = Seats.entryFor(host);
-        SeatTransitionComponent way = entry == null ? null : SeatTransitionComponent.of(entry.seat());
-        if (way == null
-                || !way.startsAt(entry.entry())
-                || way.isMoving()
-                || !way.canPlay(host, SeatTransitionComponent.Way.IN)) {
+        if (!playsWayIn(host, entry)) {
             return false;
         }
-        Walk started = new Walk(entry.body(), entry.entry(), entry.seat(), way);
+        Walk started = new Walk(entry.body(), entry.entry(), entry.seat());
         if (started.arrived(host)) {
             return false;
         }
@@ -387,9 +313,9 @@ public class DriverComponent extends ESComponent {
     }
 
     /**
-     * On the wearer's client, each tick of the walk: once on the spot, the key's request;
-     * given up when the entry is no longer one to get in by, and cut short when they get no nearer (something in the
-     * way), the montage's start taking them the rest.
+     * On the wearer's client, each tick of the walk: once on the spot, the way in; given up when the entry is no longer
+     * one to get in by, and cut short when they get no nearer (something in the way), the montage's start taking them
+     * the rest.
      */
     private void walkOn(Entity host) {
         Walk going = walk;
@@ -398,7 +324,6 @@ public class DriverComponent extends ESComponent {
                 || !entry.isActive()
                 || entry.position() == null
                 || entry.getFreeSeat() != going.seat
-                || going.way.isMoving()
                 || Seats.speedOf(going.body) > entry.maxBodySpeed) {
             walk = null;
             return;
@@ -413,7 +338,7 @@ public class DriverComponent extends ESComponent {
         }
         if (going.arrived(host) || stalled) {
             walk = null;
-            ask(host);
+            getInOrOut();
         }
     }
 
@@ -467,15 +392,13 @@ public class DriverComponent extends ESComponent {
         final Entity body;
         final SeatEntryComponent entry;
         final SeatComponent seat;
-        final SeatTransitionComponent way;
         double nearest = Double.MAX_VALUE;
         int stalled;
 
-        Walk(Entity body, SeatEntryComponent entry, SeatComponent seat, SeatTransitionComponent way) {
+        Walk(Entity body, SeatEntryComponent entry, SeatComponent seat) {
             this.body = body;
             this.entry = entry;
             this.seat = seat;
-            this.way = way;
         }
 
         double distance(Entity host) {
@@ -491,7 +414,11 @@ public class DriverComponent extends ESComponent {
     @Override
     public void updateTick(float deltaSeconds) {
         Entity host = hostEntity();
-        if (host == null || !host.level().isClientSide) {
+        if (host == null) {
+            return;
+        }
+        holdLetThrough(host);
+        if (!host.level().isClientSide) {
             return;
         }
         if (getInAction.isEmpty() || !ESEntityRuntime.isLocallyControlled(host)) {
@@ -501,21 +428,28 @@ public class DriverComponent extends ESComponent {
             busy(false);
             return;
         }
-        watchPredicted(host);
+        boolean onTheWay = SeatWayAbility.isOnTheWay(host);
+        boolean sneaking = host.isShiftKeyDown();
+        if (onTheWay && sneaking && !sneakHeld) {
+            // a sneak on the way gives it up where it is, as a sneak gets off what is ridden; pressed, not held: one
+            // sneaking (or with sneak toggled) as they set off keeps going
+            SeatWayAbility.giveUp(host);
+        }
+        sneakHeld = sneaking;
         boolean held = ActionSource.Holder.get().state(getInAction.ref()).value().x() != 0f;
-        if (held && !keyHeld) {
+        if (held && !keyHeld && !onTheWay) {
             if (walk != null) {
                 // the key again on the way to the door: not getting in after all
                 walk = null;
             } else if (!walkUp(host)) {
-                ask(host);
+                getInOrOut();
             }
         }
         keyHeld = held;
         if (walk != null) {
             walkOn(host);
         }
-        boolean busy = isGettingInOrOut() || walk != null;
+        boolean busy = onTheWay || walk != null;
         busy(busy);
         prompt(busy ? null : Seats.entryFor(host));
     }
@@ -547,8 +481,9 @@ public class DriverComponent extends ESComponent {
             return;
         }
         SeatComponent seat = SeatLibrary.getSeat(host);
-        // on the way in or out the montage has the arms, and there is no driving yet or any more
-        if (seat != null && SeatTransitionComponent.isOnTheWay(host)) {
+        // on the way out the montage has the arms, and there is no driving any more, though the server's word that the
+        // rider is off may be on its way still: the seat is kept for them on the way
+        if (seat != null && seat.reservedById() == host.getId()) {
             seat = null;
         }
         hands(host, seat);
@@ -562,7 +497,8 @@ public class DriverComponent extends ESComponent {
 
     /**
      * Switched off while driving, the dashboard goes and the hands let go, as when getting out; on foot, the prompt;
-     * on the way in or out, the busy context.
+     * on the way in or out, the busy context. A body still letting the wearer through stops at once: nothing would
+     * stop it after.
      */
     @Override
     public void onDisable() {
@@ -573,8 +509,11 @@ public class DriverComponent extends ESComponent {
             prompt(null);
             busy(false);
         }
+        if (host != null && letThrough != null) {
+            Body.of(host).ignoreWhenMoving(letThrough, false);
+        }
+        letThrough = null;
         keyHeld = false;
-        predicted = null;
         walk = null;
     }
 

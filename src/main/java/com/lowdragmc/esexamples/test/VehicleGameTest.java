@@ -40,9 +40,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -387,6 +390,7 @@ public final class VehicleGameTest {
      * it is loaded, which the worker threads may take longer than a test to do on a new world: they are loaded here.
      */
     static void arena(GameTestHelper helper) {
+        removeAll(helper);
         for (int x = -14; x <= 8; x++) {
             for (int z = -4; z <= 24; z++) {
                 helper.setBlock(new BlockPos(x, GROUND - 1, z), Blocks.STONE);
@@ -429,5 +433,22 @@ public final class VehicleGameTest {
             }
         }
         helper.killAllEntities();
+    }
+
+    /**
+     * Everything but players over the floor taken away at once: what the tests before this one left, passed or failed.
+     * {@link GameTestHelper#killAllEntities} as a test ends takes only what is on its template, a block, where the
+     * tests stand six blocks apart, nearer than their floors reach; a car left there was in the way of the next. Not at
+     * the end in its place: what a test checks each tick may run after it in the tick it ends, and find its car gone.
+     */
+    private static void removeAll(GameTestHelper helper) {
+        helper.getLevel().getEntities((Entity) null, floor(helper), e -> !(e instanceof Player)).forEach(Entity::discard);
+    }
+
+    /** The floor and the room above it, absolute. */
+    private static AABB floor(GameTestHelper helper) {
+        Vec3 a = helper.absoluteVec(new Vec3(-14, GROUND - 1, -4));
+        Vec3 b = helper.absoluteVec(new Vec3(9, GROUND + 4, 25));
+        return new AABB(a, b);
     }
 }

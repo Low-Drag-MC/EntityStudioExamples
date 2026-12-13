@@ -7,9 +7,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType.FrameVisibility
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.esexamples.riding.DriverComponent;
 import com.lowdragmc.esexamples.riding.SeatComponent;
+import com.lowdragmc.esexamples.riding.SeatDoorNotify;
 import com.lowdragmc.esexamples.riding.SeatEntryComponent;
 import com.lowdragmc.esexamples.riding.SeatMontageComponent;
 import com.lowdragmc.esexamples.riding.SeatTransitionComponent;
+import com.lowdragmc.esexamples.riding.SeatWayAbility;
 import com.lowdragmc.esexamples.vehicle.EngineSoundComponent;
 import com.lowdragmc.esexamples.vehicle.FlipResetComponent;
 import com.lowdragmc.esexamples.vehicle.TyreEffectsComponent;
@@ -71,6 +73,10 @@ public final class ExampleTypes {
         seatMontage = component(SeatMontageComponent.TYPE, SeatMontageComponent::new);
         seatEntry = component(SeatEntryComponent.TYPE, SeatEntryComponent::new);
         seatTransition = component(SeatTransitionComponent.TYPE, SeatTransitionComponent::new);
+        // the rider's way in and out, and the door on its montage: a client makes its own runs of the ability, and
+        // loads the montage, as the server does
+        SeatWayAbility.register();
+        Objects.requireNonNull(SeatDoorNotify.TYPE);
         flipReset = component(FlipResetComponent.TYPE, FlipResetComponent::new);
         vehicleImpact = component(VehicleImpactComponent.TYPE, VehicleImpactComponent::new);
         // a frame's work is skipped for a body nobody draws, and these four must go on without being seen: a car's
