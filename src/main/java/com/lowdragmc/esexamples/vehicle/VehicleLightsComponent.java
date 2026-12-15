@@ -39,36 +39,36 @@ import org.joml.Vector4f;
  *     driver's machine only: here every machine lights them, and letting go of one key leaves them lit while the
  *     other is held, where the template turns them off.
  */
-@ScriptClass(category = "es_examples.vehicle")
+@ScriptClass(category = "es_examples_vehicle.vehicle")
 public class VehicleLightsComponent extends ESComponent {
 
-    public static final String TYPE = "es_examples:vehicle_lights";
+    public static final String TYPE = "es_examples_vehicle:vehicle_lights";
 
     private static final String TOGGLE = "toggle_headlights";
     private static final String SET = "set_headlights";
 
-    @Configurable(name = "es_examples.vehicle_lights.action", tips = "es_examples.vehicle_lights.action.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_lights.action", tips = "es_examples_vehicle.vehicle_lights.action.tips")
     @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
     private AssetRef headlightsAction = AssetRef.EMPTY;
 
-    @Configurable(name = "es_examples.vehicle_lights.headlights", tips = "es_examples.vehicle_lights.headlights.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_lights.headlights", tips = "es_examples_vehicle.vehicle_lights.headlights.tips")
     private ESObjectRef headlights = new ESObjectRef();
 
-    @Configurable(name = "es_examples.vehicle_lights.headlight_glass", tips = "es_examples.vehicle_lights.glass.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_lights.headlight_glass", tips = "es_examples_vehicle.vehicle_lights.glass.tips")
     private ESObjectRef headlightGlass = new ESObjectRef();
 
-    @Configurable(name = "es_examples.vehicle_lights.headlight_glow", tips = "es_examples.vehicle_lights.glow.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_lights.headlight_glow", tips = "es_examples_vehicle.vehicle_lights.glow.tips")
     @ConfigColor
     public int headlightGlow = 0xFFFFF4E0;
 
-    @Configurable(name = "es_examples.vehicle_lights.brake_glass", tips = "es_examples.vehicle_lights.brake_glass.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_lights.brake_glass", tips = "es_examples_vehicle.vehicle_lights.brake_glass.tips")
     private ESObjectRef brakeGlass = new ESObjectRef();
 
-    @Configurable(name = "es_examples.vehicle_lights.brake_glow", tips = "es_examples.vehicle_lights.glow.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_lights.brake_glow", tips = "es_examples_vehicle.vehicle_lights.glow.tips")
     @ConfigColor
     public int brakeGlow = 0xFFFF1A10;
 
-    @Configurable(name = "es_examples.vehicle_lights.strength", tips = "es_examples.vehicle_lights.strength.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_lights.strength", tips = "es_examples_vehicle.vehicle_lights.strength.tips")
     @ConfigNumber(range = {0f, 16f})
     public float glowStrength = 2f;
 

@@ -23,7 +23,7 @@ import org.joml.Vector3d;
 public final class VehicleResetEffect extends InstantMoveEffect {
 
     public static final InstantMoveEffectType<VehicleResetEffect> TYPE =
-            InstantMoveEffects.register("es_examples:vehicle_reset", VehicleResetEffect::new);
+            InstantMoveEffects.register("es_examples_vehicle:vehicle_reset", VehicleResetEffect::new);
 
     /** Where to, in the level. */
     public final Vector3d targetLocation = new Vector3d();

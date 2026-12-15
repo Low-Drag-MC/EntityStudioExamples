@@ -11,22 +11,22 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  */
 public final class InputRate {
 
-    @Configurable(name = "es_examples.vehicle.input_rate.rise_rate",
-            tips = "es_examples.vehicle.input_rate.rise_rate.tips")
+    @Configurable(name = "es_examples_vehicle.input_rate.rise_rate",
+            tips = "es_examples_vehicle.input_rate.rise_rate.tips")
     @ConfigNumber(range = {0, 1000}, wheel = 0.5)
     public float riseRate = 5f;
 
-    @Configurable(name = "es_examples.vehicle.input_rate.fall_rate",
-            tips = "es_examples.vehicle.input_rate.fall_rate.tips")
+    @Configurable(name = "es_examples_vehicle.input_rate.fall_rate",
+            tips = "es_examples_vehicle.input_rate.fall_rate.tips")
     @ConfigNumber(range = {0, 1000}, wheel = 0.5)
     public float fallRate = 5f;
 
-    @Configurable(name = "es_examples.vehicle.input_rate.curve", tips = "es_examples.vehicle.input_rate.curve.tips")
+    @Configurable(name = "es_examples_vehicle.input_rate.curve", tips = "es_examples_vehicle.input_rate.curve.tips")
     public InputCurve curve = InputCurve.LINEAR;
 
     /** Read when {@link #curve} is {@link InputCurve#CUSTOM}: input magnitude 0..1 to output 0..1. */
-    @Configurable(name = "es_examples.vehicle.input_rate.custom_curve",
-            tips = "es_examples.vehicle.input_rate.custom_curve.tips")
+    @Configurable(name = "es_examples_vehicle.input_rate.custom_curve",
+            tips = "es_examples_vehicle.input_rate.custom_curve.tips")
     public RichCurve customCurve = new RichCurve();
 
     public InputRate() {}

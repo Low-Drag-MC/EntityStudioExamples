@@ -52,9 +52,12 @@ neoForge {
 
         configureEach {
             systemProperty 'forge.logging.markers', 'REGISTRIES'
-            // The editor reads and saves this mod's files in the source folder, so what is made here is what is
-            // committed and shipped. Without it the dev run would read the copy taken from the last build.
-            systemProperty "ldlib2.assets.${mod_id}", file("src/main/resources/assets/${mod_id}").absolutePath
+            // The editor reads and saves each example's files in its source folder, so what is made here is what is
+            // committed and shipped. Without it the dev run would read the copy taken from the last build. One
+            // namespace per example: every folder under assets/ is mounted as its own.
+            file('src/main/resources/assets').eachDir { namespace ->
+                systemProperty "ldlib2.assets.${namespace.name}", namespace.absolutePath
+            }
             logLevel = org.slf4j.event.Level.DEBUG
         }
     }
@@ -69,12 +72,12 @@ neoForge {
 // In-game tests: scenarios in a client, and a dedicated server with two clients. See the file.
 apply from: rootProject.file('gradle/ldlib2-tests.gradle')
 
-// What only a development run uses stays out of the jar: the code that makes the examples' files and tests them in
+// What only a development run uses stays out of the jar: the code that makes an example's files and tests them in
 // a client (the files it made ship), and the model files those were imported from (a player's game reads the
 // import, never the model).
 tasks.named('jar', Jar) {
-    exclude 'com/lowdragmc/esexamples/dev/**'
-    exclude "assets/${mod_id}/es/sources/**"
+    exclude 'com/lowdragmc/esexamples/*/dev/**'
+    exclude 'assets/*/es/sources/**'
 }
 
 // Dependencies that are only for running the game here, and that a mod depending on this one does not inherit.

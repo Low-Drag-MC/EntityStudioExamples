@@ -16,24 +16,24 @@ import net.minecraft.world.entity.Entity;
  * Put beside an {@link AudioComponent} playing a loop; every machine sets its own from the car it has, so nothing is
  * sent.
  */
-@ScriptClass(category = "es_examples.vehicle")
+@ScriptClass(category = "es_examples_vehicle.vehicle")
 public class EngineSoundComponent extends ESComponent {
 
-    public static final String TYPE = "es_examples:engine_sound";
+    public static final String TYPE = "es_examples_vehicle:engine_sound";
 
-    @Configurable(name = "es_examples.engine_sound.idle_pitch", tips = "es_examples.engine_sound.pitch.tips")
+    @Configurable(name = "es_examples_vehicle.engine_sound.idle_pitch", tips = "es_examples_vehicle.engine_sound.pitch.tips")
     @ConfigNumber(range = {0.5f, 2f})
     public float idlePitch = 0.6f;
 
-    @Configurable(name = "es_examples.engine_sound.max_pitch", tips = "es_examples.engine_sound.pitch.tips")
+    @Configurable(name = "es_examples_vehicle.engine_sound.max_pitch", tips = "es_examples_vehicle.engine_sound.pitch.tips")
     @ConfigNumber(range = {0.5f, 2f})
     public float maxPitch = 1.9f;
 
-    @Configurable(name = "es_examples.engine_sound.idle_volume", tips = "es_examples.engine_sound.volume.tips")
+    @Configurable(name = "es_examples_vehicle.engine_sound.idle_volume", tips = "es_examples_vehicle.engine_sound.volume.tips")
     @ConfigNumber(range = {0f, 4f})
     public float idleVolume = 0.5f;
 
-    @Configurable(name = "es_examples.engine_sound.full_volume", tips = "es_examples.engine_sound.volume.tips")
+    @Configurable(name = "es_examples_vehicle.engine_sound.full_volume", tips = "es_examples_vehicle.engine_sound.volume.tips")
     @ConfigNumber(range = {0f, 4f})
     public float fullVolume = 1f;
 

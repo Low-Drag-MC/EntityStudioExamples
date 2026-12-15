@@ -1,0 +1,11 @@
+{
+  "engine": {
+    "subtitle": "subtitles.es_examples_vehicle.engine",
+    "sounds": [
+      {
+        "name": "es_examples_vehicle:engine",
+        "attenuation_distance": 24
+      }
+    ]
+  }
+}

@@ -17,36 +17,36 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 public class VehicleEngineSettings implements MovementSettings {
 
     public static final MovementSettingsType<VehicleEngineSettings> TYPE = MovementSettingsTypes.register(
-            "es_examples:vehicle_engine", VehicleEngineSettings.class, VehicleEngineSettings::new);
+            "es_examples_vehicle:vehicle_engine", VehicleEngineSettings.class, VehicleEngineSettings::new);
 
     /** RPM to torque; only its shape matters, the peak is scaled to {@link #maxTorque}. */
-    @Configurable(name = "es_examples.vehicle.engine.torque_curve",
-            tips = "es_examples.vehicle.engine.torque_curve.tips")
+    @Configurable(name = "es_examples_vehicle.engine.torque_curve",
+            tips = "es_examples_vehicle.engine.torque_curve.tips")
     public RichCurve torqueCurve = new RichCurve();
 
-    @Configurable(name = "es_examples.vehicle.engine.max_torque", tips = "es_examples.vehicle.engine.max_torque.tips")
+    @Configurable(name = "es_examples_vehicle.engine.max_torque", tips = "es_examples_vehicle.engine.max_torque.tips")
     @ConfigNumber(range = {0, 1000000}, wheel = 10)
     public float maxTorque = 300f;
 
-    @Configurable(name = "es_examples.vehicle.engine.max_rpm", tips = "es_examples.vehicle.engine.max_rpm.tips")
+    @Configurable(name = "es_examples_vehicle.engine.max_rpm", tips = "es_examples_vehicle.engine.max_rpm.tips")
     @ConfigNumber(range = {0, 100000}, wheel = 100)
     public float maxRPM = 4500f;
 
-    @Configurable(name = "es_examples.vehicle.engine.idle_rpm", tips = "es_examples.vehicle.engine.idle_rpm.tips")
+    @Configurable(name = "es_examples_vehicle.engine.idle_rpm", tips = "es_examples_vehicle.engine.idle_rpm.tips")
     @ConfigNumber(range = {0, 100000}, wheel = 50)
     public float engineIdleRPM = 1200f;
 
-    @Configurable(name = "es_examples.vehicle.engine.brake_effect",
-            tips = "es_examples.vehicle.engine.brake_effect.tips")
+    @Configurable(name = "es_examples_vehicle.engine.brake_effect",
+            tips = "es_examples_vehicle.engine.brake_effect.tips")
     @ConfigNumber(range = {0, 10}, wheel = 0.01)
     public float engineBrakeEffect = 0.05f;
 
-    @Configurable(name = "es_examples.vehicle.engine.rev_up_moi", tips = "es_examples.vehicle.engine.rev_up_moi.tips")
+    @Configurable(name = "es_examples_vehicle.engine.rev_up_moi", tips = "es_examples_vehicle.engine.rev_up_moi.tips")
     @ConfigNumber(range = {0.01, 1000}, wheel = 0.5)
     public float engineRevUpMOI = 5f;
 
-    @Configurable(name = "es_examples.vehicle.engine.rev_down_rate",
-            tips = "es_examples.vehicle.engine.rev_down_rate.tips")
+    @Configurable(name = "es_examples_vehicle.engine.rev_down_rate",
+            tips = "es_examples_vehicle.engine.rev_down_rate.tips")
     @ConfigNumber(range = {0, 100000}, wheel = 10)
     public float engineRevDownRate = 600f;
 
@@ -57,7 +57,7 @@ public class VehicleEngineSettings implements MovementSettings {
 
     @Override
     public String displayName() {
-        return "es_examples.vehicle.engine";
+        return "es_examples_vehicle.engine";
     }
 
     @Override

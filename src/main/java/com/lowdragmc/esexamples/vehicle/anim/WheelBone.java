@@ -10,11 +10,11 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  */
 public final class WheelBone {
 
-    @Configurable(name = "es_examples.wheel_controller.bone", tips = "es_examples.wheel_controller.bone.tips")
+    @Configurable(name = "es_examples_vehicle.wheel_controller.bone", tips = "es_examples_vehicle.wheel_controller.bone.tips")
     public BoneName bone = BoneName.EMPTY;
 
     /** Which wheel of the car's movement, counted from 0 in the order its wheels are listed. */
-    @Configurable(name = "es_examples.wheel_controller.wheel", tips = "es_examples.wheel_controller.wheel.tips")
+    @Configurable(name = "es_examples_vehicle.wheel_controller.wheel", tips = "es_examples_vehicle.wheel_controller.wheel.tips")
     public int wheel;
 
     /**
@@ -22,7 +22,7 @@ public final class WheelBone {
      * it, as a brake caliper: UE moves one bone per wheel, and has the caliper out of the car's model or rigged under
      * a bone that does not turn.
      */
-    @Configurable(name = "es_examples.wheel_controller.spin", tips = "es_examples.wheel_controller.spin.tips")
+    @Configurable(name = "es_examples_vehicle.wheel_controller.spin", tips = "es_examples_vehicle.wheel_controller.spin.tips")
     public boolean spin = true;
 
     public WheelBone() {}

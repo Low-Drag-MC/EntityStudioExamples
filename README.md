@@ -7,6 +7,17 @@ copy from.
 | --- | --- |
 | [The sports car](#the-sports-car) | A body the player gets into and drives: its own movement with two backends, seats, a prefab the player wears, an animation node of the mod's own, sound, lights, effects and a HUD |
 
+Each example stands alone and shares nothing with another, so one can be read, or copied out, by itself:
+
+| | |
+| --- | --- |
+| Code | `src/main/java/com/lowdragmc/esexamples/<example>/`, its tests and the code that made its files included |
+| Files | `src/main/resources/assets/es_examples_<example>/`: its prefabs, models, animations, effects, sounds and lang files |
+| Ids | `es_examples_<example>:…` for its prefabs, components, sounds and the rest; its text keys start `es_examples_<example>.` |
+| Tools | `tools/<example>/` |
+
+`ESExamples` only starts each example.
+
 ## The sports car
 
 A rear-wheel-drive car with five gears, made the way a mod would make one on EntityStudio: everything car-shaped is in
@@ -17,14 +28,14 @@ this mod, and EntityStudio is used only through what any mod can reach.
 1. Put a car down in front of you, either of the two:
 
    ```
-   /es spawn es_examples:vehicle/sports_car
-   /es spawn es_examples:vehicle/sports_car_physics
+   /es spawn es_examples_vehicle:sports_car
+   /es spawn es_examples_vehicle:sports_car_physics
    ```
 
 2. Wear the driver, the player's half of driving: the key to get in and out, the hands on the wheel and the dashboard.
 
    ```
-   /es mount @s driver es_examples:vehicle/driver
+   /es mount @s driver es_examples_vehicle:driver
    ```
 
    The hands need the built-in player on your body, which a new player wears already; otherwise
@@ -60,16 +71,21 @@ editor; both cars collide with them and are weighed by them.
 
 ### Where things are
 
+The code is in `com.lowdragmc.esexamples.vehicle`, the files in `assets/es_examples_vehicle/`.
+
 | | |
 | --- | --- |
-| `vehicle/VehicleMovementComponent` | The car's movement: engine, gearbox, differential, steering, wheels, suspension and tyres, run by the server and predicted by the driver |
-| `vehicle/sim/` | The car itself as plain Java, tested without a game |
-| `vehicle/VehiclePhysicsTarget`, `VehicleBody`, `VehicleSweep` | The physics backend's hold on the car's rigid body, how the car is weighed by it, and the other car's sweep of its boxes |
-| `vehicle/anim/WheelControllerNode` | An animation node of the mod's own: each wheel turned, steered and dropped as the movement has it |
+| `VehicleExample` | What the car registers, and where it starts |
+| `VehicleMovementComponent` | The car's movement: engine, gearbox, differential, steering, wheels, suspension and tyres, run by the server and predicted by the driver |
+| `sim/` | The car itself as plain Java, tested without a game |
+| `VehiclePhysicsTarget`, `VehicleBody`, `VehicleSweep` | The physics backend's hold on the car's rigid body, how the car is weighed by it, and the other car's sweep of its boxes |
+| `anim/WheelControllerNode` | An animation node of the mod's own: each wheel turned, steered and dropped as the movement has it |
 | `riding/` | Seats (who sits where, who drives, where they get out), the doors, and the driver the player wears |
-| `vehicle/*Component` | Input, lights, engine sound, tyre smoke and marks, hitting creatures, getting back on its wheels |
+| `*Component` | Input, lights, engine sound, tyre smoke and marks, hitting creatures, getting back on its wheels |
+| `client/` | The walk up to a door, and the wheel node's look in the editor |
 | `dev/` | The code that made the car's files: the import, the blueprints, the effects, the prefabs. Not in the jar |
-| `tools/sports_car/` | The Blender script that made the model, and the script that made the engine sound |
+| `test/` | Its GameTests, and the tests with a server and two clients |
+| `tools/vehicle/` | The Blender script that made the model, and the script that made the engine sound |
 
 ### Credits
 
@@ -77,7 +93,7 @@ The car is made from [CarConcept](https://github.com/KhronosGroup/glTF-Sample-As
 by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: rigged, fewer triangles, logos removed, materials
 made plain PBR, door, hood and trunk animations added. The engine sound is synthesised by
-`tools/sports_car/engine_sound.sh`.
+`tools/vehicle/engine_sound.sh`.
 
 ## Requirements
 
@@ -151,6 +167,8 @@ neoForge {
     }
 }
 ```
+
+This repository mounts every folder under `assets/` that way, one per example.
 
 In the dev run the folder shows in the editor's asset browser under your mod id, and saving a prefab or a scene offers
 it beside the game's own folder. A model imported into it keeps its copy and its import in

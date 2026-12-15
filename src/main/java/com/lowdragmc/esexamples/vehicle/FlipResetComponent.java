@@ -28,26 +28,26 @@ import org.joml.Vector3f;
  * mesh's up against world up below {@code FlipCheckMinDot} (-0.2) on two checks in a row, and the Reset Vehicle input
  * action, both calling {@code DoResetVehicle} (half a metre up, yaw kept).
  */
-@ScriptClass(category = "es_examples.vehicle")
+@ScriptClass(category = "es_examples_vehicle.vehicle")
 public class FlipResetComponent extends ESComponent {
 
-    public static final String TYPE = "es_examples:flip_reset";
+    public static final String TYPE = "es_examples_vehicle:flip_reset";
 
     private static final String RESET = "reset";
 
-    @Configurable(name = "es_examples.flip_reset.interval", tips = "es_examples.flip_reset.interval.tips")
+    @Configurable(name = "es_examples_vehicle.flip_reset.interval", tips = "es_examples_vehicle.flip_reset.interval.tips")
     @ConfigNumber(range = {0.25f, 60f})
     public float checkInterval = 3f;
 
-    @Configurable(name = "es_examples.flip_reset.min_up", tips = "es_examples.flip_reset.min_up.tips")
+    @Configurable(name = "es_examples_vehicle.flip_reset.min_up", tips = "es_examples_vehicle.flip_reset.min_up.tips")
     @ConfigNumber(range = {-1f, 1f})
     public float flippedBelow = -0.2f;
 
-    @Configurable(name = "es_examples.flip_reset.lift", tips = "es_examples.flip_reset.lift.tips")
+    @Configurable(name = "es_examples_vehicle.flip_reset.lift", tips = "es_examples_vehicle.flip_reset.lift.tips")
     @ConfigNumber(range = {0f, 8f})
     public float lift = 0.5f;
 
-    @Configurable(name = "es_examples.flip_reset.action", tips = "es_examples.flip_reset.action.tips")
+    @Configurable(name = "es_examples_vehicle.flip_reset.action", tips = "es_examples_vehicle.flip_reset.action.tips")
     @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
     private AssetRef resetAction = AssetRef.EMPTY;
 

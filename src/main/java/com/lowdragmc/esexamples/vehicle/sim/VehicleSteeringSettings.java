@@ -16,19 +16,19 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 public class VehicleSteeringSettings implements MovementSettings {
 
     public static final MovementSettingsType<VehicleSteeringSettings> TYPE = MovementSettingsTypes.register(
-            "es_examples:vehicle_steering", VehicleSteeringSettings.class, VehicleSteeringSettings::new);
+            "es_examples_vehicle:vehicle_steering", VehicleSteeringSettings.class, VehicleSteeringSettings::new);
 
-    @Configurable(name = "es_examples.vehicle.steering.type", tips = "es_examples.vehicle.steering.type.tips")
+    @Configurable(name = "es_examples_vehicle.steering.type", tips = "es_examples_vehicle.steering.type.tips")
     public SteeringType steeringType = SteeringType.ANGLE_RATIO;
 
-    @Configurable(name = "es_examples.vehicle.steering.angle_ratio",
-            tips = "es_examples.vehicle.steering.angle_ratio.tips")
+    @Configurable(name = "es_examples_vehicle.steering.angle_ratio",
+            tips = "es_examples_vehicle.steering.angle_ratio.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
     public float angleRatio = 0.7f;
 
     /** Forward speed in m/s to the share of steering available; scaled so its peak is 1. */
-    @Configurable(name = "es_examples.vehicle.steering.speed_curve",
-            tips = "es_examples.vehicle.steering.speed_curve.tips")
+    @Configurable(name = "es_examples_vehicle.steering.speed_curve",
+            tips = "es_examples_vehicle.steering.speed_curve.tips")
     public RichCurve steeringCurve = Curves.of(0f, 1f, 8.9408f, 0.8f, 26.8224f, 0.4f, 53.6448f, 0.3f);
 
     @Override
@@ -38,7 +38,7 @@ public class VehicleSteeringSettings implements MovementSettings {
 
     @Override
     public String displayName() {
-        return "es_examples.vehicle.steering";
+        return "es_examples_vehicle.steering";
     }
 
     @Override

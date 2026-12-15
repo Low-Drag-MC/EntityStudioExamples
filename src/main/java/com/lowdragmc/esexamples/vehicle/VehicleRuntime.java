@@ -67,7 +67,7 @@ import org.joml.Vector3f;
 public final class VehicleRuntime {
 
     /** Where the mover's blackboard holds it. */
-    public static final String KEY = "es_examples:vehicle";
+    public static final String KEY = "es_examples_vehicle:vehicle";
 
     /** Vanilla's ordinary ground, which a tyre's own grip is tuned for: friction 1. */
     private static final double ORDINARY_SLIPPERINESS = 0.6;

@@ -49,7 +49,7 @@ public final class VehicleIntent implements MoveIntentBlock {
             .build();
 
     public static final MoveIntentBlockType<VehicleIntent> TYPE =
-            MoveIntentBlocks.register("es_examples:vehicle", VehicleIntent::new, SCHEMA);
+            MoveIntentBlocks.register("es_examples_vehicle:vehicle", VehicleIntent::new, SCHEMA);
 
     /** The accelerator, 0 to 1. */
     public static final MoveInputField THROTTLE = level("throttle", 0f, 1f, b -> b.throttle, (b, v) -> b.throttle = v);

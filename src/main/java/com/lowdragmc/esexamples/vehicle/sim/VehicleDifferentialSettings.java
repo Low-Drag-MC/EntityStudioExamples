@@ -14,14 +14,14 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 public class VehicleDifferentialSettings implements MovementSettings {
 
     public static final MovementSettingsType<VehicleDifferentialSettings> TYPE = MovementSettingsTypes.register(
-            "es_examples:vehicle_differential", VehicleDifferentialSettings.class, VehicleDifferentialSettings::new);
+            "es_examples_vehicle:vehicle_differential", VehicleDifferentialSettings.class, VehicleDifferentialSettings::new);
 
-    @Configurable(name = "es_examples.vehicle.differential.type", tips = "es_examples.vehicle.differential.type.tips")
+    @Configurable(name = "es_examples_vehicle.differential.type", tips = "es_examples_vehicle.differential.type.tips")
     public DifferentialType differentialType = DifferentialType.REAR_WHEEL_DRIVE;
 
     /** Share of the torque going to the rear axle under all-wheel drive. */
-    @Configurable(name = "es_examples.vehicle.differential.front_rear_split",
-            tips = "es_examples.vehicle.differential.front_rear_split.tips")
+    @Configurable(name = "es_examples_vehicle.differential.front_rear_split",
+            tips = "es_examples_vehicle.differential.front_rear_split.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
     public float frontRearSplit = 0.5f;
 
@@ -32,7 +32,7 @@ public class VehicleDifferentialSettings implements MovementSettings {
 
     @Override
     public String displayName() {
-        return "es_examples.vehicle.differential";
+        return "es_examples_vehicle.differential";
     }
 
     @Override

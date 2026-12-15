@@ -21,15 +21,15 @@ import java.util.function.Supplier;
 public class VehicleWheelsSettings implements MovementSettings {
 
     public static final MovementSettingsType<VehicleWheelsSettings> TYPE = MovementSettingsTypes.register(
-            "es_examples:vehicle_wheels", VehicleWheelsSettings.class, VehicleWheelsSettings::new);
+            "es_examples_vehicle:vehicle_wheels", VehicleWheelsSettings.class, VehicleWheelsSettings::new);
 
-    @Configurable(name = "es_examples.vehicle.wheels.list", tips = "es_examples.vehicle.wheels.list.tips",
+    @Configurable(name = "es_examples_vehicle.wheels.list", tips = "es_examples_vehicle.wheels.list.tips",
             collapse = false)
     @ConfigList(configuratorMethod = "wheelRow", addDefaultMethod = "newWheel")
     public List<WheelSetup> wheels = new ArrayList<>();
 
     private Configurator wheelRow(Supplier<WheelSetup> getter, Consumer<WheelSetup> setter) {
-        return SetupRows.row("es_examples.vehicle.wheel", getter);
+        return SetupRows.row("es_examples_vehicle.wheel", getter);
     }
 
     /** A copy of the last wheel, so the second of a pair starts with the first's tuning; the defaults for the first. */
@@ -44,7 +44,7 @@ public class VehicleWheelsSettings implements MovementSettings {
 
     @Override
     public String displayName() {
-        return "es_examples.vehicle.wheels";
+        return "es_examples_vehicle.wheels";
     }
 
     @Override

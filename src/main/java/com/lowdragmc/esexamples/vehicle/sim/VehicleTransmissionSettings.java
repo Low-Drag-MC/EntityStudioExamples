@@ -17,42 +17,42 @@ import java.util.List;
 public class VehicleTransmissionSettings implements MovementSettings {
 
     public static final MovementSettingsType<VehicleTransmissionSettings> TYPE = MovementSettingsTypes.register(
-            "es_examples:vehicle_transmission", VehicleTransmissionSettings.class, VehicleTransmissionSettings::new);
+            "es_examples_vehicle:vehicle_transmission", VehicleTransmissionSettings.class, VehicleTransmissionSettings::new);
 
-    @Configurable(name = "es_examples.vehicle.transmission.automatic_gears",
-            tips = "es_examples.vehicle.transmission.automatic_gears.tips")
+    @Configurable(name = "es_examples_vehicle.transmission.automatic_gears",
+            tips = "es_examples_vehicle.transmission.automatic_gears.tips")
     public boolean automaticGears = true;
 
-    @Configurable(name = "es_examples.vehicle.transmission.final_ratio",
-            tips = "es_examples.vehicle.transmission.final_ratio.tips")
+    @Configurable(name = "es_examples_vehicle.transmission.final_ratio",
+            tips = "es_examples_vehicle.transmission.final_ratio.tips")
     @ConfigNumber(range = {0, 100}, wheel = 0.05)
     public float finalRatio = 3.08f;
 
-    @Configurable(name = "es_examples.vehicle.transmission.forward_gear_ratios",
-            tips = "es_examples.vehicle.transmission.forward_gear_ratios.tips")
+    @Configurable(name = "es_examples_vehicle.transmission.forward_gear_ratios",
+            tips = "es_examples_vehicle.transmission.forward_gear_ratios.tips")
     public List<Float> forwardGearRatios = new ArrayList<>(List.of(2.85f, 2.02f, 1.35f, 1.0f));
 
-    @Configurable(name = "es_examples.vehicle.transmission.reverse_gear_ratios",
-            tips = "es_examples.vehicle.transmission.reverse_gear_ratios.tips")
+    @Configurable(name = "es_examples_vehicle.transmission.reverse_gear_ratios",
+            tips = "es_examples_vehicle.transmission.reverse_gear_ratios.tips")
     public List<Float> reverseGearRatios = new ArrayList<>(List.of(2.86f));
 
-    @Configurable(name = "es_examples.vehicle.transmission.change_up_rpm",
-            tips = "es_examples.vehicle.transmission.change_up_rpm.tips")
+    @Configurable(name = "es_examples_vehicle.transmission.change_up_rpm",
+            tips = "es_examples_vehicle.transmission.change_up_rpm.tips")
     @ConfigNumber(range = {0, 100000}, wheel = 100)
     public float changeUpRPM = 4500f;
 
-    @Configurable(name = "es_examples.vehicle.transmission.change_down_rpm",
-            tips = "es_examples.vehicle.transmission.change_down_rpm.tips")
+    @Configurable(name = "es_examples_vehicle.transmission.change_down_rpm",
+            tips = "es_examples_vehicle.transmission.change_down_rpm.tips")
     @ConfigNumber(range = {0, 100000}, wheel = 100)
     public float changeDownRPM = 2000f;
 
-    @Configurable(name = "es_examples.vehicle.transmission.gear_change_time",
-            tips = "es_examples.vehicle.transmission.gear_change_time.tips")
+    @Configurable(name = "es_examples_vehicle.transmission.gear_change_time",
+            tips = "es_examples_vehicle.transmission.gear_change_time.tips")
     @ConfigNumber(range = {0, 10}, wheel = 0.05)
     public float gearChangeTime = 0.4f;
 
-    @Configurable(name = "es_examples.vehicle.transmission.efficiency",
-            tips = "es_examples.vehicle.transmission.efficiency.tips")
+    @Configurable(name = "es_examples_vehicle.transmission.efficiency",
+            tips = "es_examples_vehicle.transmission.efficiency.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.01)
     public float transmissionEfficiency = 0.9f;
 
@@ -63,7 +63,7 @@ public class VehicleTransmissionSettings implements MovementSettings {
 
     @Override
     public String displayName() {
-        return "es_examples.vehicle.transmission";
+        return "es_examples_vehicle.transmission";
     }
 
     @Override

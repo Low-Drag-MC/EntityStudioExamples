@@ -22,33 +22,33 @@ import org.jetbrains.annotations.Nullable;
  * <p>Each effect is an FX player on an object of its own where the tyre meets the ground, not on the wheel, which
  * turns. Drawn on each client from the car's movement, which every client has, so nothing is sent for it.
  */
-@ScriptClass(category = "es_examples.vehicle")
+@ScriptClass(category = "es_examples_vehicle.vehicle")
 public class TyreEffectsComponent extends ESComponent {
 
-    public static final String TYPE = "es_examples:tyre_effects";
+    public static final String TYPE = "es_examples_vehicle:tyre_effects";
 
     /** A slide this short is still the same slide: a tyre that grips for a frame does not start a new mark. */
     private static final float MARK_GRACE_SECONDS = 0.15f;
 
-    @Configurable(name = "es_examples.tyre_effects.wheel", tips = "es_examples.tyre_effects.wheel.tips")
+    @Configurable(name = "es_examples_vehicle.tyre_effects.wheel", tips = "es_examples_vehicle.tyre_effects.wheel.tips")
     @ConfigNumber(range = {0, 63})
     public int wheel = 0;
 
-    @Configurable(name = "es_examples.tyre_effects.smoke", tips = "es_examples.tyre_effects.smoke.tips")
+    @Configurable(name = "es_examples_vehicle.tyre_effects.smoke", tips = "es_examples_vehicle.tyre_effects.smoke.tips")
     private ESObjectRef smoke = new ESObjectRef();
 
-    @Configurable(name = "es_examples.tyre_effects.smoke_emitter", tips = "es_examples.tyre_effects.smoke_emitter.tips")
+    @Configurable(name = "es_examples_vehicle.tyre_effects.smoke_emitter", tips = "es_examples_vehicle.tyre_effects.smoke_emitter.tips")
     public String smokeEmitter = "smoke";
 
-    @Configurable(name = "es_examples.tyre_effects.max_smoke", tips = "es_examples.tyre_effects.max_smoke.tips")
+    @Configurable(name = "es_examples_vehicle.tyre_effects.max_smoke", tips = "es_examples_vehicle.tyre_effects.max_smoke.tips")
     @ConfigNumber(range = {0f, 20f})
     public float maxSmokeRate = 2f;
 
-    @Configurable(name = "es_examples.tyre_effects.full_smoke", tips = "es_examples.tyre_effects.full_smoke.tips")
+    @Configurable(name = "es_examples_vehicle.tyre_effects.full_smoke", tips = "es_examples_vehicle.tyre_effects.full_smoke.tips")
     @ConfigNumber(range = {0.1f, 50f})
     public float fullSmokeSlide = 8f;
 
-    @Configurable(name = "es_examples.tyre_effects.marks", tips = "es_examples.tyre_effects.marks.tips")
+    @Configurable(name = "es_examples_vehicle.tyre_effects.marks", tips = "es_examples_vehicle.tyre_effects.marks.tips")
     private ESObjectRef skidMarks = new ESObjectRef();
 
     private final transient WheelStatus status = new WheelStatus();

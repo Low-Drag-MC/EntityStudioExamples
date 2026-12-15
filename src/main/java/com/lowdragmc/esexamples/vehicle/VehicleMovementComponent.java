@@ -12,7 +12,6 @@ import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.PhysicsBodyTarget;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
-import com.lowdragmc.esexamples.ExampleTypes;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleAeroSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleArcadeSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleChassisSettings;
@@ -53,10 +52,10 @@ import org.jetbrains.annotations.Nullable;
  *     mode, so the mover's prediction, replay and correction carry it. The heading is compared to 4 degrees, as ES's
  *     rewinding physics compares a body's turn.
  */
-@ScriptClass(category = "es_examples.vehicle")
+@ScriptClass(category = "es_examples_vehicle.vehicle")
 public class VehicleMovementComponent extends MovementComponent {
 
-    public static final String TYPE = "es_examples:vehicle_movement";
+    public static final String TYPE = "es_examples_vehicle:vehicle_movement";
 
     /** How far apart the two ends' headings may be before the client is corrected, degrees. */
     public static final float HEADING_TOLERANCE = 4f;
@@ -77,7 +76,7 @@ public class VehicleMovementComponent extends MovementComponent {
     private final transient WheelStatus status = new WheelStatus();
 
     public static ESComponentType declare() {
-        return ESComponentType.of(TYPE, VehicleMovementComponent::new).category(ExampleTypes.VEHICLE_CATEGORY);
+        return ESComponentType.of(TYPE, VehicleMovementComponent::new).category(VehicleTypes.VEHICLE_CATEGORY);
     }
 
     @Override

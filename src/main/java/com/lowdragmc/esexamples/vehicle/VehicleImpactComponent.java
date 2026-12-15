@@ -22,25 +22,25 @@ import net.minecraft.world.entity.LivingEntity;
  * <p>The server's: health is. The damage is the driver's doing when there is one, so a kill is theirs and a mob turns
  * on them; with nobody driving, the car's own.
  */
-@ScriptClass(category = "es_examples.vehicle")
+@ScriptClass(category = "es_examples_vehicle.vehicle")
 public class VehicleImpactComponent extends ESComponent {
 
-    public static final String TYPE = "es_examples:vehicle_impact";
+    public static final String TYPE = "es_examples_vehicle:vehicle_impact";
 
-    @Configurable(name = "es_examples.vehicle_impact.min_speed", tips = "es_examples.vehicle_impact.min_speed.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_impact.min_speed", tips = "es_examples_vehicle.vehicle_impact.min_speed.tips")
     @ConfigNumber(range = {0f, 100f})
     public float minimumSpeed = 3f;
 
-    @Configurable(name = "es_examples.vehicle_impact.damage", tips = "es_examples.vehicle_impact.damage.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_impact.damage", tips = "es_examples_vehicle.vehicle_impact.damage.tips")
     @ConfigNumber(range = {0f, 100f})
     public float damagePerSpeed = 1f;
 
-    @Configurable(name = "es_examples.vehicle_impact.knockback", tips = "es_examples.vehicle_impact.knockback.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_impact.knockback", tips = "es_examples_vehicle.vehicle_impact.knockback.tips")
     @ConfigNumber(range = {0f, 10f})
     public float knockbackPerSpeed = 0.15f;
 
     /** A registered damage type id; empty, the driver's attack (a player's) or a plain hit. */
-    @Configurable(name = "es_examples.vehicle_impact.damage_type", tips = "es_examples.vehicle_impact.damage_type.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_impact.damage_type", tips = "es_examples_vehicle.vehicle_impact.damage_type.tips")
     public String damageType = "";
 
     private transient Subscription overlaps;

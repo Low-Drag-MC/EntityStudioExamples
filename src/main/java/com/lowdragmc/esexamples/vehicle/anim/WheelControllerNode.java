@@ -31,7 +31,7 @@ import org.joml.Matrix4f;
  */
 public final class WheelControllerNode extends SkeletalControlNode<WheelControllerNode.Bound> {
 
-    public static final String TYPE = "es_examples:wheel_controller";
+    public static final String TYPE = "es_examples_vehicle:wheel_controller";
 
     /** The options, as the editor saves them. */
     public static final String WHEELS = "wheels";

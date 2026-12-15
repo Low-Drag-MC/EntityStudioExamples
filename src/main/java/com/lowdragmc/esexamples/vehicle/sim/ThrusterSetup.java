@@ -13,18 +13,18 @@ import org.joml.Vector3f;
  */
 public final class ThrusterSetup {
 
-    @Configurable(name = "es_examples.vehicle.thruster.offset", tips = "es_examples.vehicle.thruster.offset.tips")
+    @Configurable(name = "es_examples_vehicle.thruster.offset", tips = "es_examples_vehicle.thruster.offset.tips")
     public Vector3f offset = new Vector3f();
 
     /** @implNote Unreal (1, 0, 0), forward. */
-    @Configurable(name = "es_examples.vehicle.thruster.axis", tips = "es_examples.vehicle.thruster.axis.tips")
+    @Configurable(name = "es_examples_vehicle.thruster.axis", tips = "es_examples_vehicle.thruster.axis.tips")
     public Vector3f thrustAxis = new Vector3f(0, 0, 1);
 
     /**
      * @implNote Unreal's value is newtons, multiplied by 100 into its internal unit
      *     (ChaosVehicleMovementComponent.cpp:1777).
      */
-    @Configurable(name = "es_examples.vehicle.thruster.max_force", tips = "es_examples.vehicle.thruster.max_force.tips")
+    @Configurable(name = "es_examples_vehicle.thruster.max_force", tips = "es_examples_vehicle.thruster.max_force.tips")
     @ConfigNumber(range = {0, 100000000}, wheel = 100)
     public float maxThrustForce = 1000f;
 

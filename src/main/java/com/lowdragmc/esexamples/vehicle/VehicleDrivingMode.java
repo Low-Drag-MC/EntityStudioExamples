@@ -56,7 +56,7 @@ import org.joml.Vector3d;
  */
 public class VehicleDrivingMode implements MovementMode {
 
-    public static final String ID = "es_examples:driving";
+    public static final String ID = "es_examples_vehicle:driving";
 
     /** Steps a tick, each {@link VehicleSimulation#STEP}. */
     static final int STEPS = 3;

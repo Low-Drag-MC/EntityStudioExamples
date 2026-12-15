@@ -20,70 +20,70 @@ import org.joml.Vector3f;
 public class VehicleChassisSettings implements MovementSettings {
 
     public static final MovementSettingsType<VehicleChassisSettings> TYPE = MovementSettingsTypes.register(
-            "es_examples:vehicle_chassis", VehicleChassisSettings.class, VehicleChassisSettings::new);
+            "es_examples_vehicle:vehicle_chassis", VehicleChassisSettings.class, VehicleChassisSettings::new);
 
-    @Configurable(name = "es_examples.vehicle.chassis.mass", tips = "es_examples.vehicle.chassis.mass.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.mass", tips = "es_examples_vehicle.chassis.mass.tips")
     @ConfigNumber(range = {1, 1000000}, wheel = 10)
     public float mass = 1500f;
 
-    @Configurable(name = "es_examples.vehicle.chassis.center_of_mass_override_enabled",
-            tips = "es_examples.vehicle.chassis.center_of_mass_override_enabled.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.center_of_mass_override_enabled",
+            tips = "es_examples_vehicle.chassis.center_of_mass_override_enabled.tips")
     public boolean centerOfMassOverrideEnabled = false;
 
-    @Configurable(name = "es_examples.vehicle.chassis.center_of_mass_override",
-            tips = "es_examples.vehicle.chassis.center_of_mass_override.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.center_of_mass_override",
+            tips = "es_examples_vehicle.chassis.center_of_mass_override.tips")
     public Vector3f centerOfMassOverride = new Vector3f();
 
     /** Per body-local axis (x left, y up, z forward). */
-    @Configurable(name = "es_examples.vehicle.chassis.inertia_tensor_scale",
-            tips = "es_examples.vehicle.chassis.inertia_tensor_scale.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.inertia_tensor_scale",
+            tips = "es_examples_vehicle.chassis.inertia_tensor_scale.tips")
     public Vector3f inertiaTensorScale = new Vector3f(1, 1, 1);
 
-    @Configurable(name = "es_examples.vehicle.chassis.width", tips = "es_examples.vehicle.chassis.width.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.width", tips = "es_examples_vehicle.chassis.width.tips")
     @ConfigNumber(range = {0.01, 100}, wheel = 0.05)
     public float chassisWidth = 1.8f;
 
-    @Configurable(name = "es_examples.vehicle.chassis.height", tips = "es_examples.vehicle.chassis.height.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.height", tips = "es_examples_vehicle.chassis.height.tips")
     @ConfigNumber(range = {0.01, 100}, wheel = 0.05)
     public float chassisHeight = 1.4f;
 
-    @Configurable(name = "es_examples.vehicle.chassis.drag_coefficient",
-            tips = "es_examples.vehicle.chassis.drag_coefficient.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.drag_coefficient",
+            tips = "es_examples_vehicle.chassis.drag_coefficient.tips")
     @ConfigNumber(range = {0, 10}, wheel = 0.01)
     public float dragCoefficient = 0.3f;
 
-    @Configurable(name = "es_examples.vehicle.chassis.downforce_coefficient",
-            tips = "es_examples.vehicle.chassis.downforce_coefficient.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.downforce_coefficient",
+            tips = "es_examples_vehicle.chassis.downforce_coefficient.tips")
     @ConfigNumber(range = {0, 10}, wheel = 0.01)
     public float downforceCoefficient = 0.3f;
 
-    @Configurable(name = "es_examples.vehicle.chassis.sleep_threshold",
-            tips = "es_examples.vehicle.chassis.sleep_threshold.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.sleep_threshold",
+            tips = "es_examples_vehicle.chassis.sleep_threshold.tips")
     @ConfigNumber(range = {0, 10}, wheel = 0.01)
     public float sleepThreshold = 0.1f;
 
-    @Configurable(name = "es_examples.vehicle.chassis.sleep_slope_limit",
-            tips = "es_examples.vehicle.chassis.sleep_slope_limit.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.sleep_slope_limit",
+            tips = "es_examples_vehicle.chassis.sleep_slope_limit.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.01)
     public float sleepSlopeLimit = 0.866f;
 
-    @Configurable(name = "es_examples.vehicle.chassis.suspension_enabled",
-            tips = "es_examples.vehicle.chassis.suspension_enabled.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.suspension_enabled",
+            tips = "es_examples_vehicle.chassis.suspension_enabled.tips")
     public boolean suspensionEnabled = true;
 
-    @Configurable(name = "es_examples.vehicle.chassis.wheel_friction_enabled",
-            tips = "es_examples.vehicle.chassis.wheel_friction_enabled.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.wheel_friction_enabled",
+            tips = "es_examples_vehicle.chassis.wheel_friction_enabled.tips")
     public boolean wheelFrictionEnabled = true;
 
-    @Configurable(name = "es_examples.vehicle.chassis.mechanical_sim_enabled",
-            tips = "es_examples.vehicle.chassis.mechanical_sim_enabled.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.mechanical_sim_enabled",
+            tips = "es_examples_vehicle.chassis.mechanical_sim_enabled.tips")
     public boolean mechanicalSimEnabled = true;
 
-    @Configurable(name = "es_examples.vehicle.chassis.legacy_wheel_friction_position",
-            tips = "es_examples.vehicle.chassis.legacy_wheel_friction_position.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.legacy_wheel_friction_position",
+            tips = "es_examples_vehicle.chassis.legacy_wheel_friction_position.tips")
     public boolean legacyWheelFrictionPosition = false;
 
-    @Configurable(name = "es_examples.vehicle.chassis.max_climb", tips = "es_examples.vehicle.chassis.max_climb.tips")
+    @Configurable(name = "es_examples_vehicle.chassis.max_climb", tips = "es_examples_vehicle.chassis.max_climb.tips")
     @ConfigNumber(range = {0, 2}, wheel = 0.05)
     public float maxClimb = 0.5f;
 
@@ -94,7 +94,7 @@ public class VehicleChassisSettings implements MovementSettings {
 
     @Override
     public String displayName() {
-        return "es_examples.vehicle.chassis";
+        return "es_examples_vehicle.chassis";
     }
 
     @Override

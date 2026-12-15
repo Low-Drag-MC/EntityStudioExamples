@@ -10,8 +10,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
-import com.lowdragmc.esexamples.riding.SeatComponent;
-import com.lowdragmc.esexamples.riding.Seats;
+import com.lowdragmc.esexamples.vehicle.riding.SeatComponent;
+import com.lowdragmc.esexamples.vehicle.riding.Seats;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.util.Mth;
 
@@ -28,38 +28,38 @@ import net.minecraft.util.Mth;
  * own code; this is that binding as a component, with the setters kept for whoever binds them differently. The held
  * levels are Unreal's {@code RawThrottleInput} and siblings, which keep their value until set again.
  */
-@ScriptClass(category = "es_examples.vehicle")
+@ScriptClass(category = "es_examples_vehicle.vehicle")
 public class VehicleInputComponent extends PlayerInputComponent {
 
-    public static final String TYPE = "es_examples:vehicle_input";
+    public static final String TYPE = "es_examples_vehicle:vehicle_input";
 
-    private static final String INPUT = "file(./ldlib2/assets/es_examples/vehicle/input/";
+    private static final String INPUT = "file(./ldlib2/assets/es_examples_vehicle/input/";
 
     public static ESComponentType declare() {
         return PlayerInputComponent.declare(TYPE, VehicleInputComponent::new);
     }
 
-    @Configurable(name = "es_examples.vehicle_input.throttle", tips = "es_examples.vehicle_input.throttle.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_input.throttle", tips = "es_examples_vehicle.vehicle_input.throttle.tips")
     @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
     private AssetRef throttleAction = AssetRef.of(INPUT + "throttle.es_input_action.nbt)");
 
-    @Configurable(name = "es_examples.vehicle_input.brake", tips = "es_examples.vehicle_input.brake.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_input.brake", tips = "es_examples_vehicle.vehicle_input.brake.tips")
     @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
     private AssetRef brakeAction = AssetRef.of(INPUT + "brake.es_input_action.nbt)");
 
-    @Configurable(name = "es_examples.vehicle_input.steering", tips = "es_examples.vehicle_input.steering.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_input.steering", tips = "es_examples_vehicle.vehicle_input.steering.tips")
     @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
     private AssetRef steeringAction = AssetRef.of(INPUT + "steering.es_input_action.nbt)");
 
-    @Configurable(name = "es_examples.vehicle_input.handbrake", tips = "es_examples.vehicle_input.handbrake.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_input.handbrake", tips = "es_examples_vehicle.vehicle_input.handbrake.tips")
     @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
     private AssetRef handbrakeAction = AssetRef.of(INPUT + "handbrake.es_input_action.nbt)");
 
-    @Configurable(name = "es_examples.vehicle_input.gear_up", tips = "es_examples.vehicle_input.gear.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_input.gear_up", tips = "es_examples_vehicle.vehicle_input.gear.tips")
     @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
     private AssetRef gearUpAction = AssetRef.EMPTY;
 
-    @Configurable(name = "es_examples.vehicle_input.gear_down", tips = "es_examples.vehicle_input.gear.tips")
+    @Configurable(name = "es_examples_vehicle.vehicle_input.gear_down", tips = "es_examples_vehicle.vehicle_input.gear.tips")
     @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
     private AssetRef gearDownAction = AssetRef.EMPTY;
 
@@ -69,8 +69,8 @@ public class VehicleInputComponent extends PlayerInputComponent {
      * as somebody's body, which they drive.
      */
     @Configurable(
-            name = "es_examples.vehicle_input.park_without_driver",
-            tips = "es_examples.vehicle_input.park_without_driver.tips")
+            name = "es_examples_vehicle.vehicle_input.park_without_driver",
+            tips = "es_examples_vehicle.vehicle_input.park_without_driver.tips")
     private boolean parkWithoutDriver = true;
 
     // the held levels

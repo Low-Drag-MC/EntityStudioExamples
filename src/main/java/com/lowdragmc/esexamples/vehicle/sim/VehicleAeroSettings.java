@@ -20,18 +20,18 @@ import java.util.function.Supplier;
 public class VehicleAeroSettings implements MovementSettings {
 
     public static final MovementSettingsType<VehicleAeroSettings> TYPE = MovementSettingsTypes.register(
-            "es_examples:vehicle_aero", VehicleAeroSettings.class, VehicleAeroSettings::new);
+            "es_examples_vehicle:vehicle_aero", VehicleAeroSettings.class, VehicleAeroSettings::new);
 
-    @Configurable(name = "es_examples.vehicle.aero.aerofoils", tips = "es_examples.vehicle.aero.aerofoils.tips")
+    @Configurable(name = "es_examples_vehicle.aero.aerofoils", tips = "es_examples_vehicle.aero.aerofoils.tips")
     @ConfigList(configuratorMethod = "aerofoilRow", addDefaultMethod = "newAerofoil")
     public List<AerofoilSetup> aerofoils = new ArrayList<>();
 
-    @Configurable(name = "es_examples.vehicle.aero.thrusters", tips = "es_examples.vehicle.aero.thrusters.tips")
+    @Configurable(name = "es_examples_vehicle.aero.thrusters", tips = "es_examples_vehicle.aero.thrusters.tips")
     @ConfigList(configuratorMethod = "thrusterRow", addDefaultMethod = "newThruster")
     public List<ThrusterSetup> thrusters = new ArrayList<>();
 
     private Configurator aerofoilRow(Supplier<AerofoilSetup> getter, Consumer<AerofoilSetup> setter) {
-        return SetupRows.row("es_examples.vehicle.aerofoil", getter);
+        return SetupRows.row("es_examples_vehicle.aerofoil", getter);
     }
 
     private AerofoilSetup newAerofoil() {
@@ -39,7 +39,7 @@ public class VehicleAeroSettings implements MovementSettings {
     }
 
     private Configurator thrusterRow(Supplier<ThrusterSetup> getter, Consumer<ThrusterSetup> setter) {
-        return SetupRows.row("es_examples.vehicle.thruster", getter);
+        return SetupRows.row("es_examples_vehicle.thruster", getter);
     }
 
     private ThrusterSetup newThruster() {
@@ -53,7 +53,7 @@ public class VehicleAeroSettings implements MovementSettings {
 
     @Override
     public String displayName() {
-        return "es_examples.vehicle.aero";
+        return "es_examples_vehicle.aero";
     }
 
     @Override

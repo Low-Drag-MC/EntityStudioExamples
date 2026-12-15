@@ -18,56 +18,56 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 public class VehicleInputSettings implements MovementSettings {
 
     public static final MovementSettingsType<VehicleInputSettings> TYPE = MovementSettingsTypes.register(
-            "es_examples:vehicle_input", VehicleInputSettings.class, VehicleInputSettings::new);
+            "es_examples_vehicle:vehicle_input", VehicleInputSettings.class, VehicleInputSettings::new);
 
-    @Configurable(name = "es_examples.vehicle.input.reverse_as_brake",
-            tips = "es_examples.vehicle.input.reverse_as_brake.tips")
+    @Configurable(name = "es_examples_vehicle.input.reverse_as_brake",
+            tips = "es_examples_vehicle.input.reverse_as_brake.tips")
     public boolean reverseAsBrake = true;
 
-    @Configurable(name = "es_examples.vehicle.input.throttle_as_brake",
-            tips = "es_examples.vehicle.input.throttle_as_brake.tips")
+    @Configurable(name = "es_examples_vehicle.input.throttle_as_brake",
+            tips = "es_examples_vehicle.input.throttle_as_brake.tips")
     public boolean throttleAsBrake = false;
 
-    @Configurable(name = "es_examples.vehicle.input.idle_brake_input",
-            tips = "es_examples.vehicle.input.idle_brake_input.tips")
+    @Configurable(name = "es_examples_vehicle.input.idle_brake_input",
+            tips = "es_examples_vehicle.input.idle_brake_input.tips")
     @ConfigNumber(range = {0, 1}, wheel = 0.05)
     public float idleBrakeInput = 0f;
 
-    @Configurable(name = "es_examples.vehicle.input.stop_threshold",
-            tips = "es_examples.vehicle.input.stop_threshold.tips")
+    @Configurable(name = "es_examples_vehicle.input.stop_threshold",
+            tips = "es_examples_vehicle.input.stop_threshold.tips")
     @ConfigNumber(range = {0, 100}, wheel = 0.05)
     public float stopThreshold = 0.1f;
 
-    @Configurable(name = "es_examples.vehicle.input.wrong_direction_threshold",
-            tips = "es_examples.vehicle.input.wrong_direction_threshold.tips")
+    @Configurable(name = "es_examples_vehicle.input.wrong_direction_threshold",
+            tips = "es_examples_vehicle.input.wrong_direction_threshold.tips")
     @ConfigNumber(range = {0, 100}, wheel = 0.1)
     public float wrongDirectionThreshold = 1f;
 
-    @Configurable(name = "es_examples.vehicle.input.throttle_rate",
-            tips = "es_examples.vehicle.input.throttle_rate.tips", subConfigurable = true)
+    @Configurable(name = "es_examples_vehicle.input.throttle_rate",
+            tips = "es_examples_vehicle.input.throttle_rate.tips", subConfigurable = true)
     public final InputRate throttleRate = new InputRate(6f, 10f, InputCurve.LINEAR);
 
-    @Configurable(name = "es_examples.vehicle.input.brake_rate", tips = "es_examples.vehicle.input.brake_rate.tips",
+    @Configurable(name = "es_examples_vehicle.input.brake_rate", tips = "es_examples_vehicle.input.brake_rate.tips",
             subConfigurable = true)
     public final InputRate brakeRate = new InputRate(6f, 10f, InputCurve.LINEAR);
 
-    @Configurable(name = "es_examples.vehicle.input.steering_rate",
-            tips = "es_examples.vehicle.input.steering_rate.tips", subConfigurable = true)
+    @Configurable(name = "es_examples_vehicle.input.steering_rate",
+            tips = "es_examples_vehicle.input.steering_rate.tips", subConfigurable = true)
     public final InputRate steeringRate = new InputRate(2.5f, 5f, InputCurve.SQUARED);
 
-    @Configurable(name = "es_examples.vehicle.input.handbrake_rate",
-            tips = "es_examples.vehicle.input.handbrake_rate.tips", subConfigurable = true)
+    @Configurable(name = "es_examples_vehicle.input.handbrake_rate",
+            tips = "es_examples_vehicle.input.handbrake_rate.tips", subConfigurable = true)
     public final InputRate handbrakeRate = new InputRate(12f, 12f, InputCurve.LINEAR);
 
-    @Configurable(name = "es_examples.vehicle.input.pitch_rate", tips = "es_examples.vehicle.input.pitch_rate.tips",
+    @Configurable(name = "es_examples_vehicle.input.pitch_rate", tips = "es_examples_vehicle.input.pitch_rate.tips",
             subConfigurable = true)
     public final InputRate pitchRate = new InputRate(6f, 10f, InputCurve.LINEAR);
 
-    @Configurable(name = "es_examples.vehicle.input.roll_rate", tips = "es_examples.vehicle.input.roll_rate.tips",
+    @Configurable(name = "es_examples_vehicle.input.roll_rate", tips = "es_examples_vehicle.input.roll_rate.tips",
             subConfigurable = true)
     public final InputRate rollRate = new InputRate(6f, 10f, InputCurve.LINEAR);
 
-    @Configurable(name = "es_examples.vehicle.input.yaw_rate", tips = "es_examples.vehicle.input.yaw_rate.tips",
+    @Configurable(name = "es_examples_vehicle.input.yaw_rate", tips = "es_examples_vehicle.input.yaw_rate.tips",
             subConfigurable = true)
     public final InputRate yawRate = new InputRate(6f, 10f, InputCurve.LINEAR);
 
@@ -78,7 +78,7 @@ public class VehicleInputSettings implements MovementSettings {
 
     @Override
     public String displayName() {
-        return "es_examples.vehicle.input";
+        return "es_examples_vehicle.input";
     }
 
     @Override

@@ -46,7 +46,7 @@ public final class VehicleMoveBlock implements MoveStateBlock {
             .build();
 
     public static final MoveStateBlockType<VehicleMoveBlock> TYPE =
-            MoveStateBlocks.register("es_examples:vehicle", VehicleMoveBlock::new, SCHEMA);
+            MoveStateBlocks.register("es_examples_vehicle:vehicle", VehicleMoveBlock::new, SCHEMA);
 
     /** The car's systems: engine, gearbox, controls, sleep, wheels. Sized to the car's wheels on its first tick. */
     public VehicleState sim = new VehicleState(0);
