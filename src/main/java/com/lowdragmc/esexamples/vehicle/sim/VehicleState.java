@@ -151,23 +151,19 @@ public final class VehicleState {
     }
 
     /**
-     * Whether everything the next step reads agrees with {@code o}: discrete values exactly, numbers within
-     * {@code tolerance} in their own units (rad/s, RPM, m, N...).
+     * Whether what the next tick reads before setting it agrees with {@code o} (the fields of the simulation part of a
+     * car's saved state): discrete values exactly, numbers within {@code tolerance} in their own units (rad/s, RPM,
+     * metres, newtons). What a step sets first (the engine's throttle and target, the gearbox's view of the engine,
+     * being airborne, the speed) is not compared.
      */
     public boolean matches(VehicleState o, double tolerance) {
-        if (wheels.length != o.wheels.length || engineFreeRunning != o.engineFreeRunning
-                || currentGear != o.currentGear || targetGear != o.targetGear
-                || allowedToChangeGear != o.allowedToChangeGear || requestedGear != o.requestedGear
-                || sleeping != o.sleeping || sleepCounter != o.sleepCounter || inAir != o.inAir
-                || wheelsOnGround != o.wheelsOnGround || allWheelsOnGround != o.allWheelsOnGround) {
+        if (wheels.length != o.wheels.length || currentGear != o.currentGear || targetGear != o.targetGear
+                || requestedGear != o.requestedGear || sleeping != o.sleeping || sleepCounter != o.sleepCounter) {
             return false;
         }
         if (!WheelState.near(engineOmega, o.engineOmega, tolerance)
                 || !WheelState.near(engineRPM, o.engineRPM, tolerance)
-                || !WheelState.near(engineThrottle, o.engineThrottle, tolerance)
-                || !WheelState.near(engineTargetSpeed, o.engineTargetSpeed, tolerance)
                 || !WheelState.near(gearChangeTime, o.gearChangeTime, tolerance)
-                || !WheelState.near(transmissionEngineRPM, o.transmissionEngineRPM, tolerance)
                 || !WheelState.near(throttleInput, o.throttleInput, tolerance)
                 || !WheelState.near(brakeInput, o.brakeInput, tolerance)
                 || !WheelState.near(steeringInput, o.steeringInput, tolerance)
@@ -175,8 +171,7 @@ public final class VehicleState {
                 || !WheelState.near(pitchInput, o.pitchInput, tolerance)
                 || !WheelState.near(rollInput, o.rollInput, tolerance)
                 || !WheelState.near(yawInput, o.yawInput, tolerance)
-                || !WheelState.near(prevSteeringInput, o.prevSteeringInput, tolerance)
-                || !WheelState.near(forwardSpeed, o.forwardSpeed, tolerance)) {
+                || !WheelState.near(prevSteeringInput, o.prevSteeringInput, tolerance)) {
             return false;
         }
         for (int i = 0; i < wheels.length; i++) {

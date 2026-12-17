@@ -10,6 +10,9 @@ import static com.lowdragmc.esexamples.vehicle.test.VehicleGameTest.car;
 import static com.lowdragmc.esexamples.vehicle.test.VehicleGameTest.input;
 import static com.lowdragmc.esexamples.vehicle.test.VehicleGameTest.mover;
 
+import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
@@ -18,10 +21,15 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.PhysicsBodyTarget;
 import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.esexamples.ESExamples;
 import com.lowdragmc.esexamples.test.ExampleTests;
+import com.lowdragmc.esexamples.vehicle.VehicleInputComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleMoveBlock;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
+import com.lowdragmc.esexamples.vehicle.riding.SeatComponent;
+import com.lowdragmc.esexamples.vehicle.riding.SeatLibrary;
+import com.lowdragmc.esexamples.vehicle.riding.Seats;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
@@ -30,18 +38,25 @@ import com.lowdragmc.minebox3d.physics.Geometry;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * The car and the level's rigid bodies, on both backends. A car the physics moves drives on its wheels, climbs a slab,
@@ -87,6 +102,236 @@ public final class VehiclePhysicsGameTest {
                     car.getY() - ground(helper), 0.25);
             finish(helper);
         });
+    }
+
+    /** Once the level has stepped, the car's entity is where its body is and its mover turned as its body is. */
+    @GameTest(template = "empty", batch = "es_examples_physics_car_follows", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCarInThePhysicsIsWhereTheStepsLeftItsBody(GameTestHelper helper) {
+        StudioEntity car = physicsCar(helper);
+        if (car == null) {
+            return;
+        }
+        Vec3 start = car.position();
+        VehicleInputComponent input = input(car);
+        input.setThrottleInput(0.6f);
+        input.setSteeringInput(1f);
+        // the most off its body, and the most turned off it, both after the level's tick (its steps included)
+        double[] off = new double[2];
+        // added up tick by tick, as VehicleGameTest's turn is
+        float[] turned = {0f, Float.NaN};
+        helper.onEachTick(() -> {
+            VehicleMovementComponent mover = mover(car);
+            if (!mover.movesInThePhysics()) {
+                return;
+            }
+            Body body = body(mover);
+            Vector3d at = body.position(new Vector3d());
+            off[0] = Math.max(off[0], car.position().distanceTo(new Vec3(at.x, at.y, at.z)));
+            float yaw = mover.state().yaw;
+            off[1] = Math.max(off[1], Math.abs(MovementUtils.wrapDegrees(bodyYaw(mover) - yaw)));
+            if (!Float.isNaN(turned[1])) {
+                turned[0] += MovementUtils.wrapDegrees(yaw - turned[1]);
+            }
+            turned[1] = yaw;
+        });
+        helper.runAfterDelay(50, () -> {
+            double went = car.position().distanceTo(start);
+            ESExamples.LOGGER.info("[es_examples] the car drove {} and turned {}, at most {} off its body and {}"
+                    + " degrees turned off it after the steps", went, turned[0], off[0], off[1]);
+            assertTrue(helper, "drove: " + went, went > 2);
+            assertTrue(helper, "turned: " + turned[0], turned[0] > 20f);
+            assertTrue(helper, "its entity where its body is: at most " + off[0] + " off it", off[0] < 1.0E-6);
+            assertTrue(helper, "turned as its body is: at most " + off[1] + " degrees off it", off[1] < 0.01);
+            finish(helper);
+        });
+    }
+
+    /**
+     * Put where its body is between ticks, the car carries its rider there too, and its next tick reads the move as its
+     * own ({@code x - xo} is how far the steps before took its body), as a seat asks how fast the car goes.
+     */
+    @GameTest(template = "empty", batch = "es_examples_physics_car_carries", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCarInThePhysicsCarriesItsRiderAndReadsItsMove(GameTestHelper helper) {
+        if (noPhysics(helper)) {
+            return;
+        }
+        // a passenger's seat beside the middle; no driver's, so the setters drive it
+        StudioEntity car = car(helper, 0f, mover -> mover.setRigidBodies(RigidBodyInteraction.PHYSICS), root -> {
+            ESObject seated = new ESObject("Seat");
+            seated.transform().setLocalPosition(new Vector3f(0.4f, 0.5f, 0f), false);
+            seated.addComponent(new SeatComponent());
+            root.addChild(seated);
+        });
+        Pig rider = ExampleTests.pig(helper, new BlockPos(2, GROUND, 2));
+        assertTrue(helper, "seated", SeatLibrary.getIn(rider, car, null) && SeatLibrary.getSeat(rider) != null);
+        Vec3 start = car.position();
+        VehicleInputComponent input = input(car);
+        input.setThrottleInput(0.6f);
+        input.setSteeringInput(1f);
+        // the most off its seat after the level's tick; the body's place after the last two: [x, z] then, [x, z] before
+        double[] offTheSeat = {0};
+        double[] bodyAt = {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
+        long seatedAt = helper.getTick();
+        helper.onEachTick(() -> {
+            VehicleMovementComponent mover = mover(car);
+            SeatComponent seat = SeatLibrary.getSeat(rider);
+            // in the tick it got in, the level has not seated it yet
+            if (!mover.movesInThePhysics() || seat == null || helper.getTick() == seatedAt) {
+                return;
+            }
+            Vec3 feet = Seats.seatedFeet(seat, car, rider, Seats.facingOf(seat));
+            offTheSeat[0] = Math.max(offTheSeat[0], rider.position().distanceTo(feet));
+            Vector3d at = body(mover).position(new Vector3d());
+            bodyAt[2] = bodyAt[0];
+            bodyAt[3] = bodyAt[1];
+            bodyAt[0] = at.x;
+            bodyAt[1] = at.z;
+        });
+        // ticks read, the furthest one read, the most it read off the steps' move
+        double[] read = new double[3];
+        Consumer<EntityTickEvent.Post> afterItsTick = event -> {
+            if (event.getEntity() != car || Double.isNaN(bodyAt[2])) {
+                return;
+            }
+            double readX = car.getX() - car.xo;
+            double readZ = car.getZ() - car.zo;
+            read[0]++;
+            read[1] = Math.max(read[1], Math.hypot(readX, readZ));
+            read[2] = Math.max(read[2], Math.hypot(readX - (bodyAt[0] - bodyAt[2]), readZ - (bodyAt[1] - bodyAt[3])));
+        };
+        // after its trees ran (ESEntityTicker): what its tick leaves for its riders' and the rest of the level's
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, EntityTickEvent.Post.class, afterItsTick);
+        helper.runAfterDelay(50, () -> {
+            NeoForge.EVENT_BUS.unregister(afterItsTick);
+            double went = car.position().distanceTo(start);
+            ESExamples.LOGGER.info("[es_examples] the car drove {} with a rider at most {} off its seat after the"
+                    + " steps; over {} tick(s) it read a move of at most {} a tick, at most {} off what the steps before"
+                    + " had moved its body", went, offTheSeat[0], (int) read[0], read[1], read[2]);
+            rider.stopRiding();
+            rider.discard();
+            assertTrue(helper, "drove: " + went, went > 2);
+            assertTrue(helper, "its rider where its seat puts it: at most " + offTheSeat[0] + " off it",
+                    offTheSeat[0] < 1.0E-6);
+            assertTrue(helper, "read its move in its ticks: " + read[0], read[0] > 40);
+            assertTrue(helper, "read a move: at most " + read[1] + " a tick", read[1] > 0.1);
+            assertTrue(helper, "the steps' move: at most " + read[2] + " off it", read[2] < 1.0E-9);
+            finish(helper);
+        });
+    }
+
+    /**
+     * Moved by something else after its tick and before the steps, it stays there; its next tick takes the body along.
+     */
+    @GameTest(template = "empty", batch = "es_examples_physics_car_shoved", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCarMovedAfterItsTickBeforeTheStepsStaysThere(GameTestHelper helper) {
+        StudioEntity car = physicsCar(helper);
+        if (car == null) {
+            return;
+        }
+        input(car).setThrottleInput(0.6f);
+        boolean[] put = new boolean[2];
+        Vec3[] there = new Vec3[1];
+        // after the level's tick that put it: the car off where it was put; a tick later, its body (across)
+        double[] off = {Double.NaN, Double.NaN};
+        helper.onEachTick(() -> {
+            if (put[1] && Double.isNaN(off[0])) {
+                off[0] = car.position().distanceTo(there[0]);
+            } else if (put[1] && Double.isNaN(off[1])) {
+                Vector3d at = body(mover(car)).position(new Vector3d());
+                off[1] = Math.hypot(at.x - there[0].x, at.z - there[0].z);
+            }
+        });
+        // after its mover's tick, in the level's tick, before the steps
+        Consumer<EntityTickEvent.Post> afterItsTick = event -> {
+            if (event.getEntity() == car && put[0] && !put[1]) {
+                put[1] = true;
+                there[0] = car.position().add(-2, 0, 0);
+                car.teleportTo(there[0].x, there[0].y, there[0].z);
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, EntityTickEvent.Post.class, afterItsTick);
+        helper.runAfterDelay(20, () -> put[0] = true);
+        helper.runAfterDelay(30, () -> {
+            NeoForge.EVENT_BUS.unregister(afterItsTick);
+            ESExamples.LOGGER.info("[es_examples] the car put 2 aside after its tick: the steps left it {} off there;"
+                    + " its body a tick later {} off", off[0], off[1]);
+            assertTrue(helper, "where it was put after the steps: " + off[0] + " off it", off[0] < 1.0E-9);
+            assertTrue(helper, "its body taken there: " + off[1] + " off it", off[1] < 0.6);
+            finish(helper);
+        });
+    }
+
+    /** Turned by a script after its tick and before the steps, it stays turned; its next tick turns the body along. */
+    @GameTest(template = "empty", batch = "es_examples_physics_car_turned_aside", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCarTurnedAfterItsTickBeforeTheStepsStaysTurned(GameTestHelper helper) {
+        turnedAfterItsTick(helper, false);
+    }
+
+    /** As {@link #aCarTurnedAfterItsTickBeforeTheStepsStaysTurned}, its state's own turn changed (a save poured in). */
+    @GameTest(template = "empty", batch = "es_examples_physics_car_state_turned", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCarWhoseStateIsTurnedAfterItsTickStaysTurned(GameTestHelper helper) {
+        turnedAfterItsTick(helper, true);
+    }
+
+    private static void turnedAfterItsTick(GameTestHelper helper, boolean itsState) {
+        StudioEntity car = physicsCar(helper);
+        if (car == null) {
+            return;
+        }
+        input(car).setThrottleInput(0.6f);
+        boolean[] turn = new boolean[2];
+        float[] to = {Float.NaN};
+        // after the level's tick that turned it: how far off the turn it is; a tick later, its body
+        double[] off = {Double.NaN, Double.NaN};
+        helper.onEachTick(() -> {
+            if (turn[1] && Double.isNaN(off[0])) {
+                VehicleMovementComponent mover = mover(car);
+                float yaw = itsState ? yawOf(mover.state().block(VehicleMoveBlock.TYPE)) : mover.state().yaw;
+                off[0] = Math.abs(MovementUtils.wrapDegrees(yaw - to[0]));
+            } else if (turn[1] && Double.isNaN(off[1])) {
+                off[1] = Math.abs(MovementUtils.wrapDegrees(bodyYaw(mover(car)) - to[0]));
+            }
+        });
+        Consumer<EntityTickEvent.Post> afterItsTick = event -> {
+            if (event.getEntity() == car && turn[0] && !turn[1]) {
+                turn[1] = true;
+                MoveState state = mover(car).state();
+                to[0] = MovementUtils.wrapDegrees(state.yaw + 90);
+                if (itsState) {
+                    Quaternionf q = Orientation.toQuaternion(to[0], state.pitch, state.roll, new Quaternionf());
+                    state.block(VehicleMoveBlock.TYPE).rotation.set(q.x, q.y, q.z, q.w);
+                } else {
+                    state.yaw = to[0];
+                }
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, EntityTickEvent.Post.class, afterItsTick);
+        helper.runAfterDelay(20, () -> turn[0] = true);
+        helper.runAfterDelay(30, () -> {
+            NeoForge.EVENT_BUS.unregister(afterItsTick);
+            ESExamples.LOGGER.info("[es_examples] the car turned 90 after its tick{}: the steps left it {} degrees off"
+                    + " that; its body a tick later {} off", itsState ? " (its state)" : "", off[0], off[1]);
+            assertTrue(helper, "turned as it was after the steps: " + off[0] + " off it", off[0] < 1.0E-3);
+            assertTrue(helper, "its body turned along: " + off[1] + " off it", off[1] < 3);
+            finish(helper);
+        });
+    }
+
+    private static float yawOf(VehicleMoveBlock block) {
+        Quaternionf turn = new Quaternionf(
+                (float) block.rotation.x, (float) block.rotation.y, (float) block.rotation.z, (float) block.rotation.w);
+        return Orientation.yawPitchRollOf(turn, new Vector3f()).x;
+    }
+
+    /** The car's yaw as its body is turned: the body faces the other way (VehicleBody). */
+    private static float bodyYaw(VehicleMovementComponent mover) {
+        Quaternionf carTurn = body(mover).rotation(new Quaternionf()).mul(new Quaternionf().rotationY((float) Math.PI));
+        return Orientation.yawPitchRollOf(carTurn, new Vector3f()).x;
     }
 
     /** Put down facing west, it stays facing west: its first frames take its turn from its body, not from nothing. */
@@ -224,7 +469,7 @@ public final class VehiclePhysicsGameTest {
             assertTrue(helper, "the loaded body has the car's mover", back instanceof VehicleMovementComponent);
             VehicleMoveBlock after = back.state().peek(VehicleMoveBlock.TYPE);
             assertTrue(helper, "and its state", after != null);
-            assertTrue(helper, "every number of it, exactly", before.matches(after));
+            assertTrue(helper, "every number its next tick reads, exactly", before.matches(after));
             assertEq(helper, "where it was", at, loaded.position());
             helper.runAfterDelay(10, () -> {
                 VehicleMovementComponent going = (VehicleMovementComponent) ESEntityRuntime.mover(loaded);

@@ -217,6 +217,7 @@ public final class VehicleSimulation {
 
         double throttle = throttleRaw;
         double brake = brakeRaw;
+        boolean brakePressed = true;
         if (in.reverseAsBrake) {
             if (throttleRaw > 0) {
                 if (in.throttleAsBrake && forwardSpeed < -in.wrongDirectionThreshold) {
@@ -243,6 +244,7 @@ public final class VehicleSimulation {
             if (brakeRaw < SMALL_NUMBER && throttleRaw < SMALL_NUMBER && forwardSpeed < in.stopThreshold
                     && forwardSpeed > -in.stopThreshold) {
                 brake = 1;
+                brakePressed = false;
             }
         }
 
@@ -254,7 +256,7 @@ public final class VehicleSimulation {
         st.yawInput = in.yawRate.interp(dt, st.yawInput, clamp(raw.yaw, -1, 1));
         st.handbrakeInput = in.handbrakeRate.interp(dt, st.handbrakeInput, raw.handbrake ? 1 : 0);
 
-        processSleeping(st, body, gravity);
+        processSleeping(st, body, gravity, brakePressed);
 
         out.throttle = in.throttleRate.apply(st.throttleInput);
         out.brake = in.brakeRate.apply(st.brakeInput);
@@ -286,13 +288,18 @@ public final class VehicleSimulation {
      * Falls asleep after {@link #SLEEP_COUNTER_THRESHOLD} calm updates on level enough ground with every wheel loaded
      * and the body nearly still; any input wakes it.
      *
+     * @param brakePressed whether the brake this update is the driver's, not the one a car stopped with no keys down
+     *     holds itself by
      * @implNote {@code ProcessSleeping}, ChaosVehicleMovementComponent.cpp:1366-1429, reading the smoothed inputs
      *     before their curves as {@code PreTickGT} passes them (913-940). As in Unreal, steering wakes on a change of
-     *     either sign but the other axes only when positive, and the counter is not reset by a fast update.
+     *     either sign but the other axes only when positive, and the counter is not reset by a fast update. Not as
+     *     Unreal: the brake a stopped car holds itself by with reverse-as-brake off (1182-1186) does not keep it
+     *     awake; there it does, and such a car never sleeps. Unreal's own like brake for reverse-as-brake on is
+     *     commented out (1162-1167) for toggling sleep back off.
      */
-    private void processSleeping(VehicleState st, BodyState body, Vector3dc gravity) {
+    private void processSleeping(VehicleState st, BodyState body, Vector3dc gravity, boolean brakePressed) {
         double tol = CONTROL_INPUT_WAKE_TOLERANCE;
-        boolean pressed = st.throttleInput >= tol || st.brakeInput >= tol
+        boolean pressed = st.throttleInput >= tol || (brakePressed && st.brakeInput >= tol)
                 || Math.abs(st.steeringInput - st.prevSteeringInput) >= tol || st.rollInput >= tol
                 || st.pitchInput >= tol || st.yawInput >= tol;
         st.prevSteeringInput = st.steeringInput;

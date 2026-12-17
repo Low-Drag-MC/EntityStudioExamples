@@ -270,7 +270,9 @@ public class VehicleMovementComponent extends MovementComponent {
 
     /**
      * Everything about wheel {@code wheel} as of the car's last tick, into {@code out}: contact, suspension, slip, the
-     * torques, its turn and spin. Out of range, a wheel in the air with everything at rest.
+     * torques, its turn and spin. Out of range, a wheel in the air with everything at rest. A car loaded asleep steps
+     * nothing until it wakes, and what a save leaves out (the spring's force, the brake torque, ABS, where the probe
+     * hit, the ground's grip) is not worked out again till then: it reads as its first tick found it, or at rest.
      */
     public WheelStatus getWheelState(int wheel, WheelStatus out) {
         VehicleState st = vehicleState();

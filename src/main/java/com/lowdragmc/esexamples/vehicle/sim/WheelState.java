@@ -133,31 +133,27 @@ public final class WheelState {
     }
 
     /**
-     * Whether the state that the next step reads agrees with {@code o} to within {@code tolerance} (absolute, in each
-     * field's own unit). What a step only outputs (forces, slip angle, the probe hit) is not compared: it is rebuilt
-     * from the rest before anything reads it.
+     * Whether what the next tick reads before setting it agrees with {@code o} to within {@code tolerance} (absolute,
+     * in each field's own unit): the fields of the simulation part of a car's saved state. What a step sets before
+     * reading it (torques from the controls, loads, steer, forces, slip) is not compared: a step makes it again first.
      */
     public boolean matches(WheelState o, double tolerance) {
-        if (engineBraking != o.engineBraking || inContact != o.inContact || averagingCount != o.averagingCount
-                || averagingNum != o.averagingNum) {
+        if (inContact != o.inContact || averagingCount != o.averagingCount || averagingNum != o.averagingNum
+                || hit.blockingHit != o.hit.blockingHit) {
             return false;
         }
         if (!near(omega, o.omega, tolerance) || !near(angularPosition, o.angularPosition, tolerance)
-                || !near(steeringAngle, o.steeringAngle, tolerance) || !near(driveTorque, o.driveTorque, tolerance)
-                || !near(brakeTorque, o.brakeTorque, tolerance)
+                || !near(driveTorque, o.driveTorque, tolerance)
                 || !near(externalDriveTorque, o.externalDriveTorque, tolerance)
-                || !near(externalBrakeTorque, o.externalBrakeTorque, tolerance) || !near(load, o.load, tolerance)
-                || !near(surfaceFriction, o.surfaceFriction, tolerance)
-                || !near(massPerWheel, o.massPerWheel, tolerance)
+                || !near(externalBrakeTorque, o.externalBrakeTorque, tolerance)
                 || !near(groundSpeedLong, o.groundSpeedLong, tolerance)
-                || !near(groundSpeedLat, o.groundSpeedLat, tolerance)
                 || !near(displacementInput, o.displacementInput, tolerance)
                 || !near(springDisplacement, o.springDisplacement, tolerance)
                 || !near(lastDisplacement, o.lastDisplacement, tolerance)
-                || !near(suspensionOffset, o.suspensionOffset, tolerance)) {
+                || !near(hit.distance, o.hit.distance, tolerance)) {
             return false;
         }
-        for (int i = 0; i < averaging.length; i++) {
+        for (int i = 0; i < averagingNum; i++) {
             if (!near(averaging[i], o.averaging[i], tolerance)) {
                 return false;
             }

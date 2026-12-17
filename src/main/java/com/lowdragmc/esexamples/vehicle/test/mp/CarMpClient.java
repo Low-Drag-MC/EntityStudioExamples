@@ -12,12 +12,15 @@ import com.lowdragmc.esexamples.vehicle.riding.Seats;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.EventPriority;
@@ -75,8 +78,11 @@ public final class CarMpClient {
         ClientKeys.clearOverrides();
     }
 
-    /** The reads still waiting for their tick: a scenario that timed out first lets go of them ({@link #stopReading}). */
-    private static final List<Consumer<ClientTickEvent.Post>> READING = new ArrayList<>();
+    /**
+     * The reads still waiting for their tick, and those made every tick: a scenario that timed out first lets go of
+     * them ({@link #stopReading}).
+     */
+    private static final List<Consumer<? extends ClientTickEvent>> READING = new ArrayList<>();
 
     /**
      * Puts {@code read} under {@code key} once, at the end of the first client tick {@code when} holds. A step's check
@@ -99,6 +105,74 @@ public final class CarMpClient {
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, ClientTickEvent.Post.class, listener);
     }
 
+    /**
+     * Adds {@code read} to {@code into} at the end of every client tick, last of all: after the level's physics has
+     * stepped (MineBox3D steps a client's at the tick's end too). Until the handle returned is run, or
+     * {@link #stopReading}.
+     */
+    public static <T> Runnable everyTickAfterThePhysics(TestContext ctx, Function<TestContext, T> read, List<T> into) {
+        Consumer<ClientTickEvent.Post> listener = event -> into.add(read.apply(ctx));
+        READING.add(listener);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, ClientTickEvent.Post.class, listener);
+        return () -> {
+            NeoForge.EVENT_BUS.unregister(listener);
+            READING.remove(listener);
+        };
+    }
+
+    /** As {@link #everyTickAfterThePhysics}, first of every client tick's start: what the frames since drew between. */
+    public static <T> Runnable everyTickAsItStarts(TestContext ctx, Function<TestContext, T> read, List<T> into) {
+        Consumer<ClientTickEvent.Pre> listener = event -> into.add(read.apply(ctx));
+        READING.add(listener);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, ClientTickEvent.Pre.class, listener);
+        return () -> {
+            NeoForge.EVENT_BUS.unregister(listener);
+            READING.remove(listener);
+        };
+    }
+
+    /**
+     * What the frames since the last tick drew {@code car} and this client's player between (old position, then
+     * position, each), and how often this client's physics has run again; null without both.
+     */
+    @Nullable
+    public static double[] drawnBetween(TestContext ctx, @Nullable Entity car) {
+        LocalPlayer player = ctx.mc().player;
+        LevelPhysics physics = ctx.mc().level == null ? null : LevelPhysics.existing(ctx.mc().level);
+        if (car == null || player == null) {
+            return null;
+        }
+        return new double[] {
+            car.xo, car.yo, car.zo, car.getX(), car.getY(), car.getZ(),
+            player.xo, player.yo, player.zo, player.getX(), player.getY(), player.getZ(),
+            physics == null ? -1 : physics.rewind().resimulations()
+        };
+    }
+
+    /**
+     * The most one of {@link #drawnBetween}'s two (from {@code at}) was drawn from elsewhere than where the tick before
+     * had drawn it to, and over how many ticks: {@code [most, compared]}. Not across a run again, whose jump its visual
+     * offset carries instead.
+     */
+    public static double[] drawnJumps(List<double[]> drawn, int at) {
+        double most = 0;
+        int compared = 0;
+        for (int i = 1; i < drawn.size(); i++) {
+            double[] before = drawn.get(i - 1);
+            double[] now = drawn.get(i);
+            if (before == null || now == null || before[12] != now[12]) {
+                continue;
+            }
+            compared++;
+            most = Math.max(
+                    most,
+                    Math.sqrt(Mth.square(now[at] - before[at + 3])
+                            + Mth.square(now[at + 1] - before[at + 4])
+                            + Mth.square(now[at + 2] - before[at + 5])));
+        }
+        return new double[] {most, compared};
+    }
+
     /** Lets go of every read still waiting. */
     public static void stopReading() {
         READING.forEach(NeoForge.EVENT_BUS::unregister);
@@ -117,7 +191,7 @@ public final class CarMpClient {
     @Nullable
     public static String prompt(TestContext ctx, @Nullable Entity car, String door) {
         SeatEntryComponent entry = null;
-        for (SeatEntryComponent each : car == null ? java.util.List.<SeatEntryComponent>of() : Seats.entriesOf(car)) {
+        for (SeatEntryComponent each : car == null ? List.<SeatEntryComponent>of() : Seats.entriesOf(car)) {
             if (each.owner() != null && each.owner().name().equals(door)) {
                 entry = each;
             }

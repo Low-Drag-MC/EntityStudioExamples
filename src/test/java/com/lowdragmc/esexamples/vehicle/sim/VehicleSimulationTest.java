@@ -361,6 +361,30 @@ class VehicleSimulationTest {
     }
 
     @Test
+    void withoutReverseAsBrakeAStoppedCarSleepsOnItsBrakeAndWakesOnTheBrakeKey() {
+        VehicleConfig config = TestCars.sportsCar(SweepShape.RAYCAST);
+        config.input.reverseAsBrake = false;
+        Inputs in = new Inputs(config);
+        for (WheelState w : in.state.wheels) {
+            w.inContact = true;
+        }
+        for (int i = 0; i < 16; i++) {
+            in.update();
+        }
+        assertTrue(in.state.sleeping, "asleep on the brake it holds itself by");
+        assertEquals(1, in.out.brake, 1e-12);
+
+        in.raw.brake = 1;
+        in.update();
+        assertFalse(in.state.sleeping, "the brake key wakes it");
+        in.raw.brake = 0;
+        for (int i = 0; i < 16; i++) {
+            in.update();
+        }
+        assertTrue(in.state.sleeping, "and let go of, it sleeps again");
+    }
+
+    @Test
     void neverSleepsOnASteepSlopeOrWithAWheelUp() {
         Inputs tilted = new Inputs(TestCars.sportsCar(SweepShape.RAYCAST));
         for (WheelState w : tilted.state.wheels) {
@@ -449,9 +473,13 @@ class VehicleSimulationTest {
         st.currentGear = 3;
         st.wheels[2].omega = 12;
         st.wheels[1].averaging[3] = 0.4;
+        st.wheels[1].averagingNum = 4;
         st.wheels[0].hit.blockingHit = true;
         VehicleState copy = st.copy();
         assertTrue(copy.matches(st, 0));
+        copy.wheels[1].averaging[3] = 0.5;
+        assertFalse(copy.matches(st, 1e-2));
+        copy.wheels[1].averaging[3] = 0.4;
         copy.wheels[2].omega += 1e-3;
         assertFalse(copy.matches(st, 1e-6));
         assertTrue(copy.matches(st, 1e-2));

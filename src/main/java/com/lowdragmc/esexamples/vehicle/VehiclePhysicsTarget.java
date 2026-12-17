@@ -41,13 +41,14 @@ import org.joml.Vector3fc;
  * is. Given back, it is the component's again.
  *
  * <p>The mover's frame (the driving mode) hands it the driver's controls once a tick ({@link #frame}), and reads the
- * body at the frame's start ({@link #pull}): the entity is put where the body is, the mover turned as it is, the car's
- * state told its exact turn and spin. On the driver's machine the same happens, and when the server's bodies disagree
- * the physics runs its ticks again, the frames with it, and the steps put the forces on again.
+ * body at the frame's start ({@link #pull}) and again after the steps ({@link #followBody}): the entity is put where
+ * the body is, the mover turned as it is, the car's state told its exact turn and spin. On the driver's machine the
+ * same happens, and when the server's bodies disagree the physics runs its ticks again, the frames with it, and the
+ * steps put the forces on again.
  *
- * <p>Whatever moved the entity, turned the mover or changed the car's state from outside since the frame's start (a
- * teleport, a turn set by a script, a save poured in) takes the body with it. A frame that changed the mover's velocity
- * (a launch) hands that to the body.
+ * <p>Whatever moved the entity, turned the mover or changed the car's state from outside since the body last set them
+ * (a teleport, a turn set by a script, a save poured in) takes the body with it at the next frame's start. A frame that
+ * changed the mover's velocity (a launch) hands that to the body.
  *
  * <p>The body faces the other way from the car ({@link VehicleBody}): its turn is the car's, half round.
  *
@@ -114,7 +115,7 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget
 
     // ---- the frame's start, and what moved the entity or the mover since
     private final Vector3d placed = new Vector3d();
-    /** What the last {@link #pull} gave the mover. */
+    /** What the body last gave the mover ({@link #readBody}). */
     private final Memo written = new Memo();
     private final Vector3f pulledVelocity = new Vector3f();
     /** The mover put the entity and its state where they are: the body stays the truth of both. */
@@ -282,19 +283,9 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget
         VehicleMoveBlock block = state.peek(VehicleMoveBlock.TYPE);
         boolean trusted = trustTheBody;
         trustTheBody = false;
-        boolean putElsewhere = placed.distanceSquared(entity.getX(), entity.getY(), entity.getZ()) > 1.0E-8;
-        // the car's own turn and spin changed since this put them there: a save poured in
-        boolean carChanged = !trusted
-                && block != null
-                && block.placed
-                && (!block.rotation.equals(written.rotation)
-                        || !block.linearVelocity.equals(written.linear)
-                        || !block.angularVelocity.equals(written.angular));
-        boolean turnedElsewhere = !trusted
-                && !carChanged
-                && (Math.abs(MovementUtils.wrapDegrees(state.yaw - written.yaw)) > ADOPT_TURN_DEGREES
-                        || Math.abs(MovementUtils.wrapDegrees(state.pitch - written.pitch)) > ADOPT_TURN_DEGREES
-                        || Math.abs(MovementUtils.wrapDegrees(state.roll - written.roll)) > ADOPT_TURN_DEGREES);
+        boolean putElsewhere = putElsewhere();
+        boolean carChanged = !trusted && carChanged(block);
+        boolean turnedElsewhere = !trusted && !carChanged && turnedElsewhere(state);
         if (putElsewhere || carChanged || turnedElsewhere) {
             Vector3f linear = body.linearVelocity(new Vector3f());
             Vector3f angular = body.angularVelocity(new Vector3f());
@@ -321,14 +312,54 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget
         // the frame's end takes it off again when the car is held still
         body.setGravityScale(1);
         still = false;
+        readBody(state, block);
+        Vector3f velocity = body.linearVelocity(vector);
+        entity.setDeltaMovement(velocity.x * TICK_SECONDS, velocity.y * TICK_SECONDS, velocity.z * TICK_SECONDS);
+    }
 
+    @Override
+    protected void followBody(MoveState state) {
+        if (!isValid() || putElsewhere()) {
+            return;
+        }
+        VehicleMoveBlock block = state.peek(VehicleMoveBlock.TYPE);
+        // changed by something else since the body last set it: left so, for the next pull to take the body along
+        if (trustTheBody || (!carChanged(block) && !turnedElsewhere(state))) {
+            readBody(state, block);
+        }
+    }
+
+    private boolean putElsewhere() {
+        return placed.distanceSquared(entity.getX(), entity.getY(), entity.getZ()) > 1.0E-8;
+    }
+
+    /** The car's own turn and spin changed since the body last set them: a save poured in, a reset. */
+    private boolean carChanged(@Nullable VehicleMoveBlock block) {
+        return block != null
+                && block.placed
+                && (!block.rotation.equals(written.rotation)
+                        || !block.linearVelocity.equals(written.linear)
+                        || !block.angularVelocity.equals(written.angular));
+    }
+
+    /** The mover turned by something else since the body last turned it. */
+    private boolean turnedElsewhere(MoveState state) {
+        return Math.abs(MovementUtils.wrapDegrees(state.yaw - written.yaw)) > ADOPT_TURN_DEGREES
+                || Math.abs(MovementUtils.wrapDegrees(state.pitch - written.pitch)) > ADOPT_TURN_DEGREES
+                || Math.abs(MovementUtils.wrapDegrees(state.roll - written.roll)) > ADOPT_TURN_DEGREES;
+    }
+
+    /**
+     * The entity put where the body is, the mover turned as it is and told its velocity, the car's state its turn and
+     * spin.
+     */
+    private void readBody(MoveState state, @Nullable VehicleMoveBlock block) {
         Vector3d at = body.position(position);
         entity.setPos(at.x, at.y, at.z);
         placed.set(entity.getX(), entity.getY(), entity.getZ());
         Vector3f velocity = body.linearVelocity(vector);
         state.velocity.set(velocity);
         pulledVelocity.set(velocity);
-        entity.setDeltaMovement(velocity.x * TICK_SECONDS, velocity.y * TICK_SECONDS, velocity.z * TICK_SECONDS);
         carTurnOf(carTurn);
         Orientation.yawPitchRollOf(carTurn, angles);
         state.yaw = angles.x;
@@ -459,9 +490,8 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget
 
     /**
      * Back at a frame's start to run it again: the body put back by the rewind, the entity and the mover by the mover,
-     * so the next {@link #pull} reads the body. Whatever the mover's state says then is no change from outside: the
-     * first frame run again starts from the server's state when it sent one, whose turn and velocities are those of
-     * the server's frame start, a frame older than the body the rewind put back.
+     * so the next {@link #pull} reads the body. Whatever the mover's state says then (the server's, when it sent one)
+     * is no change from outside.
      */
     @Override
     protected void rewind(PhysicsBodyTarget.Memo remembered) {
@@ -502,25 +532,38 @@ public final class VehiclePhysicsTarget extends PhysicsBodyTarget
     // the steps
 
     /**
-     * Before the level's steps: an entity that did not tick (its chunk keeps it but does not tick it), or one held for
-     * the world round it to arrive, stands still with its body. One that ticked without running its frame (a client's
-     * request late) goes on at the last controls, as Unreal's car goes on at its last input.
+     * Before the level's steps: an entity that did not tick (its chunk keeps it but does not tick it) stands still with
+     * its body. One that ticked without running its frame otherwise goes on at the last controls, as Unreal's car goes
+     * on at its last input.
      */
     @Override
     public void beforeSteps(LevelPhysics physics) {
-        if ((entity.tickCount == tickSeen || heldStill) && isValid()) {
+        if (entity.tickCount == tickSeen) {
+            stop();
+        }
+        tickSeen = entity.tickCount;
+    }
+
+    private void stop() {
+        if (isValid()) {
             still = true;
             body.setLinearVelocity(0, 0, 0);
             body.setAngularVelocity(0, 0, 0);
             body.setGravityScale(0);
         }
-        tickSeen = entity.tickCount;
-        heldStill = false;
     }
 
-    /** The car's simulation for this step: the wheels probed, every force put on the body for the step. */
+    /**
+     * The car's simulation for this step: the wheels probed, every force put on the body for the step. One its mover
+     * holds ({@link #holdStill}) stands still from the tick's first step instead: a tick run again too, which
+     * {@link #beforeSteps} is not told of.
+     */
     @Override
     public void beforeStep(LevelPhysics physics, int step, float timeStep) {
+        if (step == 0 && heldStill) {
+            heldStill = false;
+            stop();
+        }
         VehicleState st = stepping();
         if (st == null) {
             return;

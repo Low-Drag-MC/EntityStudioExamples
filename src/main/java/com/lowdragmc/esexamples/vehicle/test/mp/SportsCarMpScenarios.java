@@ -18,7 +18,7 @@ public final class SportsCarMpScenarios {
     public static final class Kinematic extends SportsCarMpScenario {
 
         public Kinematic() {
-            super(ResourceLocation.parse("es_examples_vehicle:sports_car"));
+            super(ResourceLocation.parse("es_examples_vehicle:sports_car"), false);
         }
     }
 
@@ -30,7 +30,7 @@ public final class SportsCarMpScenarios {
     public static final class Physics extends SportsCarMpScenario {
 
         public Physics() {
-            super(ResourceLocation.parse("es_examples_vehicle:sports_car_physics"));
+            super(ResourceLocation.parse("es_examples_vehicle:sports_car_physics"), true);
         }
     }
 }

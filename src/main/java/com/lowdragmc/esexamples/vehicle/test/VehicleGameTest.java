@@ -35,6 +35,7 @@ import com.lowdragmc.esexamples.vehicle.sim.VehicleSteeringSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleTransmissionSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleWheelsSettings;
 import com.lowdragmc.esexamples.vehicle.sim.WheelSetup;
+import com.lowdragmc.esexamples.vehicle.sim.WheelState;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -231,6 +232,38 @@ public final class VehicleGameTest {
         });
     }
 
+    /** Saved asleep and loaded again, it sleeps on: its wheels find the ground where the save says they stood. */
+    @GameTest(template = "empty", batch = "es_examples_car_sleep_save", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aSleepingCarSavedSleepsOnWhenLoaded(GameTestHelper helper) {
+        StudioEntity car = car(helper, mover -> {});
+        helper.runAfterDelay(60, () -> {
+            assertTrue(helper, "asleep, standing still", mover(car).isSleeping());
+            CompoundTag saved = car.saveWithoutId(new CompoundTag());
+            Vec3 at = car.position();
+            car.discard();
+
+            StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), START);
+            loaded.load(saved);
+            ESLevelRuntime.tick(loaded);
+            // whatever ground a tick before the save found goes, so the ground it sleeps on is the save's
+            MovementComponent first = ESEntityRuntime.mover(loaded);
+            VehicleMoveBlock beforeTheSave = first == null ? null : first.state().peek(VehicleMoveBlock.TYPE);
+            if (beforeTheSave != null) {
+                for (WheelState w : beforeTheSave.sim.wheels) {
+                    w.hit.reset();
+                }
+            }
+            MountStates.applyPending(loaded);
+            helper.runAfterDelay(10, () -> {
+                VehicleMovementComponent back = (VehicleMovementComponent) ESEntityRuntime.mover(loaded);
+                assertTrue(helper, "asleep still", back.isSleeping());
+                assertEq(helper, "where it was", at, loaded.position());
+                finish(helper);
+            });
+        });
+    }
+
     /** Saved while it drives and loaded again, it is the same car: gear, engine, wheels, turn and speed. */
     @GameTest(template = "empty", batch = "es_examples_car_save", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -254,7 +287,7 @@ public final class VehicleGameTest {
             assertTrue(helper, "the loaded body has the car's mover", back instanceof VehicleMovementComponent);
             VehicleMoveBlock after = back.state().peek(VehicleMoveBlock.TYPE);
             assertTrue(helper, "and its state", after != null);
-            assertTrue(helper, "every number of it, exactly", before.matches(after));
+            assertTrue(helper, "every number its next tick reads, exactly", before.matches(after));
             assertEq(helper, "where it was", at, loaded.position());
             helper.runAfterDelay(10, () -> {
                 VehicleMovementComponent going = (VehicleMovementComponent) ESEntityRuntime.mover(loaded);
@@ -278,6 +311,12 @@ public final class VehicleGameTest {
 
     /** {@link #car(GameTestHelper, Consumer)} facing {@code yaw}, degrees: 0 is south, 90 west. */
     static StudioEntity car(GameTestHelper helper, float yaw, Consumer<VehicleMovementComponent> tune) {
+        return car(helper, yaw, tune, root -> {});
+    }
+
+    /** {@link #car(GameTestHelper, float, Consumer)} with {@code more} added to its tree. */
+    static StudioEntity car(
+            GameTestHelper helper, float yaw, Consumer<VehicleMovementComponent> tune, Consumer<ESObject> more) {
         VehicleTypes.register();
         arena(helper);
         StudioEntity car = helper.spawn(ESEntities.STUDIO_ENTITY.get(), START);
@@ -297,6 +336,7 @@ public final class VehicleGameTest {
             collision.addComponent(box);
             root.addChild(collision);
             root.addComponent(new RigidBodyComponent());
+            more.accept(root);
             return root;
         });
         return car;

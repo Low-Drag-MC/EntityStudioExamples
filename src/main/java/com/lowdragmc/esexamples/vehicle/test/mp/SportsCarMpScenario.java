@@ -1,6 +1,8 @@
 package com.lowdragmc.esexamples.vehicle.test.mp;
 
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -9,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.movement.PhysicsBodyTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.esexamples.vehicle.riding.DriverComponent;
@@ -27,6 +30,9 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPRoles;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import com.lowdragmc.minebox3d.mc.entity.EntityBases;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -35,6 +41,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * The sports car over the network, one scenario per backend: a dedicated server, A who drives and B who watches and
@@ -42,8 +51,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>What it holds the car to: the driver's client predicts it and the server never corrects a drive (getting in may
  * cost one, a known gap: the new driver starts from the state a watcher had); the watcher sees the car where the server
- * has it with the driver in it, and does not predict it; a passenger is carried and steers nothing; out again, nobody
- * steers it. The driver's dashboard reads the car it predicts.
+ * has it with the driver in it, and does not predict it; on the physics, a player standing on its roof is carried where
+ * it stood; a passenger is carried and steers nothing; out again, nobody steers it. The driver's dashboard reads the
+ * car it predicts.
  *
  * <p>Nothing here names a client class: a scenario class is loaded by the dedicated server too ({@link CarMpClient}).
  * Nor the builders of the car's files, which are editor code; the prefabs are named by their ids.
@@ -82,13 +92,27 @@ public abstract class SportsCarMpScenario implements MPScenario {
     static final String DRIVE = "es_examples_vehicle.prompt.drive";
     static final String RIDE = "es_examples_vehicle.prompt.ride";
 
+    private static final String OFF_ITS_BODY = "car.off_its_body", DRAWN = "car.drawn";
+    private static final String STOP_WATCHING = "car.stop_watching";
+    private static final String ON_THE_ROOF = "car.on_the_roof";
+    /** How far above the car's feet the other is dropped onto its roof, blocks: above the roof, not far. */
+    private static final double ROOF_DROP = 2.5;
+    /** How far a player standing on the roof may end from where it stood on it, blocks. */
+    private static final double MAX_ROOF_SLIP = 0.3;
+
     private final ResourceLocation prefab;
+    /** Whether the car's prefab has the physics move it. */
+    private final boolean inThePhysics;
 
     @Nullable
     private volatile StudioEntity car;
 
-    protected SportsCarMpScenario(ResourceLocation prefab) {
+    /** Where on the roof the server had B before the drive. */
+    private volatile String roofOnTheServer = "NaN,NaN,NaN";
+
+    protected SportsCarMpScenario(ResourceLocation prefab, boolean inThePhysics) {
         this.prefab = prefab;
+        this.inThePhysics = inThePhysics;
     }
 
     @Override
@@ -184,6 +208,20 @@ public abstract class SportsCarMpScenario implements MPScenario {
                 })
                 .step("note the car's corrections", ctx -> ctx.put(CORRECTIONS, carMover(ctx).correctionsApplied()))
                 .step("note where it is", ctx -> ctx.put(START, at(carHere(ctx))))
+                .step("watch it against its body once the physics has stepped, and what each tick draws", ctx -> {
+                    List<double[]> seen = new ArrayList<>();
+                    ctx.put(OFF_ITS_BODY, seen);
+                    List<double[]> drawn = new ArrayList<>();
+                    ctx.put(DRAWN, drawn);
+                    Runnable stopSeen =
+                            CarMpClient.everyTickAfterThePhysics(ctx, SportsCarMpScenario::offItsBody, seen);
+                    Runnable stopDrawn = CarMpClient.everyTickAsItStarts(
+                            ctx, at -> CarMpClient.drawnBetween(at, carHere(at)), drawn);
+                    ctx.put(STOP_WATCHING, (Runnable) () -> {
+                        stopSeen.run();
+                        stopDrawn.run();
+                    });
+                })
                 .settleMs(2000)
                 .step("hold W", ctx -> CarMpClient.hold(FORWARD))
                 .settleMs(1000)
@@ -198,10 +236,20 @@ public abstract class SportsCarMpScenario implements MPScenario {
                 .timeoutMs(10_000)
                 .waitUntil("stopped", SportsCarMpScenario::stopped)
                 .step("let go", ctx -> CarMpClient.release())
+                .step("stop watching", ctx -> ctx.<Runnable>get(STOP_WATCHING).run())
                 .check("and the server never corrected it", ctx -> {
                     int cost = corrections(ctx);
                     ctx.log("driving cost " + cost + " correction(s)");
                     return cost == 0;
+                })
+                .check("in the physics, where its body is and turned as it is all along", this::followedItsBody)
+                .check("the car and its driver drawn on from where the last tick left them", ctx -> {
+                    List<double[]> drawn = ctx.get(DRAWN);
+                    double[] car = CarMpClient.drawnJumps(drawn, 0);
+                    double[] driver = CarMpClient.drawnJumps(drawn, 6);
+                    ctx.log("over " + (int) car[1] + " tick(s) of " + drawn.size()
+                            + " the car's drawing jumped at most " + car[0] + ", its driver's " + driver[0]);
+                    return car[1] > 40 && car[0] < 1.0E-9 && driver[0] < 1.0E-9;
                 }));
         s.serverSettle(20);
         s.fetch(SERVER_CAR, "where the server has the car", String.class, sc -> at(car));
@@ -236,6 +284,10 @@ public abstract class SportsCarMpScenario implements MPScenario {
         s.client(DRIVER, "let go of the handbrake", b -> b.step("let go", ctx -> CarMpClient.release()));
         s.client(OTHER, "and go out", b -> b.timeoutMs(3_000)
                 .waitUntil("out", ctx -> !brakeLightsLit(carHere(ctx))));
+
+        if (inThePhysics) {
+            onTheRoof(s);
+        }
 
         // ---- B rides along
 
@@ -398,6 +450,83 @@ public abstract class SportsCarMpScenario implements MPScenario {
         });
     }
 
+    /** B stands on the roof as A drives off and stops: B is carried where it stood, on B's client and on the server. */
+    private void onTheRoof(MPScenarioBuilder s) {
+        s.server("the other dropped onto the car's roof", sc -> {
+            ServerPlayer other = sc.player(OTHER);
+            double y = car.getY() + ROOF_DROP;
+            other.teleportTo(sc.server().overworld(), car.getX(), y, car.getZ(), other.getYRot(), 0f);
+            other.setDeltaMovement(0, 0, 0);
+        });
+        // a settle is the wait after the step it comes before
+        s.client(OTHER, "standing on the roof here", b -> b.timeoutMs(5_000)
+                .waitUntil("on it", ctx -> standsOn(CarMpClient.self(ctx), carHere(ctx)))
+                .settleMs(500)
+                .step("come to rest on it", ctx -> {})
+                .step("note where on it", ctx -> ctx.put(ON_THE_ROOF, onIt(carHere(ctx), CarMpClient.self(ctx)))));
+        s.serverWaitUntil("and on the server", sc -> standsOnItsBody(sc.player(OTHER), car));
+        s.server("note where on it the server has the other", sc -> roofOnTheServer = onIt(car, sc.player(OTHER)));
+        s.client(DRIVER, "drive off with the other on the roof, and stop", b -> b.step(
+                        "note where it is", ctx -> ctx.put(START, at(carHere(ctx))))
+                .settleMs(1500)
+                .step("hold W", ctx -> CarMpClient.hold(FORWARD))
+                .step("pull the handbrake", ctx -> CarMpClient.hold(HANDBRAKE))
+                .timeoutMs(10_000)
+                .waitUntil("stopped", SportsCarMpScenario::stopped)
+                .step("let go", ctx -> CarMpClient.release())
+                .check("the car went", ctx -> {
+                    double went = distance(ctx.get(START), at(carHere(ctx)));
+                    ctx.log("the car went " + went + " blocks with the other on its roof");
+                    return went > 2.0;
+                }));
+        s.serverSettle(20);
+        s.client(OTHER, "carried on the roof here", b -> b.check("standing where it stood on it", ctx -> {
+            String now = onIt(carHere(ctx), CarMpClient.self(ctx));
+            double moved = distance(ctx.get(ON_THE_ROOF), now);
+            ctx.log("on the roof at " + ctx.get(ON_THE_ROOF) + ", now " + now + ": " + moved + " off");
+            return standsOn(CarMpClient.self(ctx), carHere(ctx)) && moved < MAX_ROOF_SLIP;
+        }));
+        s.server("and on the server", sc -> {
+            String was = roofOnTheServer;
+            String now = onIt(car, sc.player(OTHER));
+            sc.log("on the roof at " + was + ", now " + now);
+            sc.check("standing on it", standsOnItsBody(sc.player(OTHER), car));
+            sc.check("where it stood on it", distance(was, now) < MAX_ROOF_SLIP);
+        });
+    }
+
+    /**
+     * On the server, whether {@code player} stands on {@code car}'s body as the physics has it: a server player carried
+     * on it was read off the ground standing on the stopped car.
+     */
+    private static boolean standsOnItsBody(@Nullable Entity player, @Nullable Entity car) {
+        MovementComponent mover = car == null ? null : ESEntityRuntime.mover(car);
+        return player != null
+                && mover != null
+                && mover.target() instanceof PhysicsBodyTarget physical
+                && EntityBases.baseOf(player) == physical.body();
+    }
+
+    /** Whether {@code player} stands on {@code car}'s roof: on the ground, above the car's middle. */
+    private static boolean standsOn(@Nullable Entity player, @Nullable Entity car) {
+        return player != null
+                && car != null
+                && player.onGround()
+                && player.getY() > car.getY() + 0.8
+                && player.position().subtract(car.position()).horizontalDistance() < 2.0;
+    }
+
+    /** Where {@code rider} is on {@code car}, turned with it, as {@link #at} writes a place. */
+    private static String onIt(@Nullable Entity car, @Nullable Entity rider) {
+        if (car == null || rider == null) {
+            return "NaN,NaN,NaN";
+        }
+        double dx = rider.getX() - car.getX(), dz = rider.getZ() - car.getZ();
+        double yaw = Math.toRadians(car.getYRot());
+        double cos = Math.cos(yaw), sin = Math.sin(yaw);
+        return (dx * cos + dz * sin) + "," + (rider.getY() - car.getY()) + "," + (-dx * sin + dz * cos);
+    }
+
     /** G pressed for three ticks and let go: the driver's key, which is read on its way down. */
     private static ScenarioBuilder pressGetIn(ScenarioBuilder b) {
         return b.step("press G", ctx -> CarMpClient.hold(GET_IN))
@@ -416,6 +545,48 @@ public abstract class SportsCarMpScenario implements MPScenario {
                 && mover != null
                 && DrivenEntities.steeredMover(me) == mover
                 && mover.role() == MovementRole.AUTONOMOUS;
+    }
+
+    /**
+     * How far this client has the car from the body it moves it by, and how far turned off it, in degrees; null while
+     * it moves it by none.
+     */
+    @Nullable
+    private static double[] offItsBody(TestContext ctx) {
+        Entity c = carHere(ctx);
+        MovementComponent mover = carMover(ctx);
+        if (c == null || mover == null || !(mover.target() instanceof PhysicsBodyTarget physical)
+                || !physical.isFor(c)) {
+            return null;
+        }
+        var body = physical.body();
+        Vector3d at = body.position(new Vector3d());
+        // the car faces the other way from its body (VehicleBody)
+        Quaternionf carTurn = body.rotation(new Quaternionf()).mul(new Quaternionf().rotationY((float) Math.PI));
+        float yaw = Orientation.yawPitchRollOf(carTurn, new Vector3f()).x;
+        return new double[] {
+            c.position().distanceTo(new Vec3(at.x, at.y, at.z)),
+            Math.abs(MovementUtils.wrapDegrees(yaw - mover.state().yaw))
+        };
+    }
+
+    /** The car on the physics, driven, was where its body is and turned as it is after every tick's steps. */
+    private boolean followedItsBody(TestContext ctx) {
+        if (!inThePhysics) {
+            return true;
+        }
+        int ticks = 0;
+        double most = 0, turned = 0;
+        for (double[] tick : ctx.<List<double[]>>get(OFF_ITS_BODY)) {
+            if (tick != null) {
+                ticks++;
+                most = Math.max(most, tick[0]);
+                turned = Math.max(turned, tick[1]);
+            }
+        }
+        ctx.log("over " + ticks + " tick(s) the car stood at most " + most + " off its body, turned at most " + turned
+                + " degrees off it");
+        return ticks > 40 && most < 1.0E-3 && turned < 0.01;
     }
 
     private static boolean stopped(TestContext ctx) {
