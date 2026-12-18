@@ -1,0 +1,703 @@
+package com.lowdragmc.esexamples.cinderfall.test;
+
+import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
+import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
+import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
+import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.esexamples.cinderfall.BladeMoves;
+import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
+import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
+import com.lowdragmc.esexamples.cinderfall.dev.BladeMoveAssets;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The blade's moves played as a player plays them, by its keys: the string tapped in its windows, a press too late and
+ * the string left after one swing or two, the charge held and let go, the guard held — parrying, blocking, walking and
+ * held across its loop — and the dash, toward a held key and ahead; then the blade put away. Measured on the player's
+ * own client, where they play first, and on the server, which lands what they hit: which montage plays and where it
+ * went on, how the body turns and moves (by ticks), the blade's FX and the blows' FX as they spawn, and the blows on a
+ * body in front, each landing once.
+ *
+ * <p>The body struck wears the built-in player, as a body that shows a blow's FX does: Minecraft's own mobs show none
+ * (doc 88 §12.9).
+ */
+@LDLRegisterClient(
+        name = "es_examples_cinderfall_combat",
+        group = "es_examples",
+        registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class BladeMovesScenario implements UIScenario {
+
+    private static final String START = "zuijin.start";
+    private static final String WORE_BODY = "zuijin.wore_body";
+    private static final String DIFFICULTY = "zuijin.difficulty";
+    private static final String TARGET = "zuijin.target";
+    private static final String BLOWS = "zuijin.blows";
+    private static final String EAR = "zuijin.ear";
+    private static final String FX = "zuijin.fx";
+    private static final String LAST = "zuijin.last";
+    private static final String SEEN = "zuijin.seen";
+    private static final String FROM = "zuijin.from";
+    private static final String FROM_TICK = "zuijin.from_tick";
+    private static final String BODY_YAW = "zuijin.body_yaw";
+    private static final String PRESSED_TICK = "zuijin.pressed_tick";
+    private static final String STARTED_TICK = "zuijin.started_tick";
+    private static final String BARE = "zuijin.bare";
+    private static final String PARRIED = "zuijin.parried";
+    private static final String BLOCKED = "zuijin.blocked";
+    private static final String ALWAYS = "zuijin.always";
+    private static final String STAMINA_AT_DASH = "zuijin.stamina_at_dash";
+
+    private static final KeySpec ATTACK = KeySpec.raw(BladeMoveAssets.ATTACK_KEY);
+    private static final KeySpec GUARD = KeySpec.raw(BladeMoveAssets.GUARD_KEY);
+    private static final KeySpec DODGE = KeySpec.raw(BladeMoveAssets.DODGE_KEY);
+
+    private static final int BLADE_SLOT = 0;
+    private static final int EMPTY_SLOT = 1;
+
+    /** How far in front of the player the struck body stands, blocks. */
+    private static final double TARGET_AHEAD = 2.5;
+
+    /** A blow on the player, from the body in front: on Normal, as much as it says. */
+    private static final float BLOW = 10f;
+
+    private static final int HALF_WIDTH = 8;
+    private static final int NORTH = -8;
+    private static final int SOUTH = 16;
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        // no pause after a step: a press is timed against the montage, a frame or two from the wait before it
+        options.tags("es_examples", "world", "cinderfall")
+                .scenarioTimeoutMs(300_000)
+                .defaultSettleMs(0)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        s.setGameMode(GameType.SURVIVAL).server("level ground, a body in front to strike, the built-in player worn, the"
+                + " blade in the hotbar", sc -> {
+            ServerPlayer player = sc.player();
+            BlockPos at = player.blockPosition();
+            sc.put(START, at);
+            for (int x = -HALF_WIDTH; x <= HALF_WIDTH; x++) {
+                for (int z = NORTH; z <= SOUTH; z++) {
+                    sc.level().setBlock(at.offset(x, -1, z), Blocks.STONE.defaultBlockState(), 2);
+                    for (int y = 0; y < 6; y++) {
+                        sc.level().setBlock(at.offset(x, y, z), Blocks.AIR.defaultBlockState(), 2);
+                    }
+                }
+            }
+            sc.put(DIFFICULTY, sc.server().getWorldData().getDifficulty());
+            sc.server().setDifficulty(Difficulty.NORMAL, true);
+            ESMount body = IESEntity.of(player).esMount(DefaultPlayerBody.MOUNT);
+            boolean wore = body != null && body.prefab().equals(PlayerPrefab.ID);
+            sc.put(WORE_BODY, wore);
+            if (!wore) {
+                command(sc, "es mount @s " + DefaultPlayerBody.MOUNT + " " + PlayerPrefab.ID_STRING);
+            }
+            command(sc, "es unmount @s " + HeldWeapons.MOUNT);
+            player.getInventory().setItem(BLADE_SLOT, new ItemStack(CinderfallItems.ZUIJIN.get()));
+            player.getInventory().setItem(EMPTY_SLOT, ItemStack.EMPTY);
+            player.getFoodData().setFoodLevel(20);
+
+            Pig target = EntityType.PIG.create(sc.level());
+            if (target == null) {
+                throw new IllegalStateException("no pig");
+            }
+            target.setNoAi(true);
+            target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+            target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+            target.setHealth(100);
+            sc.level().addFreshEntity(target);
+            IESEntity.of(target).addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+            sc.put(TARGET, target.getId());
+            List<Float> blows = new CopyOnWriteArrayList<>();
+            sc.put(BLOWS, blows);
+            // every blow on it, as much as it took, and it healed back after: one count per blow, nothing lost to its
+            // health running out
+            Consumer<LivingDamageEvent.Post> ear = event -> {
+                if (event.getEntity() == target) {
+                    blows.add(event.getNewDamage());
+                    target.setHealth(target.getMaxHealth());
+                }
+            };
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LivingDamageEvent.Post.class, ear);
+            sc.put(EAR, ear);
+            placeAll(sc);
+        });
+        s.step("hold the blade", ctx -> ctx.mc().player.getInventory().selected = BLADE_SLOT);
+        // the body's blueprint runs while the body is drawn, and a blow is what the player watched land
+        s.step("watch from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        s.timeoutMs(15_000).waitUntil("the blade's moves given here", ctx -> given(ctx.mc().player));
+        s.timeoutMs(5_000).waitUntilServer("and there", sc -> given(sc.player()));
+        // ⚠️ the server lands a blow the player's client reports only as far as its own copy of the blade has reached,
+        // and it poses no built-in player, so its blade reaches nowhere and every report is held back: an ES gap
+        // (doc 88 §12.9). Posed here, so the rest of the way a blow goes is what is measured
+        s.server("the server poses the player's body while a move plays", sc -> bodyPosed(sc, true));
+        s.timeoutMs(5_000).waitUntil("the body in front is here, wearing the built-in player", ctx -> {
+            Entity target = target(ctx);
+            return target != null && ESEntityRuntime.instance(target, ESMount.BODY) != null;
+        });
+
+        string(s);
+        lateAfterOne(s);
+        leftAfterTwo(s);
+        charge(s);
+        guard(s);
+        dash(s);
+
+        // ---- putting it away
+        s.step("put the blade away", ctx -> ctx.mc().player.getInventory().selected = EMPTY_SLOT);
+        s.timeoutMs(5_000).waitUntil("⭐ the moves go here", ctx -> !given(ctx.mc().player));
+        s.timeoutMs(5_000).waitUntilServer("⭐ and there, stamina with them",
+                sc -> !given(sc.player()) && !AbilitySystems.of(sc.player()).attributes().has(AttributeSets.STAMINA));
+
+        s.teardown("keys", ctx -> {
+            ClientKeys.clearOverrides();
+            Minecraft.getInstance().options.keyUp.setDown(false);
+            Minecraft.getInstance().options.keyRight.setDown(false);
+        });
+        s.teardown("first person", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON));
+        s.teardownServer("the body in front, the blade, the body, the difficulty", sc -> {
+            bodyPosed(sc, false);
+            Object ear = sc.get(EAR);
+            if (ear != null) {
+                NeoForge.EVENT_BUS.unregister(ear);
+            }
+            Integer id = sc.get(TARGET);
+            Entity target = id == null ? null : sc.level().getEntity(id);
+            if (target != null) {
+                target.discard();
+            }
+            sc.player().getInventory().setItem(BLADE_SLOT, ItemStack.EMPTY);
+            command(sc, "es unmount @s " + HeldWeapons.MOUNT);
+            if (Boolean.FALSE.equals(sc.get(WORE_BODY))) {
+                command(sc, "es unmount @s " + DefaultPlayerBody.MOUNT);
+            }
+            Difficulty was = sc.get(DIFFICULTY);
+            if (was != null) {
+                sc.server().setDifficulty(was, true);
+            }
+        });
+    }
+
+    // ---- the string
+
+    /** Tapped in each window: the cleave, the reverse cut at the cleave's cancel point, the crash at the reverse's. */
+    private static void string(ScenarioBuilder s) {
+        s.server("back at the start", BladeMovesScenario::placeAll);
+        s.step("count from here", ctx -> {
+            ctx.put(FX, new FxSeen());
+            from(ctx);
+        });
+        s.server("no blows yet", sc -> sc.<List<Float>>get(BLOWS).clear());
+        tap(s, ATTACK);
+        s.timeoutMs(3_000).waitUntil("the cleave", ctx -> look(ctx) && BladeMoves.CLEAVE_MONTAGE.equals(ref(me(ctx))));
+        s.timeoutMs(2_000).waitUntilServer("⭐ the server plays it too",
+                sc -> BladeMoves.CLEAVE_MONTAGE.equals(ref(sc.player())));
+        s.timeoutMs(3_000).waitUntil("into its window", ctx -> look(ctx) && position(me(ctx)) >= 0.9f);
+        tap(s, ATTACK);
+        s.step("watch for the next", ctx -> ctx.put(LAST, 0f));
+        s.timeoutMs(3_000).waitUntil("the reverse cut", ctx -> onUntil(ctx, BladeMoves.CLEAVE_MONTAGE,
+                BladeMoves.REVERSE_MONTAGE));
+        s.check("⭐ at the cleave's cancel point (1.16 s), not at the press (0.9 s)", ctx -> {
+            ctx.log(String.format(Locale.ROOT, "the cleave last at %.3f s", ctx.<Float>get(LAST)));
+            return ctx.<Float>get(LAST) >= 1.1f;
+        });
+        s.timeoutMs(3_000).waitUntilServer("⭐ the server goes on to it too",
+                sc -> BladeMoves.REVERSE_MONTAGE.equals(ref(sc.player())));
+        s.timeoutMs(3_000).waitUntil("into its window", ctx -> look(ctx) && position(me(ctx)) >= 0.75f);
+        tap(s, ATTACK);
+        s.step("watch for the next", ctx -> ctx.put(LAST, 0f));
+        s.timeoutMs(3_000).waitUntil("the ground crash", ctx -> onUntil(ctx, BladeMoves.REVERSE_MONTAGE,
+                BladeMoves.CRASH_MONTAGE));
+        s.check("⭐ at the reverse cut's cancel point (0.95 s), not at the press (0.75 s)", ctx -> {
+            ctx.log(String.format(Locale.ROOT, "the reverse cut last at %.3f s", ctx.<Float>get(LAST)));
+            return ctx.<Float>get(LAST) >= 0.9f;
+        });
+        tap(s, ATTACK);
+        s.timeoutMs(6_000).waitUntil("the crash played out, the string over", ctx -> {
+            look(ctx);
+            String now = ref(me(ctx));
+            if (!now.isEmpty() && !BladeMoves.CRASH_MONTAGE.equals(now)) {
+                throw new AssertionError("after the crash: " + now);
+            }
+            return now.isEmpty() && !AbilitySystems.of(me(ctx)).isAbilityActive(BladeMoves.MOVES);
+        });
+        s.step("how far it went", ctx -> ctx.log(String.format(Locale.ROOT, "the string carried the body %.2f blocks"
+                + " forward in %d ticks", ahead(ctx), me(ctx).tickCount - ctx.<Integer>get(FROM_TICK))));
+        s.timeoutMs(3_000).waitUntilServer("⭐ the body in front took three blows, once each: 6, 6, 10", sc -> {
+            List<Float> blows = sc.get(BLOWS);
+            return blows.equals(List.of(BladeMoves.CLEAVE_DAMAGE, BladeMoves.REVERSE_DAMAGE, BladeMoves.CRASH_DAMAGE));
+        });
+        s.check("⭐ the blade's FX: a cleave each swing, and the crash's sunder on the ground", ctx -> {
+            FxSeen fx = ctx.get(FX);
+            ctx.log("seen " + fx);
+            return fx.count("cleave") == 3 && fx.count("sunder") == 1;
+        });
+        s.check("⭐ each blow shown on the body struck", ctx -> ctx.<FxSeen>get(FX).cuesOnStruck() == 3);
+    }
+
+    /** Pressed after the cleave's window: the cleave plays out to the end of its recovery, and nothing follows. */
+    private static void lateAfterOne(ScenarioBuilder s) {
+        s.server("back at the start", BladeMovesScenario::placeAll);
+        s.step("count from here", ctx -> ctx.put(FX, new FxSeen()));
+        tap(s, ATTACK);
+        s.timeoutMs(3_000).waitUntil("the cleave", ctx -> look(ctx) && BladeMoves.CLEAVE_MONTAGE.equals(ref(me(ctx))));
+        // its turn held from 0.76 s: the view turned, the body stays
+        s.timeoutMs(3_000).waitUntil("into its held turn", ctx -> position(me(ctx)) >= 0.85f);
+        s.step("turn the view sixty degrees", ctx -> {
+            ctx.put(BODY_YAW, BodyFacing.actorYaw(me(ctx)));
+            me(ctx).setYRot(me(ctx).getYRot() + 60f);
+        });
+        s.timeoutMs(3_000).waitUntil("a while on", ctx -> position(me(ctx)) >= 1.4f);
+        s.check("⭐ the body held its facing while the swing's turn is held", ctx -> {
+            float turned = Mth.wrapDegrees(BodyFacing.actorYaw(me(ctx)) - ctx.<Float>get(BODY_YAW));
+            ctx.log(String.format(Locale.ROOT, "the body turned %.1f° with the view turned 60°", turned));
+            return Math.abs(turned) < 3f;
+        });
+        s.step("the view back", ctx -> me(ctx).setYRot(me(ctx).getYRot() - 60f));
+        s.timeoutMs(3_000).waitUntil("past its window (1.45 s)", ctx -> position(me(ctx)) >= 1.55f);
+        tap(s, ATTACK);
+        // 2.55 s long, blending out its last 0.3 s
+        playedOut(s, BladeMoves.CLEAVE_MONTAGE, 2.2f, "⭐ late: the cleave played out its recovery, nothing after it");
+        s.check("one cleave's FX, nothing more", ctx -> ctx.<FxSeen>get(FX).count("cleave") == 1);
+    }
+
+    /** Left after the reverse cut: it plays out to the end of its recovery, and nothing follows. */
+    private static void leftAfterTwo(ScenarioBuilder s) {
+        s.server("back at the start", BladeMovesScenario::placeAll);
+        tap(s, ATTACK);
+        s.timeoutMs(3_000).waitUntil("the cleave", ctx -> BladeMoves.CLEAVE_MONTAGE.equals(ref(me(ctx))));
+        s.timeoutMs(3_000).waitUntil("into its window", ctx -> position(me(ctx)) >= 0.9f);
+        tap(s, ATTACK);
+        s.timeoutMs(3_000).waitUntil("the reverse cut", ctx -> BladeMoves.REVERSE_MONTAGE.equals(ref(me(ctx))));
+        // 1.85 s long, blending out its last 0.3 s
+        playedOut(s, BladeMoves.REVERSE_MONTAGE, 1.5f,
+                "⭐ left after two: the reverse cut played out its recovery, no crash");
+    }
+
+    /**
+     * Waits for {@code montage} to end, failing on anything after it; then checks it played to {@code atLeast}
+     * seconds and the string is over here and on the server. A montage stops counting as playing when its blend out
+     * starts.
+     */
+    private static void playedOut(ScenarioBuilder s, String montage, float atLeast, String what) {
+        s.step("watch it", ctx -> ctx.put(LAST, 0f));
+        // the string's run ends with its montage's blend out, after the montage stops counting as playing
+        s.timeoutMs(6_000).waitUntil("it ends", ctx -> {
+            look(ctx);
+            String now = ref(me(ctx));
+            if (montage.equals(now)) {
+                ctx.put(LAST, position(me(ctx)));
+                return false;
+            }
+            if (!now.isEmpty()) {
+                throw new AssertionError("after it: " + now);
+            }
+            return !AbilitySystems.of(me(ctx)).isAbilityActive(BladeMoves.MOVES);
+        });
+        s.check(what, ctx -> {
+            ctx.log(String.format(Locale.ROOT, "last at %.3f s", ctx.<Float>get(LAST)));
+            return ctx.<Float>get(LAST) >= atLeast;
+        });
+        s.timeoutMs(2_000).waitUntilServer("and over on the server",
+                sc -> !AbilitySystems.of(sc.player()).isAbilityActive(BladeMoves.MOVES));
+    }
+
+    // ---- the charge
+
+    /** Held: the charge starts once it is a hold, not a tap; let go, the moon drop, as hard as the charge was long. */
+    private static void charge(ScenarioBuilder s) {
+        s.server("back at the start", BladeMovesScenario::placeAll);
+        s.server("no blows yet", sc -> sc.<List<Float>>get(BLOWS).clear());
+        s.step("hold the left button", ctx -> {
+            ctx.put(FX, new FxSeen());
+            ctx.put(PRESSED_TICK, me(ctx).tickCount);
+            ClientKeys.hold(ATTACK, 1f);
+        });
+        s.timeoutMs(3_000).waitUntil("the charge", ctx -> look(ctx) && BladeMoves.CHARGE_MONTAGE.equals(ref(me(ctx))));
+        s.step("when", ctx -> ctx.put(STARTED_TICK, me(ctx).tickCount));
+        s.check("⭐ only once it is held past a tap (0.3 s): not a cleave first", ctx -> {
+            int ticks = ctx.<Integer>get(STARTED_TICK) - ctx.<Integer>get(PRESSED_TICK);
+            ctx.log("the charge started " + ticks + " ticks after the press");
+            return ticks >= 5 && ticks <= 9 && ctx.<FxSeen>get(FX).count("cleave") == 0;
+        });
+        s.check("⭐ charging here", ctx -> AbilitySystems.of(me(ctx)).hasTag(EsGameplayTags.STATE_CHARGING));
+        s.timeoutMs(2_000).waitUntilServer("⭐ and there", sc -> AbilitySystems.of(sc.player())
+                .hasTag(EsGameplayTags.STATE_CHARGING));
+        s.timeoutMs(3_000).waitUntil("held 0.9 s into the charge", ctx -> look(ctx)
+                && me(ctx).tickCount - ctx.<Integer>get(STARTED_TICK) >= 18);
+        s.step("let go", ctx -> ClientKeys.hold(ATTACK, 0f));
+        s.timeoutMs(3_000).waitUntil("the moon drop", ctx -> look(ctx)
+                && BladeMoves.RELEASE_MONTAGE.equals(ref(me(ctx))));
+        s.timeoutMs(5_000).waitUntil("it plays out", ctx -> look(ctx) && ref(me(ctx)).isEmpty());
+        s.timeoutMs(3_000).waitUntilServer("⭐ one blow on the body in front, as hard as 0.9 s of charge (16 of 10–20)",
+                sc -> {
+                    List<Float> blows = sc.get(BLOWS);
+                    return blows.size() == 1 && Math.abs(blows.get(0) - BladeMoves.damageFor(0.9f)) <= 1.01f;
+                });
+        s.check("⭐ the charge's FX and the drop's", ctx -> {
+            FxSeen fx = ctx.get(FX);
+            ctx.log("seen " + fx);
+            return fx.count("charge") == 1
+                    && fx.count("charge_ground") == 1
+                    && fx.count("cleave") == 1
+                    && fx.count("charge_release") == 1
+                    && fx.count("charge_release_ground") == 1
+                    && fx.count("sunder") == 1;
+        });
+        s.check("⭐ the drop shown on the body struck", ctx -> ctx.<FxSeen>get(FX).cuesOnStruck() == 1);
+    }
+
+    // ---- the guard
+
+    /**
+     * Held: just raised, a blow from in front is parried; after, blocked to a fifth, the guard reeling; walking on
+     * under it, blocking all the while across its loop; let go, lowered.
+     */
+    private static void guard(ScenarioBuilder s) {
+        s.server("back at the start", BladeMovesScenario::placeAll);
+        s.server("a blow with no guard, for what a blow is", sc -> sc.put(BARE, blowOn(sc)));
+        s.checkServer("it lands", sc -> {
+            float bare = sc.get(BARE);
+            sc.log("a bare blow took " + bare);
+            return bare > 5f;
+        });
+        s.step("hold the right button", ctx -> {
+            ctx.put(FX, new FxSeen());
+            ClientKeys.hold(GUARD, 1f);
+        });
+        s.timeoutMs(3_000).waitUntilServer("⭐ raised on the server, parrying: a blow now", sc -> {
+            AbilitySystemComponent system = AbilitySystems.of(sc.player());
+            if (!system.hasTag(EsGameplayTags.STATE_GUARD_PARRY_WINDOW)) {
+                return false;
+            }
+            sc.put(PARRIED, blowOn(sc));
+            return true;
+        });
+        s.checkServer("⭐ parried: none of it", sc -> sc.<Float>get(PARRIED) == 0f);
+        s.timeoutMs(3_000).waitUntil("⭐ the guard played here, on the upper body", ctx -> look(ctx)
+                && BladeMoves.GUARD_MONTAGE.equals(ref(me(ctx))));
+        s.timeoutMs(3_000).waitUntil("⭐ the parry shown at the blade", ctx -> look(ctx)
+                && ctx.<FxSeen>get(FX).cuesOnWielder() >= 1);
+        s.timeoutMs(3_000).waitUntilServer("held, past the parry", sc -> {
+            AbilitySystemComponent system = AbilitySystems.of(sc.player());
+            return !system.hasTag(EsGameplayTags.STATE_GUARD_PARRY_WINDOW)
+                    && system.hasTag(EsGameplayTags.STATE_GUARD_BLOCKING)
+                    && BladeMoves.GUARD_LOOP.equals(section(sc.player()));
+        });
+        s.server("a blow now", sc -> sc.put(BLOCKED, blowOn(sc)));
+        s.checkServer("⭐ blocked: a fifth of it", sc -> {
+            float blocked = sc.get(BLOCKED);
+            float bare = sc.get(BARE);
+            sc.log("blocked took " + blocked + " of " + bare);
+            return Math.abs(blocked - bare * BladeMoves.GUARD_TAKES) < 0.05f;
+        });
+        s.timeoutMs(3_000).waitUntil("⭐ the guard reels in its hit here", ctx -> look(ctx)
+                && BladeMoves.GUARD_HIT_SECTION.equals(section(me(ctx))));
+        s.timeoutMs(3_000).waitUntil("⭐ and the block shown at the blade", ctx -> look(ctx)
+                && ctx.<FxSeen>get(FX).cuesOnWielder() >= 2);
+        s.timeoutMs(3_000).waitUntil("back to holding", ctx -> BladeMoves.GUARD_LOOP.equals(section(me(ctx))));
+
+        s.step("walk forward under it", ctx -> {
+            from(ctx);
+            ctx.put(ALWAYS, true);
+            ctx.mc().options.keyUp.setDown(true);
+        });
+        s.timeoutMs(6_000).waitUntil("three seconds, past its loop's end", ctx -> {
+            if (!AbilitySystems.of(me(ctx)).hasTag(EsGameplayTags.STATE_GUARD_BLOCKING)) {
+                ctx.put(ALWAYS, false);
+            }
+            return me(ctx).tickCount - ctx.<Integer>get(FROM_TICK) >= 60;
+        });
+        s.step("stop", ctx -> ctx.mc().options.keyUp.setDown(false));
+        s.check("⭐ blocking the whole while", ctx -> ctx.<Boolean>get(ALWAYS));
+        s.check("⭐ walking on under it", ctx -> {
+            float speed = (float) ahead(ctx) * 20f / Math.max(1, me(ctx).tickCount - ctx.<Integer>get(FROM_TICK));
+            ctx.log(String.format(Locale.ROOT, "walked %.2f blocks a second guarding", speed));
+            return speed > 1f;
+        });
+        s.checkServer("still up on the server", sc -> AbilitySystems.of(sc.player())
+                .hasTag(EsGameplayTags.STATE_GUARD_BLOCKING));
+        s.step("let go", ctx -> ClientKeys.hold(GUARD, 0f));
+        s.timeoutMs(2_000).waitUntil("⭐ lowered", ctx -> BladeMoves.GUARD_OUT.equals(section(me(ctx))));
+        s.timeoutMs(3_000).waitUntil("⭐ and over", ctx -> ref(me(ctx)).isEmpty()
+                && !AbilitySystems.of(me(ctx)).isAbilityActive(BladeMoves.GUARD));
+        s.timeoutMs(2_000).waitUntilServer("over on the server, blocking nothing", sc -> {
+            AbilitySystemComponent system = AbilitySystems.of(sc.player());
+            return !system.isAbilityActive(BladeMoves.GUARD) && !system.hasTag(EsGameplayTags.STATE_GUARD_BLOCKING);
+        });
+    }
+
+    // ---- the dash
+
+    /** Toward a held key: turned that way, then on; with none held, ahead. Its FX, and its stamina, on both sides. */
+    private static void dash(ScenarioBuilder s) {
+        s.server("back at the start, stamina full", sc -> {
+            placeAll(sc);
+            AbilitySystems.of(sc.player()).attributes().setBase(AttributeSets.STAMINA, BladeMoves.STAMINA);
+        });
+        s.timeoutMs(3_000).waitUntil("full here", ctx -> stamina(me(ctx)) == BladeMoves.STAMINA);
+        // the dodge reads the push the game took from the keys on its last tick, so D goes down a tick ahead
+        s.step("hold D (the view's right)", ctx -> {
+            ctx.put(FX, new FxSeen());
+            from(ctx);
+            ctx.mc().options.keyRight.setDown(true);
+        });
+        s.ticks(2);
+        s.step("press the dodge", ctx -> ClientKeys.hold(DODGE, 1f));
+        s.ticks(2);
+        s.step("let go of the dodge", ctx -> ClientKeys.hold(DODGE, 0f));
+        s.timeoutMs(2_000).waitUntil("the dash", ctx -> look(ctx) && BladeMoves.DASH_MONTAGE.equals(ref(me(ctx))));
+        s.step("its stamina", ctx -> ctx.put(STAMINA_AT_DASH, stamina(me(ctx))));
+        s.check("⭐ paid for here as it starts", ctx -> ctx.<Float>get(STAMINA_AT_DASH)
+                == BladeMoves.STAMINA - BladeMoves.DODGE_COST);
+        s.timeoutMs(2_000).waitUntilServer("⭐ and there", sc -> {
+            float stamina = AbilitySystems.of(sc.player()).attributes().current(AttributeSets.STAMINA);
+            return stamina >= BladeMoves.STAMINA - BladeMoves.DODGE_COST - 0.01f
+                    && stamina < BladeMoves.STAMINA - BladeMoves.DODGE_COST + 5.01f;
+        });
+        s.timeoutMs(3_000).waitUntil("it plays out", ctx -> look(ctx) && ref(me(ctx)).isEmpty());
+        s.step("let go of D", ctx -> ctx.mc().options.keyRight.setDown(false));
+        s.check("⭐ to the view's right: the body turned that way and went", ctx -> {
+            double right = toRight(ctx);
+            double ahead = ahead(ctx);
+            float facing = Mth.wrapDegrees(BodyFacing.actorYaw(me(ctx)) - ctx.<Float>get(BODY_YAW));
+            ctx.log(String.format(Locale.ROOT, "dashed %.2f to the right, %.2f ahead; the body turned %.1f°", right,
+                    ahead, facing));
+            return right > 1.5 && Math.abs(ahead) < 0.5 * right && Math.abs(facing - 90f) < 15f;
+        });
+        s.check("⭐ the dash's FX", ctx -> {
+            FxSeen fx = ctx.get(FX);
+            ctx.log("seen " + fx);
+            return fx.count("dash_launch") == 1
+                    && fx.count("dash_ghost") == 1
+                    && fx.count("dash_wisp") == 1
+                    && fx.count("dash_echo") == 1
+                    && fx.count("dash_brake") == 1;
+        });
+
+        s.server("back at the start", BladeMovesScenario::placeAll);
+        s.ticks(5);
+        s.step("press the dodge, no key held", ctx -> {
+            from(ctx);
+            ClientKeys.hold(DODGE, 1f);
+        });
+        s.ticks(2);
+        s.step("let go of it", ctx -> ClientKeys.hold(DODGE, 0f));
+        s.timeoutMs(2_000).waitUntil("the dash", ctx -> BladeMoves.DASH_MONTAGE.equals(ref(me(ctx))));
+        s.timeoutMs(3_000).waitUntil("it plays out", ctx -> ref(me(ctx)).isEmpty());
+        s.check("⭐ ahead, the body unturned", ctx -> {
+            double right = toRight(ctx);
+            double ahead = ahead(ctx);
+            float facing = Mth.wrapDegrees(BodyFacing.actorYaw(me(ctx)) - ctx.<Float>get(BODY_YAW));
+            ctx.log(String.format(Locale.ROOT, "dashed %.2f ahead, %.2f to the right; the body turned %.1f°", ahead,
+                    right, facing));
+            return ahead > 1.5 && Math.abs(right) < 0.5 * ahead && Math.abs(facing) < 15f;
+        });
+    }
+
+    // ---- the pieces
+
+    private static void bodyPosed(ServerContext sc, boolean posed) {
+        PrefabInstance body = ESEntityRuntime.instance(sc.player(), DefaultPlayerBody.MOUNT);
+        AnimationBlueprintComponent animation =
+                body == null ? null : body.root().getComponent(AnimationBlueprintComponent.class);
+        if (animation != null) {
+            animation.setServerPoseEvaluation(
+                    posed ? ServerPoseEvaluation.WHILE_MONTAGE_PLAYING : ServerPoseEvaluation.NEVER);
+        }
+    }
+
+    /** The player back at the start, at rest and looking south; the body in front of them where it stands. */
+    private static void placeAll(ServerContext sc) {
+        BlockPos at = sc.get(START);
+        ServerPlayer player = sc.player();
+        player.setDeltaMovement(Vec3.ZERO);
+        player.connection.teleport(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, 0f, 0f);
+        player.setHealth(player.getMaxHealth());
+        Integer id = sc.get(TARGET);
+        Entity target = id == null ? null : sc.level().getEntity(id);
+        if (target != null) {
+            target.setDeltaMovement(Vec3.ZERO);
+            target.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5 + TARGET_AHEAD, 180f, 0f);
+            target.setYHeadRot(180f);
+            target.setYBodyRot(180f);
+        }
+    }
+
+    /** A blow of {@link #BLOW} on the player from the body in front; how much of it they lost, and healed back. */
+    private static float blowOn(ServerContext sc) {
+        ServerPlayer player = sc.player();
+        Entity target = sc.level().getEntity(sc.<Integer>get(TARGET));
+        if (!(target instanceof Pig from)) {
+            throw new IllegalStateException("no body in front");
+        }
+        player.setHealth(player.getMaxHealth());
+        player.invulnerableTime = 0;
+        float before = player.getHealth();
+        player.hurt(player.damageSources().mobAttack(from), BLOW);
+        float lost = before - player.getHealth();
+        player.setHealth(player.getMaxHealth());
+        player.invulnerableTime = 0;
+        return lost;
+    }
+
+    private static void tap(ScenarioBuilder s, KeySpec key) {
+        s.step("press", ctx -> ClientKeys.hold(key, 1f));
+        s.ticks(2);
+        s.step("let go", ctx -> ClientKeys.hold(key, 0f));
+    }
+
+    /** Where the body is and which way it faces, from here: what {@link #ahead} and {@link #toRight} measure from. */
+    private static void from(TestContext ctx) {
+        ctx.put(FROM, me(ctx).position());
+        ctx.put(FROM_TICK, me(ctx).tickCount);
+        ctx.put(BODY_YAW, BodyFacing.actorYaw(me(ctx)));
+    }
+
+    /** Blocks the body went the way the view faced at {@link #from}. */
+    private static double ahead(TestContext ctx) {
+        Vec3 moved = me(ctx).position().subtract(ctx.<Vec3>get(FROM));
+        double yaw = Math.toRadians(ctx.<Float>get(BODY_YAW));
+        return -Math.sin(yaw) * moved.x + Math.cos(yaw) * moved.z;
+    }
+
+    /** Blocks the body went to the right of the way it faced at {@link #from}. */
+    private static double toRight(TestContext ctx) {
+        Vec3 moved = me(ctx).position().subtract(ctx.<Vec3>get(FROM));
+        double yaw = Math.toRadians(ctx.<Float>get(BODY_YAW));
+        return -Math.cos(yaw) * moved.x - Math.sin(yaw) * moved.z;
+    }
+
+    /**
+     * Frame by frame, while {@code from} plays: its position; true once {@code to} does. Anything else playing between
+     * the two fails.
+     */
+    private static boolean onUntil(TestContext ctx, String from, String to) {
+        look(ctx);
+        String now = ref(me(ctx));
+        if (from.equals(now)) {
+            ctx.put(LAST, position(me(ctx)));
+            return false;
+        }
+        if (to.equals(now)) {
+            return true;
+        }
+        if (!now.isEmpty()) {
+            throw new AssertionError("between: " + now);
+        }
+        return false;
+    }
+
+    private static Entity me(TestContext ctx) {
+        return ctx.mc().player;
+    }
+
+    @Nullable
+    private static Entity target(TestContext ctx) {
+        Integer id = ctx.get(TARGET);
+        return id == null || ctx.mc().level == null ? null : ctx.mc().level.getEntity(id);
+    }
+
+    private static boolean given(Entity body) {
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        return system != null && system.abilityNamed(BladeMoves.MOVES) != null
+                && ESEntityRuntime.instance(body, HeldWeapons.MOUNT) != null;
+    }
+
+    private static float stamina(Entity body) {
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        return system == null ? Float.NaN : system.attributes().current(AttributeSets.STAMINA);
+    }
+
+    /** The montage the body plays and is not blending out of. */
+    @Nullable
+    private static MontageInstance playing(Entity body) {
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        AnimationBlueprintComponent animation = system == null ? null : MontagePlays.blueprintOf(system.owner());
+        if (animation == null) {
+            return null;
+        }
+        for (MontageInstance each : animation.montages().instances()) {
+            if (each.isActive()) {
+                return each;
+            }
+        }
+        return null;
+    }
+
+    private static String ref(Entity body) {
+        MontageInstance playing = playing(body);
+        return playing == null ? "" : playing.assetRef();
+    }
+
+    private static float position(Entity body) {
+        MontageInstance playing = playing(body);
+        return playing == null ? -1f : playing.position();
+    }
+
+    private static String section(Entity body) {
+        MontageInstance playing = playing(body);
+        return playing == null ? "" : playing.currentSection();
+    }
+
+    /** Looks at the FX alive this frame; always true, to sit in a wait's condition. */
+    private static boolean look(TestContext ctx) {
+        FxSeen fx = ctx.get(FX);
+        if (fx != null) {
+            fx.look(me(ctx), target(ctx));
+        }
+        return true;
+    }
+
+    static void command(ServerContext sc, String command) {
+        sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), command);
+    }
+}
