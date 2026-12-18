@@ -7,7 +7,9 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayerBlend;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.CurveBlendOption;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SyncRole;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -16,6 +18,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
@@ -86,8 +89,9 @@ import org.joml.Vector2f;
  * <p>The prefab is the import with the import's clip player taken off and a Follow Pose put on, the rig attached to the
  * body's root, an Anim Layer Overlay, an Ability Grant whose set puts the blade's weight on the wearer
  * ({@link HeldWeapons#ZUIJIN_SPEED}) and a Wielder Facing that turns the wearer's body to its walk at
- * {@link #TURNING_RATE}, both for as long as the blade is worn. The overlay fills the stance layers only: standing,
- * moving, sneaking. The jump, the turn on the spot, riding and the rest stay the player's own.
+ * {@link #TURNING_RATE}, both for as long as the blade is worn. The overlay fills the stance layers: standing, moving,
+ * sneaking, jumping, each fading in and out over {@link #FADE}. The turn on the spot, riding and the rest stay the
+ * player's own.
  */
 public final class BladeAssets {
 
@@ -125,6 +129,12 @@ public final class BladeAssets {
 
     /** The sync group the walk's legs, the run's upper body over them and the whole run keep one stride in. */
     static final String STRIDE = "stride";
+
+    /**
+     * Seconds the body takes to go over to the stance when the blade is taken, and back when it is put away: every
+     * layer's fade in and out. The built-in player's own layers set none, so these are the ones that count.
+     */
+    static final float FADE = 0.2f;
 
     private static final String SPEED = VanillaPlayerAnimUpdate.SPEED;
     private static final String DIRECTION = VanillaPlayerAnimUpdate.DIRECTION;
@@ -298,13 +308,63 @@ public final class BladeAssets {
         layer(blueprint, PlayerAnimLayers.MOVE, model -> move(model, clips.get(RUN)));
         layer(blueprint, PlayerAnimLayers.SNEAK_IDLE, model -> loop(model, clips.get(IDLE)));
         layer(blueprint, PlayerAnimLayers.SNEAK_MOVE, model -> paced(model, clips.get(WALK), WALK_SPEED));
+        String idle = clips.get(IDLE);
+        layer(blueprint, PlayerAnimLayers.JUMP_START, model -> jumping(model, "jump_start", false, 1f, idle, true));
+        layer(blueprint, PlayerAnimLayers.JUMP_AIR, model -> jumping(model, "jump_air", true, 1f, idle, true));
+        layer(blueprint, PlayerAnimLayers.JUMP_LAND, model -> jumping(model, "jump_land", false, 1.4f, idle, false));
         return blueprint;
+    }
+
+    /**
+     * Jumping: the built-in player's take of it, at the rate its own layer plays it, for the legs, and the blade's idle
+     * for the upper body, the blade with it. The blade has no jump of its own; held at its angle in the player's jump,
+     * whose arms hang empty, it went through the ground taking off and landing.
+     *
+     * <p>Taking off and in the air ({@code jumpsHips}) the hips are the jump's too, and the idle's upper body is blended
+     * over them in the body's own space: it points as the idle points it, whatever the hips do. Blended under its parent,
+     * the idle's spine on the jump's hips, turned some 30° from the idle's, tipped the whole trunk and put the blade's
+     * tip most of a block into the ground.
+     *
+     * <p>Landing, the hips are the idle's: the jump's crouch takes them lower than the idle's, and the upper body hanging
+     * from them put the tip a twenty-fifth of a block into the ground. The cost is the landing's fifth of a second on
+     * hips higher than the crouch's and some 8° off its: the legs, still the jump's, hang from them with the feet about
+     * an eighth of a block off the ground.
+     */
+    private static NodeModel jumping(
+            CustomGraphModelImpl model, String jump, boolean loops, float rate, String idle, boolean jumpsHips) {
+        NodeModel legs = addNode(model, SequencePlayerEditorNode.class, new Vector2f(-600f, -150f));
+        setOption(legs, "clip", PlayerModelAssets.clipRef(jump));
+        setOption(legs, "loop", loops ? SequencePlayerEditorNode.LOOP_FORCED : "Once");
+        if (rate != 1f) {
+            setInputConstant(legs, "playRate", rate);
+        }
+        NodeModel stance = loop(model, idle);
+        stance.setPosition(new Vector2f(-600f, 150f));
+        NodeModel blend = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(-300f, 0f));
+        if (jumpsHips) {
+            setOption(blend, "filters", BranchFilters.write(
+                    List.of(new BranchFilters.Entry("spine", BranchFilters.INCLUDE))));
+            setOption(blend, "meshSpaceRotationBlend", true);
+        } else {
+            setOption(blend, "filters", BranchFilters.write(List.of(
+                    new BranchFilters.Entry("hips", BranchFilters.INCLUDE),
+                    new BranchFilters.Entry("upper_leg_l", BranchFilters.EXCLUDE),
+                    new BranchFilters.Entry("upper_leg_r", BranchFilters.EXCLUDE))));
+        }
+        setOption(blend, "curveBlendOption", CurveBlendOption.USE_BASE_POSE.name());
+        wire(model, legs, "pose", blend, "base");
+        wire(model, stance, "pose", blend, "blend0");
+        setInputConstant(blend, "weight0", 1f);
+        return blend;
     }
 
     private static void layer(
             AnimationBlueprint blueprint, String name, Function<CustomGraphModelImpl, NodeModel> pose) {
-        CustomGraphModelImpl model = blueprint.layer(name).graph().graphModel;
+        AbpLayer layer = blueprint.layer(name);
+        CustomGraphModelImpl model = layer.graph().graphModel;
         wire(model, pose.apply(model), "pose", require(model, OutputPoseEditorNode.class), "result");
+        // faded by the Inertialization the built-in player's blueprint has after its layers
+        blueprint.setLayerBlend(layer, IRLayerBlend.NONE.withBlendIn(FADE, "").withBlendOut(FADE, ""));
     }
 
     private static NodeModel loop(CustomGraphModelImpl model, String clip) {
