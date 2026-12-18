@@ -40,6 +40,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.asset.AbilitySetCodec;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
@@ -47,6 +48,7 @@ import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
 import com.lowdragmc.entitystudio.runtime.player.PlayerBlendSpaces;
 import com.lowdragmc.entitystudio.runtime.player.PlayerFacingComponent;
@@ -59,6 +61,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FollowPoseComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.WielderFacingComponent;
@@ -88,10 +91,11 @@ import org.joml.Vector2f;
  *
  * <p>The prefab is the import with the import's clip player taken off and a Follow Pose put on, the rig attached to the
  * body's root, an Anim Layer Overlay, an Ability Grant whose set puts the blade's weight on the wearer
- * ({@link HeldWeapons#ZUIJIN_SPEED}) and a Wielder Facing that turns the wearer's body to its walk at
- * {@link #TURNING_RATE}, both for as long as the blade is worn. The overlay fills the stance layers: standing, moving,
- * sneaking, jumping, each fading in and out over {@link #FADE}. The turn on the spot, riding and the rest stay the
- * player's own.
+ * ({@link HeldWeapons#ZUIJIN_SPEED}) and gives it the blade's moves with the stamina they spend ({@link BladeMoves},
+ * their files {@link BladeMoveAssets}'), an Input Context with the moves' keys, and a Wielder Facing that turns the
+ * wearer's body to its walk at {@link #TURNING_RATE}, all for as long as the blade is worn. The overlay fills the
+ * stance layers: standing, moving, sneaking, jumping, each fading in and out over {@link #FADE}. The turn on the spot,
+ * riding and the rest stay the player's own.
  */
 public final class BladeAssets {
 
@@ -163,11 +167,21 @@ public final class BladeAssets {
             throw new IllegalStateException("the weight was written as " + weight + ", read as "
                     + HeldWeapons.ZUIJIN_WEIGHT);
         }
+        Skeleton skeleton = AssetLookup.findByRef(SkeletonResource.INSTANCE, PrefabBuilder.skeletonRefOf(source));
+        if (skeleton == null) {
+            throw new IllegalStateException("no skeleton for " + SOURCE_FILE);
+        }
+        BladeMoveAssets.Built moves = BladeMoveAssets.build(clips, skeleton);
+        // stamina regenerates for as long as the blade is held: what spends it is the blade's
         String grants = write(
                 "ability/zuijin.es_ability_set.nbt",
                 AbilitySetCodec.TYPE,
-                AbilitySetCodec.write(new AbilitySetDef("", List.of(), List.of(EffectEntry.of(weight)))));
-        if (!PrefabLoader.write(HeldWeapons.ZUIJIN, prefab(source, stance, grants))) {
+                AbilitySetCodec.write(new AbilitySetDef(
+                        "",
+                        moves.abilities(),
+                        List.of(EffectEntry.of(weight), EffectEntry.of(StandardEffects.STAMINA_REGEN)),
+                        List.of(BladeMoves.STAMINA_SET))));
+        if (!PrefabLoader.write(HeldWeapons.ZUIJIN, prefab(source, stance, grants, moves.keys()))) {
             throw new IllegalStateException("could not write the prefab " + HeldWeapons.ZUIJIN);
         }
         return new Built(source, clips, stance, grants);
@@ -227,7 +241,7 @@ public final class BladeAssets {
 
     // ---- the prefab
 
-    static ESObject prefab(SourceModel source, String stance, String grants) {
+    static ESObject prefab(SourceModel source, String stance, String grants, String keys) {
         ESObject root = new ESObject("zuijin");
         ESObject rig = PrefabBuilder.instantiate(root, source);
         if (rig == null) {
@@ -251,6 +265,9 @@ public final class BladeAssets {
         AbilityGrantComponent grant = new AbilityGrantComponent();
         grant.setAbilitySetRefs(List.of(grants));
         root.addComponent(grant);
+        InputContextComponent input = new InputContextComponent();
+        input.setContextRef(keys);
+        root.addComponent(input);
         // its takes only walk forward: the body turns to wherever it walks
         WielderFacingComponent facing = new WielderFacingComponent();
         facing.setMode(PlayerFacingComponent.Mode.MOVEMENT);

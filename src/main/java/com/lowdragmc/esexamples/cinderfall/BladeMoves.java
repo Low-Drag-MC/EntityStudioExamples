@@ -1,0 +1,484 @@
+package com.lowdragmc.esexamples.cinderfall;
+
+import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
+import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
+import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectEntry;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.Subscription;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
+import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
+import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import java.util.List;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The blade ZuiJin's moves, as abilities its prefab grants while it is held (doc 88 §12):
+ *
+ * <pre>
+ *   left button tapped     the string: cleave, reverse cut, ground crash — the next one only when pressed in time
+ *   left button held       a charge, the moon drop as it is let go: the longer the charge, the harder it lands
+ *   right button held      the guard, over the walk: a blow from in front mostly taken by the blade, none at all
+ *                          just after raising it (a parry)
+ *   Left Alt               a dash, turned first to the way the movement keys are held; it costs stamina and the
+ *                          start of it is out of reach of blows
+ * </pre>
+ *
+ * <p>Every move is a montage both the player's client and the server play, the client ahead of the server; which part
+ * of it may be cut short by which other move is its montage's (Interruptible Windows), as is when a swing cuts and
+ * whom ({@code Attack Window}s): the server lands each blow once a swing. The montages, the combo graph, the effects
+ * and the keys are files {@code BladeAssets} writes; their references here are checked as it writes them.
+ */
+public final class BladeMoves {
+
+    static final String NS = CinderfallExample.NS;
+
+    // ---- the keys, as input tags
+
+    public static final GameplayTag ATTACK_INPUT = EsGameplayTags.INPUT_ATTACK;
+    /** The left button held past the tap: under the attack's, exactly another key ({@code input.attack} is not it). */
+    public static final GameplayTag CHARGE_INPUT = GameplayTag.of(EsGameplayTags.INPUT_ATTACK.name() + ".charge");
+
+    public static final GameplayTag GUARD_INPUT = EsGameplayTags.INPUT_BLOCK;
+    public static final GameplayTag DODGE_INPUT = EsGameplayTags.INPUT_DODGE;
+
+    // ---- the abilities, by id
+
+    public static final String MOVES = NS + ":zuijin_moves";
+    public static final String CHARGE = NS + ":zuijin_charge";
+    public static final String GUARD = NS + ":zuijin_guard";
+    public static final String GUARD_HIT = NS + ":zuijin_guard_hit";
+    public static final String DODGE = NS + ":zuijin_dodge";
+
+    /** The moves of the string, by their names in the combo graph. */
+    public static final String CLEAVE = "cleave";
+
+    public static final String REVERSE = "reverse";
+    public static final String CRASH = "crash";
+
+    // ---- the files
+
+    public static final String MOVES_GRAPH = ref("ability/zuijin_moves.es_combo_graph.nbt");
+    public static final String CLEAVE_MONTAGE = ref("anim/zuijin_cleave.es_montage.nbt");
+    public static final String REVERSE_MONTAGE = ref("anim/zuijin_reverse.es_montage.nbt");
+    public static final String CRASH_MONTAGE = ref("anim/zuijin_crash.es_montage.nbt");
+    public static final String CHARGE_MONTAGE = ref("anim/zuijin_charge.es_montage.nbt");
+    public static final String RELEASE_MONTAGE = ref("anim/zuijin_release.es_montage.nbt");
+    public static final String GUARD_MONTAGE = ref("anim/zuijin_guard.es_montage.nbt");
+    public static final String DASH_MONTAGE = ref("anim/zuijin_dash.es_montage.nbt");
+    /** A swing's damage: the number its window hands over, the cut's FX where it lands. */
+    public static final String DAMAGE = ref("ability/zuijin_damage.es_effect.nbt");
+    /** The ground crash's and the moon drop's: the heavy blow's FX. */
+    public static final String HEAVY_DAMAGE = ref("ability/zuijin_heavy_damage.es_effect.nbt");
+    /** Stamina, a hundred of it — to be the bow's as well. */
+    public static final String STAMINA_SET = ref("ability/stamina.es_attribute_set.nbt");
+
+    // ---- what is seen
+
+    public static final GameplayTag HIT_CUE = GameplayTag.of(EsGameplayTags.CUE_HIT.name() + ".zuijin");
+    public static final GameplayTag HEAVY_HIT_CUE = GameplayTag.of(HIT_CUE.name() + ".heavy");
+    public static final GameplayTag BLOCKED_CUE = GameplayTag.of(EsGameplayTags.CUE_HIT_BLOCKED.name() + ".zuijin");
+    public static final GameplayTag PARRIED_CUE = GameplayTag.of(EsGameplayTags.CUE_HIT_PARRIED.name() + ".zuijin");
+
+    /** What the moon drop's window tells the charge it struck, once a body. */
+    public static final GameplayTag RELEASE_STRUCK = GameplayTag.of("event.zuijin.release_struck");
+
+    // ---- the numbers
+
+    public static final float CLEAVE_DAMAGE = 6f;
+    public static final float REVERSE_DAMAGE = 6f;
+    public static final float CRASH_DAMAGE = 10f;
+    /** The moon drop let go at once, and charged in full. */
+    public static final float RELEASE_DAMAGE = 10f;
+
+    public static final float FULL_RELEASE_DAMAGE = 20f;
+    /** Seconds of charge, from the hold, to the full blow: the wind-up's own length. */
+    public static final float FULL_CHARGE_SECONDS = 1.5f;
+
+    public static final float DODGE_COST = 24f;
+    public static final float STAMINA = 100f;
+    /** Back a second, and the seconds a cost holds that back. */
+    public static final float STAMINA_REGEN = 20f;
+
+    public static final float STAMINA_REGEN_DELAY = 1f;
+
+    /** Of a blow the guard takes, what still lands. */
+    public static final float GUARD_TAKES = 0.2f;
+    /** How far either side of straight ahead the guard covers, degrees: a raised shield's. */
+    public static final float GUARD_HALF_ANGLE = 90f;
+    /** Seconds after raising the guard in which a blow is parried: four ticks. */
+    public static final float PARRY_SECONDS = 0.2f;
+
+    /** How long a press another move may not yet cut waits for it. */
+    public static final float BUFFER_SECONDS = 0.5f;
+
+    public static final float DODGE_BUFFER_SECONDS = 0.3f;
+
+    // ---- the sections
+
+    public static final String CHARGE_WINDUP = "windup";
+    public static final String CHARGE_HOLD = "hold";
+    public static final String GUARD_IN = "in";
+    public static final String GUARD_LOOP = "loop";
+    public static final String GUARD_HIT_SECTION = "hit";
+    public static final String GUARD_OUT = "out";
+
+    private BladeMoves() {}
+
+    /** {@code path} in the example's folder, as a reference. */
+    static String ref(String path) {
+        return "file(./ldlib2/assets/" + NS + "/" + path + ")";
+    }
+
+    /**
+     * The moves' abilities, which the blade's ability set grants by id. Each a fresh copy as each is started: what one
+     * keeps (a charge's start, a guard's hold on the body's blows) is its own.
+     */
+    public static void register() {
+        GameplayAbilities.register(MOVES, moves(), Moves::new);
+        GameplayAbilities.register(CHARGE, charge(), Charge::new);
+        GameplayAbilities.register(GUARD, guard(), Guard::new);
+        GameplayAbilities.register(GUARD_HIT, guardHit(), GuardHit::new);
+        GameplayAbilities.register(DODGE, dodge(), Dodge::new);
+    }
+
+    // ---- the settings
+
+    /**
+     * Every move holds {@code state.acting} and cuts the others; which part of a move another may cut is its montage's.
+     * The string cuts the guard, the charge and the dash's tail.
+     */
+    static AbilitySettings moves() {
+        return settings(
+                        EsGameplayTags.ABILITY_ATTACK,
+                        EsGameplayTags.ABILITY_BLOCK,
+                        EsGameplayTags.ABILITY_ATTACK_HEAVY,
+                        EsGameplayTags.ABILITY_DODGE)
+                .withComboGraph(MOVES_GRAPH)
+                .withBufferSeconds(BUFFER_SECONDS);
+    }
+
+    /**
+     * The charge cuts the string, the guard and the dash's tail — and a moon drop's recovery, charging again: the drop
+     * is the charge's own run, which a new one cuts as it does any heavy attack.
+     */
+    static AbilitySettings charge() {
+        return settings(
+                        EsGameplayTags.ABILITY_ATTACK_HEAVY,
+                        EsGameplayTags.ABILITY_ATTACK_HEAVY,
+                        EsGameplayTags.ABILITY_ATTACK,
+                        EsGameplayTags.ABILITY_BLOCK,
+                        EsGameplayTags.ABILITY_DODGE)
+                .withBufferSeconds(BUFFER_SECONDS);
+    }
+
+    static AbilitySettings guard() {
+        return settings(EsGameplayTags.ABILITY_BLOCK, EsGameplayTags.ABILITY_ATTACK, EsGameplayTags.ABILITY_DODGE)
+                .withBufferSeconds(BUFFER_SECONDS);
+    }
+
+    /**
+     * The dash cuts everything, another dash too — a run of its own started over the one before; it is paid for in
+     * stamina, and none left is no dash.
+     */
+    static AbilitySettings dodge() {
+        return settings(
+                        EsGameplayTags.ABILITY_DODGE,
+                        EsGameplayTags.ABILITY_ATTACK,
+                        EsGameplayTags.ABILITY_BLOCK,
+                        EsGameplayTags.ABILITY_DODGE)
+                .withCost(EffectEntry.of(StandardEffects.STAMINA_COST).with(EsGameplayTags.DATA_COST, DODGE_COST))
+                .withBufferSeconds(DODGE_BUFFER_SECONDS);
+    }
+
+    /**
+     * The blow the guard took, shown on the guard: started by the server, which decides what a blow does, as the guard
+     * says it was blocked — and then on the player's client, whose own guard plays ahead of the server's.
+     */
+    static AbilitySettings guardHit() {
+        return new AbilitySettings(
+                GameplayTagContainer.of(EsGameplayTags.ABILITY_REACTION_BLOCKED),
+                null,
+                null,
+                null,
+                null,
+                "",
+                "",
+                null,
+                List.of(AbilityTrigger.onEvent(EsGameplayTags.EVENT_GUARD_BLOCKED.name())),
+                new AbilityNetSettings(
+                        NetExecutionPolicy.SERVER_INITIATED,
+                        NetSecurityPolicy.CLIENT_OR_SERVER,
+                        true,
+                        true,
+                        false,
+                        InstancingPolicy.INSTANCED_PER_ACTOR));
+    }
+
+    private static AbilitySettings settings(GameplayTag ability, GameplayTag... cuts) {
+        return new AbilitySettings(
+                GameplayTagContainer.of(ability),
+                null,
+                GameplayTagContainer.of(EsGameplayTags.STATE_ACTING),
+                GameplayTagContainer.of(cuts),
+                null,
+                "",
+                "",
+                null,
+                null);
+    }
+
+    // ---- the abilities
+
+    /** The string: its combo graph plays it, press by press; nothing of its own to add. */
+    private static final class Moves implements GameplayAbility {
+        @Override
+        public void onActivate(AbilityActivation run) {}
+    }
+
+    /**
+     * The charge: its wind-up, then held for as long as the key is; let go, the moon drop, as hard as the charge was
+     * long ({@link #damageFor}), counted from the charge's start on each side by its own clock — the server's is the
+     * one that lands. The drop's window tells this what it struck ({@link #RELEASE_STRUCK}), and the server puts the
+     * blow on each.
+     */
+    private static final class Charge implements GameplayAbility {
+        private boolean released;
+        private float damage;
+
+        @Override
+        public void onActivate(AbilityActivation run) {
+            PlayMontageAndWaitTask charging = play(run, CHARGE_MONTAGE, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
+            // the drop's montage takes over from the charge's: that is not the charge cut short
+            charging.onInterrupted.add(event -> {
+                if (!released) {
+                    run.end(true);
+                }
+            });
+            charging.onCancelled.add(event -> {
+                if (!released) {
+                    run.end(true);
+                }
+            });
+            WaitInputReleaseTask letGo = WaitInputReleaseTask.waitInputRelease(run, true);
+            letGo.onRelease.add(held -> release(run, held.timeHeld()));
+            run.beginTask(letGo);
+        }
+
+        private void release(AbilityActivation run, float held) {
+            released = true;
+            damage = damageFor(held);
+            if (run.hasAuthority()) {
+                WaitGameplayEventTask struck =
+                        WaitGameplayEventTask.waitGameplayEvent(run, RELEASE_STRUCK, null, false, true);
+                struck.eventReceived.add(received -> land(run, received.payload()));
+                run.beginTask(struck);
+            }
+            PlayMontageAndWaitTask drop = play(run, RELEASE_MONTAGE, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
+            drop.onCompleted.add(event -> run.end(false));
+            drop.onInterrupted.add(event -> run.end(true));
+            drop.onCancelled.add(event -> run.end(true));
+            againOnPress(run);
+        }
+
+        private void land(AbilityActivation run, GameplayEventData struck) {
+            EffectDef blow = GameplayAssets.get(ESAssetKinds.EFFECT, run.system(), HEAVY_DAMAGE);
+            if (blow == null) {
+                return;
+            }
+            // the event's context carries the hit, so the blow's FX goes where the blade met the body
+            EffectSpec spec = run.makeOutgoingGameplayEffectSpec(blow, 1, struck.context())
+                    .setByCaller(EsGameplayTags.DATA_DAMAGE, damage);
+            run.applyGameplayEffectSpecToTarget(spec, struck.targetData());
+        }
+    }
+
+    /** The moon drop's damage for a charge held {@code seconds}, from its start. */
+    public static float damageFor(float seconds) {
+        float charged = Math.clamp(seconds / FULL_CHARGE_SECONDS, 0f, 1f);
+        return RELEASE_DAMAGE + (FULL_RELEASE_DAMAGE - RELEASE_DAMAGE) * charged;
+    }
+
+    /**
+     * The guard, for as long as the key is held, over whatever the legs do; let go, it is lowered and over. While it is
+     * up the server hears every blow the body is about to take ({@link #blow}).
+     */
+    private static final class Guard implements GameplayAbility {
+        @Nullable
+        private Subscription blows;
+
+        @Override
+        public void onActivate(AbilityActivation run) {
+            PlayMontageAndWaitTask guarding = play(run, GUARD_MONTAGE, MoveMixMode.ADDITIVE_VELOCITY);
+            guarding.onCompleted.add(event -> run.end(false));
+            guarding.onInterrupted.add(event -> run.end(true));
+            guarding.onCancelled.add(event -> run.end(true));
+            WaitInputReleaseTask letGo = WaitInputReleaseTask.waitInputRelease(run, true);
+            // the client lowering it asks the server to as well; a jump on both would start the lowering twice there
+            letGo.onRelease.add(held -> {
+                if (!run.isForRemoteClient()) {
+                    run.montageJumpToSection(GUARD_OUT);
+                }
+            });
+            run.beginTask(letGo);
+            Entity body = run.getAvatarActorFromActorInfo();
+            if (run.hasAuthority() && body != null) {
+                blows = Body.of(body).onDamageIncoming(incoming -> blow(run.system(), incoming));
+            }
+        }
+
+        @Override
+        public void onEnd(AbilityActivation run, boolean cancelled) {
+            if (blows != null) {
+                blows.close();
+                blows = null;
+            }
+        }
+    }
+
+    /**
+     * A blow the raised guard may take, on the server: from in front of the body, and of a kind a shield stops. Just
+     * after raising it, parried — none of it lands; after, blocked — {@link #GUARD_TAKES} of it lands. Either is shown
+     * at the blade and told to the body as the standard events, the block's playing the guard's hit
+     * ({@link GuardHit}).
+     */
+    static void blow(AbilitySystemComponent system, DamageEvents.Incoming incoming) {
+        boolean parrying = system.hasTag(EsGameplayTags.STATE_GUARD_PARRY_WINDOW);
+        if (!parrying && !system.hasTag(EsGameplayTags.STATE_GUARD_BLOCKING)) {
+            return; // being lowered
+        }
+        if (!EsDamage.isGuardable(incoming.info().source(), system.hostEntity(), GUARD_HALF_ANGLE)) {
+            return;
+        }
+        if (parrying) {
+            incoming.cancel();
+            system.executeGameplayCue(PARRIED_CUE, GameplayCueParameters.NONE);
+            system.handleGameplayEvent(GameplayEventData.of(EsGameplayTags.EVENT_GUARD_PARRIED));
+        } else {
+            incoming.setAmount(incoming.amount() * GUARD_TAKES);
+            system.executeGameplayCue(BLOCKED_CUE, GameplayCueParameters.NONE);
+            system.handleGameplayEvent(GameplayEventData.of(EsGameplayTags.EVENT_GUARD_BLOCKED));
+        }
+    }
+
+    /**
+     * The guard's montage, held, goes to its hit and back: only from the loop — a blow in the raise or in the hit
+     * already playing is blocked all the same, it only does not reel again.
+     */
+    private static final class GuardHit implements GameplayAbility {
+        @Override
+        public void onActivate(AbilityActivation run) {
+            AbilitySystemComponent system = run.system();
+            AnimationBlueprintComponent animation = MontagePlays.blueprintOf(system.owner());
+            ESObject owner = animation == null ? null : animation.owner();
+            PrefabInstance tree = owner == null ? null : owner.tree();
+            Montage guard = tree == null ? null : tree.assets().get(ESAssetKinds.MONTAGE, GUARD_MONTAGE);
+            if (guard != null) {
+                MontagePlayer montages = animation.montages();
+                if (GUARD_LOOP.equals(montages.currentSection(guard, GUARD_MONTAGE))) {
+                    Entity body = system.hostEntity();
+                    boolean predicted = body != null && body.level().isClientSide() && system.isLocallyControlled();
+                    montages.jumpToSection(GUARD_HIT_SECTION, guard, GUARD_MONTAGE, predicted);
+                }
+            }
+            run.end(false);
+        }
+    }
+
+    /**
+     * The dash: turned first to the way the movement keys are held, from the view (forward when none is), then on
+     * that way whatever the keys do, the montage's travel carrying it. Turned where the player's own client runs it,
+     * which moves the body: the server's half turns nothing.
+     */
+    private static final class Dodge implements GameplayAbility {
+        @Override
+        public void onActivate(AbilityActivation run) {
+            if (!run.commitAbility()) {
+                run.end(true);
+                return;
+            }
+            if (run.getAvatarActorFromActorInfo() instanceof LivingEntity body
+                    && run.system().isLocallyControlled()
+                    && (body.xxa != 0f || body.zza != 0f)) {
+                BodyFacing.setActorYaw(body, body.getYRot() + Orientation.yawOf(body.xxa, body.zza));
+            }
+            PlayMontageAndWaitTask dash = play(run, DASH_MONTAGE, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
+            dash.onCompleted.add(event -> run.end(false));
+            dash.onInterrupted.add(event -> run.end(true));
+            dash.onCancelled.add(event -> run.end(true));
+            againOnPress(run);
+        }
+    }
+
+    /**
+     * Its key pressed again while it runs, the move starts over, where its own gates let it — its montage's Interrupt
+     * Window, waited for as a press of another move would wait — as a run of its own, which cuts this one. A press of
+     * a running ability's key is only told to the run, so the run asks; where the body is steered, the other side
+     * following as it does any start.
+     */
+    private static void againOnPress(AbilityActivation run) {
+        WaitInputPressTask again = WaitInputPressTask.waitInputPress(run, false);
+        again.onPress.add(pressed -> {
+            AbilitySystemComponent system = run.system();
+            if (!system.isLocallyControlled() || !system.tryActivateAbility(run.spec().handle())) {
+                againOnPress(run);
+            }
+        });
+        run.beginTask(again);
+    }
+
+    /**
+     * Plays a move's montage for this run, to its end, blend-out included, stopping whatever montage the body plays.
+     * The montage's own Turn Windows say how the body turns under it.
+     */
+    private static PlayMontageAndWaitTask play(AbilityActivation run, String montage, MoveMixMode mix) {
+        PlayMontageAndWaitTask task = PlayMontageAndWaitTask.playMontageAndWait(
+                run,
+                "",
+                montage,
+                1f,
+                "",
+                true,
+                0f,
+                true,
+                run.system().owner(),
+                true,
+                0,
+                mix,
+                RootMotionTurn.MOVER_SETTING);
+        run.beginTask(task);
+        return task;
+    }
+}

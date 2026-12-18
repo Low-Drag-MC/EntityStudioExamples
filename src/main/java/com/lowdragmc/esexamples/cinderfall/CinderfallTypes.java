@@ -19,5 +19,7 @@ public final class CinderfallTypes {
     public static void register() {
         wielderFacing = ESComponents.register(
                 ESComponentType.of(WielderFacingComponent.TYPE, WielderFacingComponent::new).category(WEAPON_CATEGORY));
+        // abilities are looked up by id as they are granted and started: a second registration replaces the first
+        BladeMoves.register();
     }
 }

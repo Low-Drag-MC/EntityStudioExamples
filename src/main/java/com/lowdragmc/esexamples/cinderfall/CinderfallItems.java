@@ -1,8 +1,13 @@
 package com.lowdragmc.esexamples.cinderfall;
 
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -17,9 +22,23 @@ public final class CinderfallItems {
 
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, CinderfallExample.NS);
 
+    /**
+     * Minecraft's punch taken away while the blade is in the main hand: its blows are its moves' ({@link BladeMoves}),
+     * whose keys keep Minecraft's attack from being made at all; this is for an attack the server is sent all the same.
+     */
+    static final AttributeModifier NO_PUNCH = new AttributeModifier(
+            ResourceLocation.fromNamespaceAndPath(CinderfallExample.NS, "zuijin_no_punch"),
+            -1.0,
+            AttributeModifier.Operation.ADD_VALUE);
+
     /** The blade ZuiJin. */
-    public static final DeferredHolder<Item, Item> ZUIJIN =
-            ITEMS.register("zuijin", () -> new Item(new Item.Properties().stacksTo(1)));
+    public static final DeferredHolder<Item, Item> ZUIJIN = ITEMS.register(
+            "zuijin",
+            () -> new Item(new Item.Properties()
+                    .stacksTo(1)
+                    .attributes(ItemAttributeModifiers.builder()
+                            .add(Attributes.ATTACK_DAMAGE, NO_PUNCH, EquipmentSlotGroup.MAINHAND)
+                            .build())));
 
     private CinderfallItems() {}
 

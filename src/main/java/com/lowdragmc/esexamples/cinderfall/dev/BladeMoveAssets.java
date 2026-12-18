@@ -1,0 +1,752 @@
+package com.lowdragmc.esexamples.cinderfall.dev;
+
+import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
+import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
+import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
+import com.lowdragmc.entitystudio.core.combo.ComboLink;
+import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.effects.DamageExecution;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
+import com.lowdragmc.entitystudio.core.effects.EffectCue;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
+import com.lowdragmc.entitystudio.core.notify.InstantNotify;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.StateNotify;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
+import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
+import com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec;
+import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
+import com.lowdragmc.entitystudio.runtime.asset.MontageCodec;
+import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyCodec;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
+import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.InputBinding;
+import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
+import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
+import com.lowdragmc.entitystudio.runtime.input.InputValueType;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
+import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
+import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
+import com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify;
+import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
+import com.lowdragmc.entitystudio.runtime.notify.InputLockWindowNotify;
+import com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify;
+import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
+import com.lowdragmc.entitystudio.runtime.notify.TurnWindowNotify;
+import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.esexamples.cinderfall.BladeMoves;
+import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.nbt.CompoundTag;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/**
+ * The files of the blade's moves ({@link BladeMoves}): a montage a move, the string's combo graph, the damage effects
+ * and what their hits look like, the guard's looks, stamina, and the keys. Written by {@link BladeAssets#build}, which
+ * puts the keys on the prefab and the abilities, the stamina and its regeneration in the blade's ability set.
+ *
+ * <p>A move's montage says, on its own timeline (seconds):
+ *
+ * <ul>
+ *   <li>where the blade cuts ({@code Attack Window}: the blade's length as a capsule on {@code grip_r}, swept between
+ *       ticks along the pose, each body once a swing) — about the span its tip goes faster than 15 blocks a second;
+ *   <li>how the body turns: toward the keys at the blade's own rate before the cut, held from the cut on;
+ *   <li>from where another move may cut it ({@code Interruptible Window}), and until where jumping and crouching are
+ *       held ({@code Input Lock Window});
+ *   <li>its FX, on the blade where the art puts them, or on the ground under and before the body.
+ * </ul>
+ *
+ * <p>Where the takes join was found frame by frame on the model: {@code zj_light_1} at 1.16 s is {@code zj_light_2}'s
+ * first frame from the hips up (its legs blend in over a quarter second), {@code zj_light_2} at 0.95 s is nearest
+ * {@code zj_chain_3}'s first frame, and the charge's wind-up ends where its hold and its release begin.
+ */
+public final class BladeMoveAssets {
+
+    private static final String NS = CinderfallExample.NS;
+
+    /** The blade's own bone, under the grip; the moves' shapes and FX go on the grip, where the blade is fixed. */
+    static final String BLADE_BONE = "ZuiJin";
+
+    static final String GRIP = "grip_r";
+
+    /**
+     * The cutting length of the blade along its bone's +Y, blocks: from the guard to the tip. Its edge is less than a
+     * twentieth of a block thick; the capsule's radius is what reaches a body standing beside the line it sweeps.
+     */
+    static final float BLADE_FROM = 0.2f;
+
+    static final float BLADE_TO = 2.27f;
+    static final float BLADE_RADIUS = 0.25f;
+
+    /**
+     * Where the art made the blade's FX, in the blade bone's space. Its {@code V3_Cases/record.py} stands the blade
+     * model in the FX's space by {@code R = rz(16°)·[[0,-1,0],[0,0,1],[-1,0,0]]}, lifted so its lowest point is at the
+     * origin: in the bone's space the FX's origin is {@code -Rᵀ·lift}, turned by {@code Rᵀ}.
+     */
+    static final Vector3f BLADE_FX_ORIGIN = new Vector3f(0f, 2.2968f, 0.1050f);
+
+    private static final float COS_16 = (float) Math.cos(Math.toRadians(16));
+    private static final float SIN_16 = (float) Math.sin(Math.toRadians(16));
+    /** {@code Rᵀ}, by columns. */
+    static final Matrix3f BLADE_FX_TURN = new Matrix3f(0f, -COS_16, -SIN_16, 0f, -SIN_16, COS_16, -1f, 0f, 0f);
+
+    /**
+     * Where the guarding blade meets a blow, in the body's space (its front is −Z, its right +X): the point the art's
+     * guard FX were made at ({@code Parry01}: the blade model's {@code (1.21, 0.346, 0)}, the blade bone's
+     * {@code (0, 1.04, 0.10)}), with the body in the guard's pose, which its loop and its hit hold.
+     */
+    static final Vector3f GUARD_CONTACT = new Vector3f(-0.635f, 0.718f, -1.012f);
+
+    /** An FX made with its +Z ahead, turned to the body's front. */
+    static final Vector3f FACING_FRONT = new Vector3f(0f, 180f, 0f);
+
+    /**
+     * Where the blade's tip lands on the ground, in the body's space where the move started, for the crash and the moon
+     * drop: the sunder's place. Measured on the model at their impact frames (1.65 s and 0.5 s), the take's travel
+     * included; the FX goes where the body has got to by then, so the travel so far comes off ({@link #landsFrom}).
+     */
+    static final Vector3f CRASH_LANDS = new Vector3f(0.03f, 0f, -3.51f);
+
+    static final Vector3f RELEASE_LANDS = new Vector3f(0.03f, 0f, -3.17f);
+
+    // ---- the moves' timelines
+
+    /** Each move: its take, how long it plays, how fast the montage blends in, and its windows. */
+    record Swing(String clip, float length, float blendIn, float cutFrom, float cutTo, float cancelAt, float nextTo) {}
+
+    static final Swing CLEAVE = new Swing("zj_light_1", 2.55f, 0.08f, 0.76f, 1.04f, 1.16f, 1.45f);
+    static final Swing REVERSE = new Swing("zj_light_2", 1.85f, 0.25f, 0.46f, 0.70f, 0.95f, 1.20f);
+    /** The finisher: no next; its "cancel point" is its recovery, from where another move may cut it. */
+    static final Swing CRASH = new Swing("zj_chain_3", 3.3f, 0.2f, 1.46f, 1.68f, 2.49f, 0f);
+
+    static final Swing RELEASE = new Swing("zj_release", 2.15f, 0.15f, 0.31f, 0.53f, 1.34f, 0f);
+
+    /** The blend out of a swing: its recovery comes back to the stance over it. */
+    static final float SWING_BLEND_OUT = 0.3f;
+
+    static final String CHARGE_CLIP = "zj_charge";
+    static final String CHARGE_HOLD_CLIP = "zj_charge_hold";
+    static final float CHARGE_WINDUP = 1.5f;
+    static final float CHARGE_HOLD = 1.2f;
+    static final float CHARGE_BLEND_IN = 0.12f;
+
+    static final String DASH_CLIP = "zj_dash";
+    static final float DASH_LENGTH = 1.05f;
+    static final float DASH_BLEND_IN = 0.05f;
+    static final float DASH_BLEND_OUT = 0.2f;
+    /** Out of reach of blows: ticks 2 to 5, as the bow's dodge. */
+    static final float DASH_UNTOUCHABLE_FROM = 0.10f;
+
+    static final float DASH_UNTOUCHABLE_TO = 0.30f;
+    /** From here on another move may cut the dash: its brake. */
+    static final float DASH_CUT_FROM = 0.55f;
+
+    static final String[] GUARD_CLIPS = {"zj_guard_in", "zj_guard", "zj_guard_hit", "zj_guard_out"};
+    static final float GUARD_IN = 0.85f;
+    static final float GUARD_LOOP = 2.4f;
+    static final float GUARD_HIT = 0.8f;
+    static final float GUARD_OUT = 1.0f;
+    static final float GUARD_BLEND_IN = 0.1f;
+    static final float GUARD_BLEND_OUT = 0.25f;
+    /** Degrees a second the guarding body turns after the view. */
+    static final float GUARD_TURN_RATE = 540f;
+
+    /** The body's own turn toward the keys before a swing cuts, as the blade turns it walking. */
+    static final float SWING_TURN_RATE = BladeAssets.TURNING_RATE;
+
+    // ---- the keys
+
+    public static final String ATTACK_KEY = "key.mouse.left";
+    public static final String GUARD_KEY = "key.mouse.right";
+    /** Left Alt, which Minecraft leaves free. */
+    public static final String DODGE_KEY = "key.keyboard.left.alt";
+    /** Where a tap ends and a hold begins. */
+    public static final float HOLD_SECONDS = 0.3f;
+    /** Over the player's own controls, which keep the walk, the jump, the sprint and the sneak. */
+    static final int KEYS_PRIORITY = 10;
+
+    private BladeMoveAssets() {}
+
+    /** What {@link #build} wrote that the prefab and the ability set name. */
+    record Built(String keys, List<AbilitySetDef.Entry> abilities) {}
+
+    static Built build(Map<String, String> clips, Skeleton skeleton) {
+        Matrix4f blade = bladeOnGrip(skeleton);
+        String damage = expect(BladeMoves.DAMAGE, write("ability/zuijin_damage.es_effect.nbt", EffectCodec.TYPE,
+                EffectCodec.write(damage(BladeMoves.HIT_CUE))));
+        String heavy = expect(BladeMoves.HEAVY_DAMAGE, write("ability/zuijin_heavy_damage.es_effect.nbt",
+                EffectCodec.TYPE, EffectCodec.write(damage(BladeMoves.HEAVY_HIT_CUE))));
+        cues();
+        expect(BladeMoves.STAMINA_SET, write("ability/stamina.es_attribute_set.nbt", AttributeSetCodec.TYPE,
+                AttributeSetCodec.write(stamina())));
+
+        montage(BladeMoves.CLEAVE_MONTAGE, "zuijin_cleave", swing(clips, blade, "zuijin_cleave", CLEAVE, damage,
+                BladeMoves.CLEAVE_DAMAGE, 0.60f, null));
+        montage(BladeMoves.REVERSE_MONTAGE, "zuijin_reverse", swing(clips, blade, "zuijin_reverse", REVERSE, damage,
+                BladeMoves.REVERSE_DAMAGE, 0.34f, null));
+        montage(BladeMoves.CRASH_MONTAGE, "zuijin_crash", swing(clips, blade, "zuijin_crash", CRASH, heavy,
+                BladeMoves.CRASH_DAMAGE, 1.25f, CRASH_LANDS));
+        montage(BladeMoves.CHARGE_MONTAGE, "zuijin_charge", charge(clips, blade));
+        montage(BladeMoves.RELEASE_MONTAGE, "zuijin_release", release(clips, blade));
+        montage(BladeMoves.GUARD_MONTAGE, "zuijin_guard", guard(clips));
+        montage(BladeMoves.DASH_MONTAGE, "zuijin_dash", dash(clips));
+        expect(BladeMoves.MOVES_GRAPH, write("ability/zuijin_moves.es_combo_graph.nbt", ComboGraphCodec.TYPE,
+                ComboGraphCodec.write(string())));
+
+        String keys = keys();
+        List<AbilitySetDef.Entry> abilities = List.of(
+                new AbilitySetDef.Entry(BladeMoves.MOVES, BladeMoves.ATTACK_INPUT),
+                new AbilitySetDef.Entry(BladeMoves.CHARGE, BladeMoves.CHARGE_INPUT),
+                new AbilitySetDef.Entry(BladeMoves.GUARD, BladeMoves.GUARD_INPUT),
+                new AbilitySetDef.Entry(BladeMoves.GUARD_HIT),
+                new AbilitySetDef.Entry(BladeMoves.DODGE, BladeMoves.DODGE_INPUT));
+        return new Built(keys, abilities);
+    }
+
+    // ---- where the blade is on the grip
+
+    /** The blade bone at rest in the grip's space: fixed there in every take ({@code build_zuijin.py}). */
+    static Matrix4f bladeOnGrip(Skeleton skeleton) {
+        int bone = skeleton.indexOf(BLADE_BONE);
+        if (bone < 0) {
+            throw new IllegalStateException("the blade's skeleton has no " + BLADE_BONE);
+        }
+        int parent = skeleton.joint(bone).parent();
+        if (parent < 0 || !skeleton.joint(parent).name().equals(GRIP)) {
+            throw new IllegalStateException(BLADE_BONE + " does not hang from " + GRIP);
+        }
+        return skeleton.bindTransform(bone, new Matrix4f());
+    }
+
+    /** A point of the blade bone's space in the grip's. */
+    static Vector3f onGrip(Matrix4f blade, Vector3f point) {
+        return blade.transformPosition(point, new Vector3f());
+    }
+
+    /** A turn of the blade bone's space in the grip's, as XYZ degrees (an FX's). */
+    static Vector3f fxTurnOnGrip(Matrix4f blade, Matrix3f turn) {
+        Quaternionf rotation = blade.getNormalizedRotation(new Quaternionf())
+                .mul(new Quaternionf().setFromNormalized(turn));
+        Vector3f angles = rotation.getEulerAnglesXYZ(new Vector3f());
+        same(rotation, new Quaternionf().rotationXYZ(angles.x, angles.y, angles.z));
+        return degrees(angles);
+    }
+
+    /** The blade bone's own turn in the grip's, as YXZ degrees (a collider's). */
+    static Vector3f shapeTurnOnGrip(Matrix4f blade) {
+        Quaternionf rotation = blade.getNormalizedRotation(new Quaternionf());
+        Vector3f angles = rotation.getEulerAnglesYXZ(new Vector3f());
+        same(rotation, new Quaternionf().rotationYXZ(angles.y, angles.x, angles.z));
+        return degrees(angles);
+    }
+
+    /** Angles read back are the turn they were read from. */
+    private static void same(Quaternionf turn, Quaternionf readBack) {
+        if (Math.abs(turn.dot(readBack)) < 0.99999f) {
+            throw new IllegalStateException("Euler angles of " + turn + " read back as " + readBack);
+        }
+    }
+
+    private static Vector3f degrees(Vector3f radians) {
+        return new Vector3f(
+                (float) Math.toDegrees(radians.x), (float) Math.toDegrees(radians.y), (float) Math.toDegrees(radians.z));
+    }
+
+    // ---- the montages
+
+    /** One montage's insides, before it is a montage. */
+    private record Timeline(
+            String slot,
+            List<MontageSegment> segments,
+            List<MontageSection> sections,
+            float blendIn,
+            float blendOut,
+            List<NotifyEvent> notifies) {}
+
+    /** Notify tracks, so the editor shows each kind on a row of its own. */
+    private static final int ATTACKS = 0;
+
+    private static final int COMBO = 1;
+    private static final int CUTS = 2;
+    private static final int TURNS = 3;
+    private static final int STATES = 4;
+    private static final int FX = 5;
+
+    /** Builds notify events, numbered in order. */
+    private static final class Notifies {
+        final List<NotifyEvent> events = new ArrayList<>();
+
+        void state(float from, float to, int track, StateNotify<?> notify) {
+            events.add(NotifyEvent.state(events.size() + 1, from, to - from, track, notify));
+        }
+
+        void instant(float at, int track, InstantNotify notify) {
+            events.add(NotifyEvent.instant(events.size() + 1, at, track, notify));
+        }
+    }
+
+    /** A swing of the string, or the crash that ends it: one take, played once. */
+    private static Timeline swing(
+            Map<String, String> clips,
+            Matrix4f blade,
+            String name,
+            Swing swing,
+            String effect,
+            float damage,
+            float cleaveAt,
+            Vector3f lands) {
+        Notifies notifies = new Notifies();
+        AttackNotify cut = attack(blade, name);
+        cut.actions().effect(effect).setByCaller(EsGameplayTags.DATA_DAMAGE, damage);
+        notifies.state(swing.cutFrom(), swing.cutTo(), ATTACKS, cut);
+        boolean finisher = swing.nextTo() <= 0f;
+        if (!finisher) {
+            notifies.state(swing.cutFrom(), swing.nextTo(), COMBO, ComboWindowNotify.named(NEXT));
+            notifies.instant(swing.cancelAt(), COMBO, new ComboCancelPointNotify());
+        }
+        notifies.state(swing.cancelAt(), swing.length(), CUTS, new InterruptWindowNotify(List.of(
+                EsGameplayTags.ABILITY_DODGE.name(),
+                EsGameplayTags.ABILITY_BLOCK.name(),
+                EsGameplayTags.ABILITY_ATTACK_HEAVY.name())));
+        notifies.state(0f, swing.cancelAt(), CUTS, lock());
+        turns(notifies, swing);
+        notifies.instant(cleaveAt, FX, bladeFx(blade, "cleave"));
+        if (lands != null) {
+            float at = swing.cutTo() - 0.02f;
+            notifies.instant(at, FX, groundFx("sunder", landsFrom(clips, swing, at, lands)));
+        }
+        return once(clips, swing, notifies);
+    }
+
+    /**
+     * {@code lands}, measured from where the move started, from where the body is at {@code at}: the take's travel so
+     * far taken off, along the ground.
+     */
+    private static Vector3f landsFrom(Map<String, String> clips, Swing swing, float at, Vector3f lands) {
+        Clip take = AssetLookup.findByRef(ClipResource.INSTANCE, clip(clips, swing.clip(), swing.length()));
+        Vector3f travel = take.rootMotion() == null
+                ? new Vector3f()
+                : take.rootMotion().deltaBetween(0f, at, false, new Vector3f());
+        if (travel.z > 0.01f || -travel.z > -lands.z) {
+            throw new IllegalStateException(swing.clip() + " travels " + travel + " by " + at
+                    + " s: not forward, or past where its blade lands");
+        }
+        return new Vector3f(lands.x - travel.x, lands.y, lands.z - travel.z);
+    }
+
+    /**
+     * A one-shot take as a clip of its own that offers its travel as movement, which the move then carries the body
+     * by — and, where a take goes nowhere, holds it in place against the keys. The importer lifts the travel out of
+     * the take, but the clip in the source's cache offers none (its Root Motion is off, and the cache is written anew
+     * on every import), hence the copy.
+     */
+    private static String rooted(Map<String, String> clips, String name, float length) {
+        Clip take = AssetLookup.findByRef(ClipResource.INSTANCE, clip(clips, name, length));
+        return write("anim/clips/" + name + "." + ClipResource.INSTANCE.getName() + ".nbt",
+                ClipResource.INSTANCE.getName(), ClipCodec.write(take.withRootMotionEnabled(true)));
+    }
+
+    /** The combo window every link of the string opens in. */
+    static final String NEXT = "next";
+
+    /** Toward the keys before the cut, at the blade's rate; held from the cut on. */
+    private static void turns(Notifies notifies, Swing swing) {
+        notifies.state(0f, swing.cutFrom(), TURNS, new TurnWindowNotify(TurnMode.MOVEMENT, SWING_TURN_RATE));
+        notifies.state(swing.cutFrom(), swing.length(), TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
+    }
+
+    /**
+     * Walking, jumping and crouching held up to a move's cancel point; moving after it walks out of the move. Only on a
+     * body with a mover: the player Minecraft moves has none, and is held by the move's travel alone (doc 88 §12.9).
+     */
+    private static InputLockWindowNotify lock() {
+        return new InputLockWindowNotify().setEndsOnMove(true);
+    }
+
+    private static Timeline once(Map<String, String> clips, Swing swing, Notifies notifies) {
+        return new Timeline(
+                PlayerAnimLayers.SLOT_FULL_BODY,
+                List.of(new MontageSegment(rooted(clips, swing.clip(), swing.length()), 0f, 0f, swing.length(), 1f, 1)),
+                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
+                swing.blendIn(),
+                SWING_BLEND_OUT,
+                notifies.events);
+    }
+
+    /**
+     * The charge: its wind-up, then its hold looping until the key is let go. The FX of each, on the blade and on the
+     * ground, stop as their part does — let go early, cut short — and the hold's start over with each lap.
+     */
+    private static Timeline charge(Map<String, String> clips, Matrix4f blade) {
+        float held = CHARGE_WINDUP + CHARGE_HOLD;
+        Notifies notifies = new Notifies();
+        notifies.state(0f, held, STATES, new TagWindowNotify(EsGameplayTags.STATE_CHARGING));
+        notifies.state(0f, held, TURNS, new TurnWindowNotify(TurnMode.MOVEMENT, SWING_TURN_RATE));
+        notifies.state(0f, held, CUTS, new InputLockWindowNotify());
+        notifies.state(0f, CHARGE_WINDUP, FX, timedBladeFx(blade, "charge"));
+        notifies.state(0f, CHARGE_WINDUP, FX, timedGroundFx("charge_ground"));
+        notifies.state(CHARGE_WINDUP, held, FX, timedBladeFx(blade, "charge_hold"));
+        notifies.state(CHARGE_WINDUP, held, FX, timedGroundFx("charge_hold_ground"));
+        return new Timeline(
+                PlayerAnimLayers.SLOT_FULL_BODY,
+                List.of(
+                        new MontageSegment(rooted(clips, CHARGE_CLIP, CHARGE_WINDUP), 0f, 0f, CHARGE_WINDUP, 1f, 1),
+                        new MontageSegment(
+                                rooted(clips, CHARGE_HOLD_CLIP, CHARGE_HOLD), CHARGE_WINDUP, 0f, CHARGE_HOLD, 1f, 1)),
+                List.of(
+                        new MontageSection(BladeMoves.CHARGE_WINDUP, 0f, BladeMoves.CHARGE_HOLD),
+                        new MontageSection(BladeMoves.CHARGE_HOLD, CHARGE_WINDUP, BladeMoves.CHARGE_HOLD)),
+                CHARGE_BLEND_IN,
+                SWING_BLEND_OUT,
+                notifies.events);
+    }
+
+    /**
+     * The moon drop: its window tells the charge each body it struck, which puts the blow on as hard as the charge was
+     * long; the window itself carries no number.
+     */
+    private static Timeline release(Map<String, String> clips, Matrix4f blade) {
+        Notifies notifies = new Notifies();
+        AttackNotify cut = attack(blade, "zuijin_release");
+        cut.actions().eventToInstigator(BladeMoves.RELEASE_STRUCK);
+        notifies.state(RELEASE.cutFrom(), RELEASE.cutTo(), ATTACKS, cut);
+        notifies.state(RELEASE.cancelAt(), RELEASE.length(), CUTS, new InterruptWindowNotify(List.of(
+                EsGameplayTags.ABILITY_DODGE.name(),
+                EsGameplayTags.ABILITY_BLOCK.name(),
+                EsGameplayTags.ABILITY_ATTACK.name())));
+        notifies.state(0f, RELEASE.cancelAt(), CUTS, lock());
+        notifies.state(0f, RELEASE.length(), TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
+        notifies.instant(0f, FX, bladeFx(blade, "cleave"));
+        PlayPhotonFxNotify burst = bladeFx(blade, "charge_release");
+        burst.setAttached(false);
+        notifies.instant(0f, FX, burst);
+        notifies.instant(0f, FX, groundFx("charge_release_ground", new Vector3f()));
+        float lands = RELEASE.cutTo() - 0.02f;
+        notifies.instant(lands, FX, groundFx("sunder", landsFrom(clips, RELEASE, lands, RELEASE_LANDS)));
+        return once(clips, RELEASE, notifies);
+    }
+
+    /**
+     * The guard on the upper body, over whatever the legs do: raised, then held in its loop until let go; a blow taken
+     * plays its hit and goes back to the loop ({@link BladeMoves#GUARD_HIT}). Raising it opens the parry, and it blocks
+     * until it is lowered. The body turns after the view, so walking back keeps its front to what it guards against.
+     */
+    private static Timeline guard(Map<String, String> clips) {
+        float loop = GUARD_IN;
+        float hit = loop + GUARD_LOOP;
+        float out = hit + GUARD_HIT;
+        Notifies notifies = new Notifies();
+        notifies.state(0f, BladeMoves.PARRY_SECONDS, STATES,
+                new TagWindowNotify(EsGameplayTags.STATE_GUARD_PARRY_WINDOW));
+        notifies.state(0f, out, STATES, new TagWindowNotify(EsGameplayTags.STATE_GUARD_BLOCKING));
+        notifies.state(0f, out, TURNS, new TurnWindowNotify(TurnMode.CONTROL_ROTATION, GUARD_TURN_RATE));
+        float[] starts = {0f, loop, hit, out};
+        float[] lengths = {GUARD_IN, GUARD_LOOP, GUARD_HIT, GUARD_OUT};
+        List<MontageSegment> segments = new ArrayList<>();
+        for (int i = 0; i < GUARD_CLIPS.length; i++) {
+            segments.add(new MontageSegment(
+                    clip(clips, GUARD_CLIPS[i], lengths[i]), starts[i], 0f, lengths[i], 1f, 1));
+        }
+        return new Timeline(
+                PlayerAnimLayers.SLOT_UPPER_BODY,
+                segments,
+                List.of(
+                        new MontageSection(BladeMoves.GUARD_IN, 0f, BladeMoves.GUARD_LOOP),
+                        new MontageSection(BladeMoves.GUARD_LOOP, loop, BladeMoves.GUARD_LOOP),
+                        new MontageSection(BladeMoves.GUARD_HIT_SECTION, hit, BladeMoves.GUARD_LOOP),
+                        new MontageSection(BladeMoves.GUARD_OUT, out, "")),
+                GUARD_BLEND_IN,
+                GUARD_BLEND_OUT,
+                notifies.events);
+    }
+
+    /**
+     * The dash, forward along the way the body was turned to, the take's travel carrying it, that way held whatever the
+     * keys do. Out of reach of blows at its start; its FX where the art times them, at the feet.
+     */
+    private static Timeline dash(Map<String, String> clips) {
+        Notifies notifies = new Notifies();
+        notifies.state(DASH_UNTOUCHABLE_FROM, DASH_UNTOUCHABLE_TO, STATES,
+                new TagWindowNotify(EsGameplayTags.STATE_INVULNERABLE));
+        notifies.state(0f, DASH_LENGTH, TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
+        // ability.attack is the charge's ability.attack.heavy as well
+        notifies.state(DASH_CUT_FROM, DASH_LENGTH, CUTS, new InterruptWindowNotify(List.of(
+                EsGameplayTags.ABILITY_DODGE.name(),
+                EsGameplayTags.ABILITY_BLOCK.name(),
+                EsGameplayTags.ABILITY_ATTACK.name())));
+        notifies.state(0f, DASH_CUT_FROM, CUTS, lock());
+        notifies.instant(0.16f, FX, groundFx("dash_launch", new Vector3f()));
+        notifies.instant(0.20f, FX, groundFx("dash_ghost", new Vector3f()));
+        PlayPhotonFxNotify wisp = groundFx("dash_wisp", new Vector3f());
+        wisp.setAttached(true);
+        notifies.instant(0.20f, FX, wisp);
+        notifies.instant(0.34f, FX, groundFx("dash_echo", new Vector3f()));
+        notifies.instant(0.64f, FX, groundFx("dash_brake", new Vector3f()));
+        return new Timeline(
+                PlayerAnimLayers.SLOT_FULL_BODY,
+                List.of(new MontageSegment(rooted(clips, DASH_CLIP, DASH_LENGTH), 0f, 0f, DASH_LENGTH, 1f, 1)),
+                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
+                DASH_BLEND_IN,
+                DASH_BLEND_OUT,
+                notifies.events);
+    }
+
+    /**
+     * An Attack Window of the blade: its cutting length as a capsule on the grip, where the blade bone holds it, swept
+     * between ticks along the pose, each body once.
+     */
+    static AttackNotify attack(Matrix4f blade, String name) {
+        AttackNotify attack = new AttackNotify(name);
+        attack.setSourceMode(AttackNotify.SourceMode.SHAPE);
+        AttackNotify.ShapeSource shape = attack.shape();
+        shape.shape.kind = EsShape.Kind.CAPSULE;
+        shape.shape.radius = BLADE_RADIUS;
+        // the capsule's length is its segment and both caps
+        shape.shape.halfHeight = Math.max(0f, (BLADE_TO - BLADE_FROM) / 2f - BLADE_RADIUS);
+        shape.bone = BoneName.of(GRIP);
+        shape.offset = onGrip(blade, new Vector3f(0f, (BLADE_FROM + BLADE_TO) / 2f, 0f));
+        shape.rotation = shapeTurnOnGrip(blade);
+        return attack;
+    }
+
+    private static String fx(String name) {
+        return NS + ":zuijin/" + name;
+    }
+
+    /** One of the blade's FX, where the art puts them, following the blade. */
+    static PlayPhotonFxNotify bladeFx(Matrix4f blade, String name) {
+        PlayPhotonFxNotify notify = new PlayPhotonFxNotify(fx(name));
+        notify.setBone(GRIP);
+        notify.setLocationOffset(onGrip(blade, BLADE_FX_ORIGIN));
+        notify.setRotationOffset(fxTurnOnGrip(blade, BLADE_FX_TURN));
+        notify.setAttached(true);
+        return notify;
+    }
+
+    private static TimedPhotonFxNotify timedBladeFx(Matrix4f blade, String name) {
+        TimedPhotonFxNotify notify = new TimedPhotonFxNotify(fx(name));
+        notify.setBone(GRIP);
+        notify.setLocationOffset(onGrip(blade, BLADE_FX_ORIGIN));
+        notify.setRotationOffset(fxTurnOnGrip(blade, BLADE_FX_TURN));
+        return notify;
+    }
+
+    /** An FX on the ground at {@code at} in the body's space, its front the body's, left where it spawned. */
+    static PlayPhotonFxNotify groundFx(String name, Vector3f at) {
+        PlayPhotonFxNotify notify = new PlayPhotonFxNotify(fx(name));
+        notify.setLocationOffset(new Vector3f(at));
+        notify.setRotationOffset(new Vector3f(FACING_FRONT));
+        notify.setAttached(false);
+        return notify;
+    }
+
+    private static TimedPhotonFxNotify timedGroundFx(String name) {
+        TimedPhotonFxNotify notify = new TimedPhotonFxNotify(fx(name));
+        notify.setRotationOffset(new Vector3f(FACING_FRONT));
+        return notify;
+    }
+
+    /** The take's reference, checked to be as long as the timeline above has it. */
+    private static String clip(Map<String, String> clips, String name, float length) {
+        String ref = clips.get(name);
+        if (ref == null) {
+            throw new IllegalStateException(BladeAssets.SOURCE_FILE + " has no take " + name);
+        }
+        Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
+        if (clip == null) {
+            throw new IllegalStateException("the take " + name + " (" + ref + ") does not load");
+        }
+        if (Math.abs(clip.duration() - length) > 0.02f) {
+            throw new IllegalStateException("the take " + name + " lasts " + clip.duration() + " s, not " + length);
+        }
+        return ref;
+    }
+
+    private static void montage(String expected, String name, Timeline timeline) {
+        Montage montage = new Montage(
+                name,
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(timeline.slot(), timeline.segments())),
+                timeline.sections(),
+                new MontageBlend(timeline.blendIn(), AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(timeline.blendOut(), AlphaBlendOption.CUBIC, ""),
+                -1f,
+                true,
+                "",
+                0,
+                timeline.notifies().toArray(NotifyEvent[]::new));
+        expect(expected, write("anim/" + name + ".es_montage.nbt", MontageResource.INSTANCE.getName(),
+                MontageCodec.write(montage)));
+    }
+
+    // ---- the string
+
+    /**
+     * Cleave, reverse cut, ground crash: each next one only when the attack is pressed inside the move's window — before
+     * its cancel point it waits for it, after it it goes at once — and a press after the window does nothing, the move
+     * playing out its own recovery. The crash ends it.
+     */
+    static ComboGraph string() {
+        ComboGraph graph = new ComboGraph();
+        ComboMove cleave = graph.addMove(move(BladeMoves.CLEAVE, BladeMoves.CLEAVE_MONTAGE).setPosition(0f, 0f));
+        ComboMove reverse = graph.addMove(move(BladeMoves.REVERSE, BladeMoves.REVERSE_MONTAGE).setPosition(220f, 0f));
+        ComboMove crash = graph.addMove(
+                move(BladeMoves.CRASH, BladeMoves.CRASH_MONTAGE).setFinisher(true).setPosition(440f, 0f));
+        graph.addLink(new ComboLink(null, cleave.id()).setInput(BladeMoves.ATTACK_INPUT));
+        graph.addLink(new ComboLink(cleave.id(), reverse.id()).setInput(BladeMoves.ATTACK_INPUT).setWindow(NEXT));
+        graph.addLink(new ComboLink(reverse.id(), crash.id()).setInput(BladeMoves.ATTACK_INPUT).setWindow(NEXT));
+        return graph;
+    }
+
+    private static ComboMove move(String name, String montage) {
+        return new ComboMove()
+                .setName(name)
+                .setMontage(montage)
+                .setLatePress(ComboLatePress.NOTHING)
+                .setMixMode(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY)
+                .setTurn(RootMotionTurn.MOVER_SETTING);
+    }
+
+    // ---- damage and what it looks like
+
+    /** {@code es:damage_execution}: the window's {@code data.damage}, or the attacker's attack power without one. */
+    static EffectDef damage(GameplayTag cue) {
+        return EffectDef.builder("")
+                .execution(DamageExecution.ID)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(EsGameplayTags.EFFECT_DAMAGE)))
+                .cue(EffectCue.of(GameplayTagContainer.of(cue)))
+                .build();
+    }
+
+    /**
+     * Where on the struck body a blow's FX plays, in its space: a blow on a body is played on the body and not where
+     * the blade met it (doc 88 §12.9), so a block up from its feet, about where a player's chest is.
+     */
+    static final Vector3f STRUCK_AT = new Vector3f(0f, 1f, 0f);
+
+    /**
+     * The hits' FX on the struck body; the heavy one's front (its +Z) out of the body's own, toward a blow from in
+     * front. The guard's and the parry's at the guarding blade, facing the body's front, from where the guard takes
+     * blows.
+     */
+    private static void cues() {
+        cue("zuijin_hit", GameplayCueNotifyDef.burst(BladeMoves.HIT_CUE, List.of(new CueParticle(
+                fx("hit"), "", false, STRUCK_AT, null, null, 1f, null, null))));
+        cue("zuijin_heavy_hit", GameplayCueNotifyDef.burst(BladeMoves.HEAVY_HIT_CUE, List.of(new CueParticle(
+                fx("heavy_hit"), "", false, STRUCK_AT, FACING_FRONT, null, 1f, null, null))));
+        cue("zuijin_guard", GameplayCueNotifyDef.burst(BladeMoves.BLOCKED_CUE, List.of(atTheGuard("guard"))));
+        cue("zuijin_parry", GameplayCueNotifyDef.burst(BladeMoves.PARRIED_CUE, List.of(atTheGuard("parry"))));
+    }
+
+    private static CueParticle atTheGuard(String name) {
+        return new CueParticle(fx(name), "", false, GUARD_CONTACT, FACING_FRONT, null, 1f, null, null);
+    }
+
+    private static void cue(String name, GameplayCueNotifyDef notify) {
+        write("cue/" + name + ".es_gameplay_cue.nbt", GameplayCueNotifyCodec.TYPE, GameplayCueNotifyCodec.write(notify));
+    }
+
+    // ---- stamina
+
+    /** Stamina for the blade, and the bow to come: a hundred, twenty back a second after a second's pause. */
+    static AttributeSetDef stamina() {
+        return AttributeSetDef.of(
+                "",
+                AttributeDef.of(AttributeSets.MAX_STAMINA, BladeMoves.STAMINA, 1f, Float.POSITIVE_INFINITY),
+                AttributeDef.atLeast(AttributeSets.STAMINA, BladeMoves.STAMINA, 0f)
+                        .withMaxAttribute(AttributeSets.MAX_STAMINA),
+                AttributeDef.atLeast(AttributeSets.STAMINA_REGEN, BladeMoves.STAMINA_REGEN, 0f),
+                AttributeDef.atLeast(AttributeSets.STAMINA_REGEN_DELAY, BladeMoves.STAMINA_REGEN_DELAY, 0f));
+    }
+
+    // ---- the keys
+
+    /**
+     * The blade's keys over the player's own: the left button tapped (let go inside {@link #HOLD_SECONDS}) or held past
+     * it, the right button for as long as it is down, Left Alt as it goes down. Minecraft's clicks are taken from both
+     * buttons while it is held — breaking, hitting, using — in either perspective; picking a block is left.
+     */
+    private static String keys() {
+        String attack = action("zuijin_attack", BladeMoves.ATTACK_INPUT);
+        String charge = action("zuijin_charge", BladeMoves.CHARGE_INPUT);
+        String guard = action("zuijin_guard", BladeMoves.GUARD_INPUT);
+        String dodge = action("zuijin_dodge", BladeMoves.DODGE_INPUT);
+        TapTrigger tap = new TapTrigger();
+        tap.releaseSeconds = HOLD_SECONDS;
+        // held: triggering from the threshold for as long as it is held, so its tag comes up as the button does
+        HoldTrigger hold = new HoldTrigger();
+        hold.holdSeconds = HOLD_SECONDS;
+        hold.oneShot = false;
+        InputContextDef context = new InputContextDef()
+                .priority(KEYS_PRIORITY)
+                .bind(new InputBinding(KeySpec.raw(ATTACK_KEY), new InputMappingDef(attack).trigger(tap)))
+                .bind(new InputBinding(KeySpec.raw(ATTACK_KEY), new InputMappingDef(charge).trigger(hold)))
+                // no trigger: down is the guard raised, up lowered
+                .bind(new InputBinding(KeySpec.raw(GUARD_KEY), new InputMappingDef(guard)))
+                .bind(new InputBinding(KeySpec.raw(DODGE_KEY), new InputMappingDef(dodge).trigger(new PressedTrigger())))
+                .suppressing(
+                        VanillaInteraction.BREAK_BLOCK,
+                        VanillaInteraction.ATTACK_ENTITY,
+                        VanillaInteraction.SWING_AT_NOTHING,
+                        VanillaInteraction.USE_BLOCK,
+                        VanillaInteraction.INTERACT_ENTITY,
+                        VanillaInteraction.USE_ITEM);
+        return write("input/zuijin.es_input_context.nbt", InputContextResource.INSTANCE.getName(),
+                InputCodecs.writeContext(context));
+    }
+
+    private static String action(String name, GameplayTag inputTag) {
+        return write("input/" + name + ".es_input_action.nbt", InputActionResource.INSTANCE.getName(),
+                InputCodecs.writeAction(new InputActionDef().valueType(InputValueType.BOOL).inputTags(inputTag)));
+    }
+
+    // ---- writing
+
+    private static String write(String path, String type, CompoundTag data) {
+        return BladeAssets.write(path, type, data);
+    }
+
+    /** The reference written, checked against the one the runtime reads it by. */
+    private static String expect(String expected, String written) {
+        if (!written.equals(expected)) {
+            throw new IllegalStateException("written as " + written + ", read as " + expected);
+        }
+        return written;
+    }
+}
