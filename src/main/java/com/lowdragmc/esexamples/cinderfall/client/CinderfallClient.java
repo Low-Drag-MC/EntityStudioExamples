@@ -1,0 +1,69 @@
+package com.lowdragmc.esexamples.cinderfall.client;
+
+import com.lowdragmc.entitystudio.core.effects.EffectQuery;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
+import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.client.event.ComputeFovModifierEvent;
+import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+/** The client's half of the example's setup. */
+public final class CinderfallClient {
+
+    /** The blade's weight on a body, as this client was sent it. */
+    private static final EffectQuery WEIGHT =
+            new EffectQuery(null, null, null, null, null, null, HeldWeapons.ZUIJIN_WEIGHT, List.of(), null);
+
+    private CinderfallClient() {}
+
+    public static void init(IEventBus modBus) {
+        modBus.addListener(RegisterClientExtensionsEvent.class, event -> event.registerItem(
+                new IClientItemExtensions() {
+                    // the weapon's prefab poses the arm; a plain hold would be laid over it at half weight
+                    @Override
+                    public HumanoidModel.ArmPose getArmPose(
+                            LivingEntity entity, InteractionHand hand, ItemStack stack) {
+                        return HumanoidModel.ArmPose.EMPTY;
+                    }
+                },
+                CinderfallItems.ZUIJIN.get()));
+        NeoForge.EVENT_BUS.addListener(ComputeFovModifierEvent.class, CinderfallClient::unweighted);
+    }
+
+    /**
+     * The view as it would be without the blade's weight: vanilla narrows it with the movement speed, as it does for a
+     * Slowness potion, and carrying the blade is not being slowed by one. Only the weight's share is taken out, so
+     * anything else that changes the speed changes the view as it would.
+     */
+    private static void unweighted(ComputeFovModifierEvent event) {
+        Player player = event.getPlayer();
+        float walking = player.getAbilities().getWalkingSpeed();
+        if (walking == 0f || !weighted(player)) {
+            return;
+        }
+        // vanilla's share of the speed in the view is (speed / walking + 1) / 2 (AbstractClientPlayer); the event starts
+        // from the whole modifier scaled by the FOV Effects option, 1 + scale * (modifier - 1)
+        float speed = (float) player.getAttributeValue(Attributes.MOVEMENT_SPEED) / walking;
+        float without = speed / HeldWeapons.ZUIJIN_SPEED;
+        float scale = Minecraft.getInstance().options.fovEffectScale().get().floatValue();
+        event.setNewFovModifier(event.getNewFovModifier()
+                + scale * event.getFovModifier() * ((without + 1f) / (speed + 1f) - 1f));
+    }
+
+    private static boolean weighted(Player player) {
+        AbilitySystemComponent abilities = AbilitySystems.of(player);
+        return abilities != null && !abilities.getActiveEffects(WEIGHT).isEmpty();
+    }
+}

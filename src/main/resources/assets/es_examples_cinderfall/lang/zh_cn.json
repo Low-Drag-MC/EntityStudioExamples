@@ -1,0 +1,14 @@
+{
+  "item.es_examples_cinderfall.zuijin": "罪烬",
+  "es_examples_cinderfall.category.weapon": "武器",
+  "es_examples_cinderfall:wielder_facing": "持有者朝向",
+  "es.component.es_examples_cinderfall:wielder_facing.tooltip": "穿戴这个预制体期间，穿戴者的身体朝哪里转。",
+  "es.component.es_examples_cinderfall:wielder_facing.desc.1": "预制体开始运行时写到穿戴者的「玩家朝向」上，停止时把原来的设置还回去。只改穿戴者的「朝向」和「转向速率」，其余设置不动。",
+  "es.component.es_examples_cinderfall:wielder_facing.desc.2": "由服务端决定；穿戴者的设置会自己同步到每台机器。身体上没有「玩家朝向」时不起作用（内置玩家有）。",
+  "es.component.es_examples_cinderfall:wielder_facing.tags": "服务端, 需要内置玩家",
+  "es.component.es_examples_cinderfall:wielder_facing.example.1": "一把只有向前跑动画的刀：拿在手里时身体转向走的方向，比平时转得慢一点；收起来后恢复原来的朝向。",
+  "es_examples_cinderfall.wielder_facing.mode": "朝向",
+  "es_examples_cinderfall.wielder_facing.mode.tips": "穿戴期间穿戴者的身体转向哪里。朝移动方向适合只有向前走动画的武器；朝摄像机适合要横移的武器；原版式就是内置玩家自己的转法。",
+  "es_examples_cinderfall.wielder_facing.turning_rate": "转向速率",
+  "es_examples_cinderfall.wielder_facing.turning_rate.tips": "穿戴期间穿戴者的身体转动速度，单位度/秒；-1 表示立即转到。内置玩家自己的是 500。穿戴者的转向生成器选「转向速率」时生效（内置玩家默认就是）。"
+}

@@ -1,5 +1,6 @@
 package com.lowdragmc.esexamples;
 
+import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.vehicle.VehicleExample;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
@@ -19,5 +20,6 @@ public final class ESExamples {
 
     public ESExamples(IEventBus modBus, ModContainer container) {
         VehicleExample.init(modBus);
+        CinderfallExample.init(modBus);
     }
 }

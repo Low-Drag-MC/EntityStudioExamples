@@ -1,0 +1,23 @@
+package com.lowdragmc.esexamples.cinderfall;
+
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+
+/**
+ * What the example adds to EntityStudio's registries. Registered from common setup on both sides, after EntityStudio's
+ * own; again by a test that needs them, which is harmless (a second registration of the same thing is a no-op).
+ */
+public final class CinderfallTypes {
+
+    /** The Add Component library's group for the example's weapons. */
+    public static final String WEAPON_CATEGORY = CinderfallExample.NS + ".category.weapon";
+
+    public static ESComponentType wielderFacing;
+
+    private CinderfallTypes() {}
+
+    public static void register() {
+        wielderFacing = ESComponents.register(
+                ESComponentType.of(WielderFacingComponent.TYPE, WielderFacingComponent::new).category(WEAPON_CATEGORY));
+    }
+}
