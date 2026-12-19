@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
@@ -258,7 +259,9 @@ public final class DriverAssets {
                 ClipCodec.write(clip.withRootMotionEnabled(true)));
         float duration = clip.duration();
         List<NotifyEvent> all = new ArrayList<>();
-        all.add(NotifyEvent.state(1, 0f, duration, 0, new InputLockWindowNotify()));
+        // not the crouch: a sneak pressed on the way gives it up (DriverComponent), and a locked one never reaches it
+        all.add(NotifyEvent.state(1, 0f, duration, 0, new InputLockWindowNotify(
+                List.of(CharacterIntentBlock.MOVE, CharacterIntentBlock.VELOCITY, CharacterIntentBlock.JUMP), false)));
         all.addAll(notifies);
         String name = path.substring(path.lastIndexOf('/') + 1);
         Montage montage = new Montage(
