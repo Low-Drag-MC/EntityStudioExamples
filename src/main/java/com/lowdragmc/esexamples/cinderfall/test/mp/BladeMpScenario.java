@@ -9,9 +9,6 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
@@ -49,7 +46,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>What it holds the moves to: A's own client plays them at once and is never pulled back — each tick carries A on
  * along the way of the move, and A ends where the server has A; B sees A go through the same montages, with the same FX
- * on A, and A where the server has A; every blow lands once, on the server, and shows on B on both clients.
+ * on A, and A where the server has A; every blow lands once, on the server, and shows where it met B on both clients.
  *
  * <p>Nothing here names a client class: a scenario class is loaded by the dedicated server too ({@link BladeMpClient}).
  */
@@ -147,9 +144,8 @@ public final class BladeMpScenario implements MPScenario {
                 .timeoutMs(15_000)
                 .waitUntil("the moves given here", ctx -> given(BladeMpClient.self(ctx))));
         s.serverWaitUntil("and on the server", sc -> given(sc.player(WIELDER)));
-        // ⚠️ the server lands a blow A's client reports only as far as its own copy of the blade has reached, and it
-        // poses no built-in player, so the blade reaches nowhere there: an ES gap (doc 88 §12.9)
-        s.server("the server poses A's body while a move plays", sc -> posed(sc.player(WIELDER), true));
+        // the server lands a blow A's client reports only as far as its own copy of the blade has reached: the built-in
+        // player is posed there while a montage plays, its own default
         s.client(STRUCK, "B has A, the blade in hand", b -> b.timeoutMs(10_000).waitUntil("worn", ctx -> {
             Entity a = BladeMpClient.playerNamed(ctx, WIELDER_NAME);
             return a != null
@@ -180,7 +176,6 @@ public final class BladeMpScenario implements MPScenario {
                 ear = null;
             }
             ServerPlayer a = sc.player(WIELDER);
-            posed(a, false);
             a.getInventory().setItem(BLADE_SLOT, ItemStack.EMPTY);
             command(sc, "es unmount " + WIELDER_NAME + " " + HeldWeapons.MOUNT);
             sc.player(STRUCK).getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(knockbackResistance);
@@ -233,7 +228,7 @@ public final class BladeMpScenario implements MPScenario {
                 .check("the cleave, the reverse cut, the crash, nothing else",
                         ctx -> BladeMpClient.montages(ctx, WATCH).equals(string))
                 .check("carried on south each tick, never back", ctx -> carriedOn(ctx, 0, 1, 1.0))
-                .check("the body facing south all along", ctx -> facing(ctx, 0f, true))
+                .check("the body facing south all along", ctx -> facing(ctx, 0f))
                 .check("where the server has A", ctx -> atTheServers(ctx, BladeMpClient.self(ctx)))
                 .check("the blade's FX here: a cleave each swing, the crash's sunder", ctx -> sawTheString(ctx)));
         s.client(STRUCK, "⭐ B saw the same string", b -> b.timeoutMs(5_000)
@@ -247,8 +242,8 @@ public final class BladeMpScenario implements MPScenario {
                     return seen.equals(string);
                 })
                 .check("A carried on south, never back", ctx -> carriedOn(ctx, 0, 1, 1.0))
-                .check("A's body facing south all along", ctx -> facing(ctx, 0f, false))
-                .check("the blade's FX on A, and each blow on B", ctx -> sawTheString(ctx)));
+                .check("A's body facing south all along", ctx -> facing(ctx, 0f))
+                .check("the blade's FX on A, and each blow where it met B", ctx -> sawTheString(ctx)));
     }
 
     // ---- the dash
@@ -264,10 +259,11 @@ public final class BladeMpScenario implements MPScenario {
                 .waitUntil("full", ctx -> stamina(BladeMpClient.self(ctx)) == BladeMoves.STAMINA));
         s.allClients("watch A from here", b -> b.step("watch",
                 ctx -> BladeMpClient.watch(ctx, WATCH, WIELDER_NAME, STRUCK_NAME)));
-        s.client(WIELDER, "A holds D and dodges", b -> b.step("hold D", ctx -> BladeMpClient.holdRight(ctx, true))
-                // the dodge reads the push the game took from the keys on its last tick
-                .ticks(2)
-                .step("press the dodge", ctx -> BladeMpClient.press(DODGE, true))
+        // the dodge reads the keys as they are this frame: D pressed with it, not ahead of it
+        s.client(WIELDER, "A holds D and dodges, together", b -> b.step("hold D and press the dodge", ctx -> {
+                    BladeMpClient.holdRight(ctx, true);
+                    BladeMpClient.press(DODGE, true);
+                })
                 .ticks(2)
                 .step("let go of it", ctx -> BladeMpClient.press(DODGE, false))
                 .timeoutMs(2_000)
@@ -288,7 +284,7 @@ public final class BladeMpScenario implements MPScenario {
                 .check("the dash, nothing else", ctx -> BladeMpClient.montages(ctx, WATCH)
                         .equals(List.of(BladeMoves.DASH_MONTAGE)))
                 .check("carried on west each tick, never back", ctx -> carriedOn(ctx, -1, 0, 1.5))
-                .check("the body facing west all the dash", ctx -> facing(ctx, 90f, true))
+                .check("the body facing west all the dash", ctx -> facing(ctx, 90f))
                 .check("where the server has A", ctx -> atTheServers(ctx, BladeMpClient.self(ctx)))
                 .check("the dash's FX here", BladeMpScenario::sawTheDash));
         s.client(STRUCK, "⭐ B saw the same dash", b -> b.timeoutMs(5_000)
@@ -298,7 +294,7 @@ public final class BladeMpScenario implements MPScenario {
                 .step("stop watching", ctx -> BladeMpClient.stopWatching(ctx, WATCH))
                 .check("the dash", ctx -> BladeMpClient.montages(ctx, WATCH).equals(List.of(BladeMoves.DASH_MONTAGE)))
                 .check("A carried on west, never back", ctx -> carriedOn(ctx, -1, 0, 1.5))
-                .check("A's body facing west all the dash, but for its first tick", ctx -> facing(ctx, 90f, false))
+                .check("A's body facing west all the dash", ctx -> facing(ctx, 90f))
                 .check("the dash's FX on A", BladeMpScenario::sawTheDash));
     }
 
@@ -332,17 +328,16 @@ public final class BladeMpScenario implements MPScenario {
     }
 
     /**
-     * Whether A's body faced {@code yaw} (within a few degrees) every tick a montage played on it; on a watcher's
-     * client, but for the montage's first tick: the turn the move starts with may reach a watcher a tick after the
-     * montage does, two things the server sends apart (doc 88 §12.9).
+     * Whether A's body faced {@code yaw} (within a few degrees) every tick a montage played on it, on a watcher's
+     * client too: the turn the move starts with reaches a watcher in the same packet as the montage.
      */
-    private static boolean facing(TestContext ctx, float yaw, boolean own) {
+    private static boolean facing(TestContext ctx, float yaw) {
         float[] away = BladeMpClient.facedAway(ctx, WATCH, yaw, 3f);
         ctx.log(String.format(Locale.ROOT,
                 "while it played, A's body faced at most %.1f° away from %.0f°, more than 3° on %d of %d tick(s),"
                         + " from the montage's tick %d",
                 away[0], yaw, (int) away[1], (int) away[2], (int) away[3]));
-        return away[1] == 0 || !own && away[1] == 1 && away[3] == 0;
+        return away[1] == 0;
     }
 
     private static boolean atTheServers(TestContext ctx, @Nullable Entity a) {
@@ -355,7 +350,7 @@ public final class BladeMpScenario implements MPScenario {
         ctx.log("seen " + BladeMpClient.fxSeen(ctx, WATCH));
         return BladeMpClient.fx(ctx, WATCH, "cleave") == 3
                 && BladeMpClient.fx(ctx, WATCH, "sunder") == 1
-                && BladeMpClient.cuesOnStruck(ctx, WATCH) == 3;
+                && BladeMpClient.cuesOnWielder(ctx, WATCH) == 3;
     }
 
     private static boolean sawTheDash(TestContext ctx) {
@@ -377,16 +372,6 @@ public final class BladeMpScenario implements MPScenario {
     private static float stamina(@Nullable Entity body) {
         AbilitySystemComponent system = body == null ? null : AbilitySystems.of(body);
         return system == null ? Float.NaN : system.attributes().current(AttributeSets.STAMINA);
-    }
-
-    private static void posed(ServerPlayer player, boolean posed) {
-        PrefabInstance body = ESEntityRuntime.instance(player, DefaultPlayerBody.MOUNT);
-        AnimationBlueprintComponent animation =
-                body == null ? null : body.root().getComponent(AnimationBlueprintComponent.class);
-        if (animation != null) {
-            animation.setServerPoseEvaluation(
-                    posed ? ServerPoseEvaluation.WHILE_MONTAGE_PLAYING : ServerPoseEvaluation.NEVER);
-        }
     }
 
     /** A looking south, B in front of A looking back at A; both at rest. */

@@ -182,8 +182,8 @@ public final class BladeMpClient {
         return ctx.<Watch>get(key).fx.count(label);
     }
 
-    public static int cuesOnStruck(TestContext ctx, String key) {
-        return ctx.<Watch>get(key).fx.cuesOnStruck();
+    public static int cuesOnWielder(TestContext ctx, String key) {
+        return ctx.<Watch>get(key).fx.cuesOnWielder();
     }
 
     public static String fxSeen(TestContext ctx, String key) {

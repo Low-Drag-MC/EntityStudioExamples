@@ -32,6 +32,7 @@ import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
+import com.lowdragmc.entitystudio.runtime.entity.ActorLibrary;
 import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -43,6 +44,7 @@ import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * The blade ZuiJin's moves, as abilities its prefab grants while it is held (doc 88 §12):
@@ -318,7 +320,7 @@ public final class BladeMoves {
             if (blow == null) {
                 return;
             }
-            // the event's context carries the hit, so the blow's FX goes where the blade met the body
+            // the event's context carries the hit, as a swing's window hands its effect one
             EffectSpec spec = run.makeOutgoingGameplayEffectSpec(blow, 1, struck.context())
                     .setByCaller(EsGameplayTags.DATA_DAMAGE, damage);
             run.applyGameplayEffectSpecToTarget(spec, struck.targetData());
@@ -429,10 +431,12 @@ public final class BladeMoves {
                 run.end(true);
                 return;
             }
-            if (run.getAvatarActorFromActorInfo() instanceof LivingEntity body
-                    && run.system().isLocallyControlled()
-                    && (body.xxa != 0f || body.zza != 0f)) {
-                BodyFacing.setActorYaw(body, body.getYRot() + Orientation.yawOf(body.xxa, body.zza));
+            if (run.getAvatarActorFromActorInfo() instanceof LivingEntity body && run.system().isLocallyControlled()) {
+                // the keys as they are this frame: a way pressed in the same frame as the dodge goes too
+                Vector3f way = ActorLibrary.getPendingMovementInputVector(body);
+                if (way.x * way.x + way.z * way.z > 1.0e-6f) {
+                    BodyFacing.setActorYaw(body, Orientation.yawOf(way.x, way.z));
+                }
             }
             PlayMontageAndWaitTask dash = play(run, DASH_MONTAGE, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
             dash.onCompleted.add(event -> run.end(false));

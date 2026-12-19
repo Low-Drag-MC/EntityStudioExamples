@@ -7,15 +7,12 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
-import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
@@ -60,8 +57,8 @@ import org.jetbrains.annotations.Nullable;
  * went on, how the body turns and moves (by ticks), the blade's FX and the blows' FX as they spawn, and the blows on a
  * body in front, each landing once.
  *
- * <p>The body struck wears the built-in player, as a body that shows a blow's FX does: Minecraft's own mobs show none
- * (doc 88 §12.9).
+ * <p>The body struck is a bare pig, one of Minecraft's own mobs with no ability system: a blow's FX is the swing's, at
+ * the hit, and shows on it all the same.
  */
 @LDLRegisterClient(
         name = "es_examples_cinderfall_combat",
@@ -153,7 +150,6 @@ public class BladeMovesScenario implements UIScenario {
             target.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
             target.setHealth(100);
             sc.level().addFreshEntity(target);
-            IESEntity.of(target).addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
             sc.put(TARGET, target.getId());
             List<Float> blows = new CopyOnWriteArrayList<>();
             sc.put(BLOWS, blows);
@@ -174,18 +170,14 @@ public class BladeMovesScenario implements UIScenario {
         s.step("watch from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.timeoutMs(15_000).waitUntil("the blade's moves given here", ctx -> given(ctx.mc().player));
         s.timeoutMs(5_000).waitUntilServer("and there", sc -> given(sc.player()));
-        // ⚠️ the server lands a blow the player's client reports only as far as its own copy of the blade has reached,
-        // and it poses no built-in player, so its blade reaches nowhere and every report is held back: an ES gap
-        // (doc 88 §12.9). Posed here, so the rest of the way a blow goes is what is measured
-        s.server("the server poses the player's body while a move plays", sc -> bodyPosed(sc, true));
-        s.timeoutMs(5_000).waitUntil("the body in front is here, wearing the built-in player", ctx -> {
-            Entity target = target(ctx);
-            return target != null && ESEntityRuntime.instance(target, ESMount.BODY) != null;
-        });
+        // the server lands a blow the player's client reports only as far as its own copy of the blade has reached: the
+        // built-in player is posed there while a montage plays, its own default
+        s.timeoutMs(5_000).waitUntil("the body in front is here", ctx -> target(ctx) != null);
 
         string(s);
         lateAfterOne(s);
         leftAfterTwo(s);
+        turnedByTheKeys(s);
         charge(s);
         guard(s);
         dash(s);
@@ -203,7 +195,6 @@ public class BladeMovesScenario implements UIScenario {
         });
         s.teardown("first person", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON));
         s.teardownServer("the body in front, the blade, the body, the difficulty", sc -> {
-            bodyPosed(sc, false);
             Object ear = sc.get(EAR);
             if (ear != null) {
                 NeoForge.EVENT_BUS.unregister(ear);
@@ -279,7 +270,7 @@ public class BladeMovesScenario implements UIScenario {
             ctx.log("seen " + fx);
             return fx.count("cleave") == 3 && fx.count("sunder") == 1;
         });
-        s.check("⭐ each blow shown on the body struck", ctx -> ctx.<FxSeen>get(FX).cuesOnStruck() == 3);
+        s.check("⭐ each blow shown where the blade met the body", ctx -> ctx.<FxSeen>get(FX).cuesOnWielder() == 3);
     }
 
     /** Pressed after the cleave's window: the cleave plays out to the end of its recovery, and nothing follows. */
@@ -319,6 +310,48 @@ public class BladeMovesScenario implements UIScenario {
         // 1.85 s long, blending out its last 0.3 s
         playedOut(s, BladeMoves.REVERSE_MONTAGE, 1.5f,
                 "⭐ left after two: the reverse cut played out its recovery, no crash");
+    }
+
+    /**
+     * D held as a cleave winds up: the body turns toward the view's right at the blade's rate until the cut (0.76 s)
+     * holds it — the swing holds jumping and crouching, not the keys that turn it. D let go before the cancel point, so
+     * the cleave is not walked out of.
+     */
+    private static void turnedByTheKeys(ScenarioBuilder s) {
+        s.server("back at the start", BladeMovesScenario::placeAll);
+        s.ticks(5);
+        tap(s, ATTACK);
+        s.timeoutMs(3_000).waitUntil("the cleave", ctx -> BladeMoves.CLEAVE_MONTAGE.equals(ref(me(ctx))));
+        s.step("note the facing, hold D (the view's right)", ctx -> {
+            ctx.put(BODY_YAW, BodyFacing.actorYaw(me(ctx)));
+            ctx.mc().options.keyRight.setDown(true);
+        });
+        s.timeoutMs(3_000).waitUntil("past its cut (0.76 s)", ctx -> position(me(ctx)) >= 0.8f);
+        s.step("let go of D", ctx -> ctx.mc().options.keyRight.setDown(false));
+        s.check("⭐ turned toward the key before the cut", ctx -> {
+            float turned = Mth.wrapDegrees(BodyFacing.actorYaw(me(ctx)) - ctx.<Float>get(BODY_YAW));
+            ctx.log(String.format(Locale.ROOT, "the body turned %.1f° toward D", turned));
+            return turned > 45f && turned < 100f;
+        });
+        playedOut(s, BladeMoves.CLEAVE_MONTAGE, 2.2f, "the cleave played out, D let go before its cancel point");
+        startFacingSouth(s);
+    }
+
+    /**
+     * Back at the start, the body facing south as the view does: a body a move turned faces that way until it walks,
+     * here and on the server, and a teleport turns only the view; so a few steps south first, which turn it there.
+     */
+    private static void startFacingSouth(ScenarioBuilder s) {
+        s.server("back at the start", BladeMovesScenario::placeAll);
+        s.ticks(2);
+        s.step("walk south", ctx -> ctx.mc().options.keyUp.setDown(true));
+        s.timeoutMs(2_000).waitUntil("the body turned south by the walk",
+                ctx -> Math.abs(Mth.wrapDegrees(BodyFacing.actorYaw(me(ctx)))) < 1f);
+        s.step("stop", ctx -> ctx.mc().options.keyUp.setDown(false));
+        s.timeoutMs(2_000).waitUntilServer("and there",
+                sc -> Math.abs(Mth.wrapDegrees(BodyFacing.actorYaw(sc.player()))) < 1f);
+        s.server("back at the start", BladeMovesScenario::placeAll);
+        s.ticks(5);
     }
 
     /**
@@ -376,11 +409,12 @@ public class BladeMovesScenario implements UIScenario {
         s.timeoutMs(3_000).waitUntil("the moon drop", ctx -> look(ctx)
                 && BladeMoves.RELEASE_MONTAGE.equals(ref(me(ctx))));
         s.timeoutMs(5_000).waitUntil("it plays out", ctx -> look(ctx) && ref(me(ctx)).isEmpty());
-        s.timeoutMs(3_000).waitUntilServer("⭐ one blow on the body in front, as hard as 0.9 s of charge (16 of 10–20)",
-                sc -> {
-                    List<Float> blows = sc.get(BLOWS);
-                    return blows.size() == 1 && Math.abs(blows.get(0) - BladeMoves.damageFor(0.9f)) <= 1.01f;
-                });
+        s.serverTicks(10);
+        s.checkServer("⭐ one blow on the body in front, as hard as 0.9 s of charge (16 of 10–20)", sc -> {
+            List<Float> blows = sc.get(BLOWS);
+            sc.log("blows " + blows);
+            return blows.size() == 1 && Math.abs(blows.get(0) - BladeMoves.damageFor(0.9f)) <= 1.01f;
+        });
         s.check("⭐ the charge's FX and the drop's", ctx -> {
             FxSeen fx = ctx.get(FX);
             ctx.log("seen " + fx);
@@ -391,7 +425,7 @@ public class BladeMovesScenario implements UIScenario {
                     && fx.count("charge_release_ground") == 1
                     && fx.count("sunder") == 1;
         });
-        s.check("⭐ the drop shown on the body struck", ctx -> ctx.<FxSeen>get(FX).cuesOnStruck() == 1);
+        s.check("⭐ the drop shown where the blade met the body", ctx -> ctx.<FxSeen>get(FX).cuesOnWielder() == 1);
     }
 
     // ---- the guard
@@ -476,21 +510,22 @@ public class BladeMovesScenario implements UIScenario {
 
     // ---- the dash
 
-    /** Toward a held key: turned that way, then on; with none held, ahead. Its FX, and its stamina, on both sides. */
+    /**
+     * Toward a held key: turned that way, then on; with none held, ahead; pressed again in its tail with a key held, a
+     * dash of its own that way. Its FX, and its stamina, on both sides.
+     */
     private static void dash(ScenarioBuilder s) {
-        s.server("back at the start, stamina full", sc -> {
-            placeAll(sc);
-            AbilitySystems.of(sc.player()).attributes().setBase(AttributeSets.STAMINA, BladeMoves.STAMINA);
-        });
+        s.server("stamina full", sc -> AbilitySystems.of(sc.player()).attributes()
+                .setBase(AttributeSets.STAMINA, BladeMoves.STAMINA));
         s.timeoutMs(3_000).waitUntil("full here", ctx -> stamina(me(ctx)) == BladeMoves.STAMINA);
-        // the dodge reads the push the game took from the keys on its last tick, so D goes down a tick ahead
-        s.step("hold D (the view's right)", ctx -> {
+        startFacingSouth(s);
+        // the dodge reads the keys as they are this frame: D pressed with it, not ahead of it
+        s.step("hold D (the view's right) and press the dodge, together", ctx -> {
             ctx.put(FX, new FxSeen());
             from(ctx);
             ctx.mc().options.keyRight.setDown(true);
+            ClientKeys.hold(DODGE, 1f);
         });
-        s.ticks(2);
-        s.step("press the dodge", ctx -> ClientKeys.hold(DODGE, 1f));
         s.ticks(2);
         s.step("let go of the dodge", ctx -> ClientKeys.hold(DODGE, 0f));
         s.timeoutMs(2_000).waitUntil("the dash", ctx -> look(ctx) && BladeMoves.DASH_MONTAGE.equals(ref(me(ctx))));
@@ -522,8 +557,7 @@ public class BladeMovesScenario implements UIScenario {
                     && fx.count("dash_brake") == 1;
         });
 
-        s.server("back at the start", BladeMovesScenario::placeAll);
-        s.ticks(5);
+        startFacingSouth(s);
         s.step("press the dodge, no key held", ctx -> {
             from(ctx);
             ClientKeys.hold(DODGE, 1f);
@@ -540,19 +574,38 @@ public class BladeMovesScenario implements UIScenario {
                     right, facing));
             return ahead > 1.5 && Math.abs(right) < 0.5 * ahead && Math.abs(facing) < 15f;
         });
+
+        // pressed again in its tail with D held: a dash of its own, turned to D — the dash holds jumping and crouching,
+        // not the keys a dash goes by
+        s.server("stamina full", sc -> AbilitySystems.of(sc.player()).attributes()
+                .setBase(AttributeSets.STAMINA, BladeMoves.STAMINA));
+        startFacingSouth(s);
+        s.step("press the dodge, no key held", ctx -> {
+            from(ctx);
+            ClientKeys.hold(DODGE, 1f);
+        });
+        s.ticks(2);
+        s.step("let go of it", ctx -> ClientKeys.hold(DODGE, 0f));
+        s.timeoutMs(2_000).waitUntil("into its tail (0.55 s)", ctx -> BladeMoves.DASH_MONTAGE.equals(ref(me(ctx)))
+                && position(me(ctx)) >= 0.6f);
+        s.step("hold D and press the dodge again", ctx -> {
+            ctx.mc().options.keyRight.setDown(true);
+            ClientKeys.hold(DODGE, 1f);
+        });
+        s.ticks(2);
+        s.step("let go of the dodge", ctx -> ClientKeys.hold(DODGE, 0f));
+        s.timeoutMs(2_000).waitUntil("⭐ a dash of its own", ctx -> BladeMoves.DASH_MONTAGE.equals(ref(me(ctx)))
+                && position(me(ctx)) < 0.4f);
+        s.timeoutMs(3_000).waitUntil("it plays out", ctx -> ref(me(ctx)).isEmpty());
+        s.step("let go of D", ctx -> ctx.mc().options.keyRight.setDown(false));
+        s.check("⭐ turned to D for it", ctx -> {
+            float facing = Mth.wrapDegrees(BodyFacing.actorYaw(me(ctx)) - ctx.<Float>get(BODY_YAW));
+            ctx.log(String.format(Locale.ROOT, "the second dash turned the body %.1f°", facing));
+            return Math.abs(facing - 90f) < 15f;
+        });
     }
 
     // ---- the pieces
-
-    private static void bodyPosed(ServerContext sc, boolean posed) {
-        PrefabInstance body = ESEntityRuntime.instance(sc.player(), DefaultPlayerBody.MOUNT);
-        AnimationBlueprintComponent animation =
-                body == null ? null : body.root().getComponent(AnimationBlueprintComponent.class);
-        if (animation != null) {
-            animation.setServerPoseEvaluation(
-                    posed ? ServerPoseEvaluation.WHILE_MONTAGE_PLAYING : ServerPoseEvaluation.NEVER);
-        }
-    }
 
     /** The player back at the start, at rest and looking south; the body in front of them where it stands. */
     private static void placeAll(ServerContext sc) {

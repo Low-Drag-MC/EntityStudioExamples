@@ -18,7 +18,6 @@ import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.ESExamples;
@@ -659,8 +658,8 @@ public final class BladeMovesGameTest {
      * test's area facing south; a hundred health and never pushed, so blows on it are measured whole and from where they
      * were struck.
      *
-     * <p>Its blows are the server's to find, so the server poses it while a move plays, as any body the server steers
-     * that swings a blade on a bone has to be: the built-in player is not, as a player's client finds a player's blows.
+     * <p>Its blows are the server's to find, so the server poses it while a move plays: the built-in player's own
+     * setting, nothing set here.
      */
     private static Pig wearer(GameTestHelper helper) {
         CinderfallTypes.register();
@@ -680,7 +679,6 @@ public final class BladeMovesGameTest {
         AnimationBlueprintComponent animation =
                 worn == null ? null : worn.root().getComponent(AnimationBlueprintComponent.class);
         assertTrue(helper, "the body's blueprint", animation != null);
-        animation.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         return body;
     }
 

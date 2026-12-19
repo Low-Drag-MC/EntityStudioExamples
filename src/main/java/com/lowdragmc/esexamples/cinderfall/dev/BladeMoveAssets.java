@@ -15,13 +15,13 @@ import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
-import com.lowdragmc.entitystudio.core.effects.EffectCue;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
@@ -174,7 +174,7 @@ public final class BladeMoveAssets {
     static final float DASH_UNTOUCHABLE_FROM = 0.10f;
 
     static final float DASH_UNTOUCHABLE_TO = 0.30f;
-    /** From here on another move may cut the dash: its brake. */
+    /** From here on an attack, the guard or another dash may cut the dash: tick 11, the bow's next dodge. */
     static final float DASH_CUT_FROM = 0.55f;
 
     static final String[] GUARD_CLIPS = {"zj_guard_in", "zj_guard", "zj_guard_hit", "zj_guard_out"};
@@ -209,19 +209,19 @@ public final class BladeMoveAssets {
     static Built build(Map<String, String> clips, Skeleton skeleton) {
         Matrix4f blade = bladeOnGrip(skeleton);
         String damage = expect(BladeMoves.DAMAGE, write("ability/zuijin_damage.es_effect.nbt", EffectCodec.TYPE,
-                EffectCodec.write(damage(BladeMoves.HIT_CUE))));
+                EffectCodec.write(damage())));
         String heavy = expect(BladeMoves.HEAVY_DAMAGE, write("ability/zuijin_heavy_damage.es_effect.nbt",
-                EffectCodec.TYPE, EffectCodec.write(damage(BladeMoves.HEAVY_HIT_CUE))));
+                EffectCodec.TYPE, EffectCodec.write(damage())));
         cues();
         expect(BladeMoves.STAMINA_SET, write("ability/stamina.es_attribute_set.nbt", AttributeSetCodec.TYPE,
                 AttributeSetCodec.write(stamina())));
 
         montage(BladeMoves.CLEAVE_MONTAGE, "zuijin_cleave", swing(clips, blade, "zuijin_cleave", CLEAVE, damage,
-                BladeMoves.CLEAVE_DAMAGE, 0.60f, null));
+                BladeMoves.CLEAVE_DAMAGE, BladeMoves.HIT_CUE, 0.60f, null));
         montage(BladeMoves.REVERSE_MONTAGE, "zuijin_reverse", swing(clips, blade, "zuijin_reverse", REVERSE, damage,
-                BladeMoves.REVERSE_DAMAGE, 0.34f, null));
+                BladeMoves.REVERSE_DAMAGE, BladeMoves.HIT_CUE, 0.34f, null));
         montage(BladeMoves.CRASH_MONTAGE, "zuijin_crash", swing(clips, blade, "zuijin_crash", CRASH, heavy,
-                BladeMoves.CRASH_DAMAGE, 1.25f, CRASH_LANDS));
+                BladeMoves.CRASH_DAMAGE, BladeMoves.HEAVY_HIT_CUE, 1.25f, CRASH_LANDS));
         montage(BladeMoves.CHARGE_MONTAGE, "zuijin_charge", charge(clips, blade));
         montage(BladeMoves.RELEASE_MONTAGE, "zuijin_release", release(clips, blade));
         montage(BladeMoves.GUARD_MONTAGE, "zuijin_guard", guard(clips));
@@ -329,11 +329,13 @@ public final class BladeMoveAssets {
             Swing swing,
             String effect,
             float damage,
+            GameplayTag hitCue,
             float cleaveAt,
             Vector3f lands) {
         Notifies notifies = new Notifies();
         AttackNotify cut = attack(blade, name);
         cut.actions().effect(effect).setByCaller(EsGameplayTags.DATA_DAMAGE, damage);
+        cut.actions().cue(hitCue);
         notifies.state(swing.cutFrom(), swing.cutTo(), ATTACKS, cut);
         boolean finisher = swing.nextTo() <= 0f;
         if (!finisher) {
@@ -392,11 +394,16 @@ public final class BladeMoveAssets {
     }
 
     /**
-     * Walking, jumping and crouching held up to a move's cancel point; moving after it walks out of the move. Only on a
-     * body with a mover: the player Minecraft moves has none, and is held by the move's travel alone (doc 88 §12.9).
+     * Jumping and crouching held up to a move's cancel point; moving after it walks out of the move. The walk is not
+     * held: the move's travel carries the body whatever the keys ask, and the keys still turn it ({@link #turns}).
      */
     private static InputLockWindowNotify lock() {
-        return new InputLockWindowNotify().setEndsOnMove(true);
+        return jumpAndCrouch(true);
+    }
+
+    /** Jumping and crouching held; {@code walksOut}, moving once it is over ends the move. */
+    private static InputLockWindowNotify jumpAndCrouch(boolean walksOut) {
+        return new InputLockWindowNotify(List.of(CharacterIntentBlock.JUMP, CharacterIntentBlock.CROUCH), walksOut);
     }
 
     private static Timeline once(Map<String, String> clips, Swing swing, Notifies notifies) {
@@ -418,7 +425,7 @@ public final class BladeMoveAssets {
         Notifies notifies = new Notifies();
         notifies.state(0f, held, STATES, new TagWindowNotify(EsGameplayTags.STATE_CHARGING));
         notifies.state(0f, held, TURNS, new TurnWindowNotify(TurnMode.MOVEMENT, SWING_TURN_RATE));
-        notifies.state(0f, held, CUTS, new InputLockWindowNotify());
+        notifies.state(0f, held, CUTS, jumpAndCrouch(false));
         notifies.state(0f, CHARGE_WINDUP, FX, timedBladeFx(blade, "charge"));
         notifies.state(0f, CHARGE_WINDUP, FX, timedGroundFx("charge_ground"));
         notifies.state(CHARGE_WINDUP, held, FX, timedBladeFx(blade, "charge_hold"));
@@ -444,7 +451,7 @@ public final class BladeMoveAssets {
     private static Timeline release(Map<String, String> clips, Matrix4f blade) {
         Notifies notifies = new Notifies();
         AttackNotify cut = attack(blade, "zuijin_release");
-        cut.actions().eventToInstigator(BladeMoves.RELEASE_STRUCK);
+        cut.actions().eventToInstigator(BladeMoves.RELEASE_STRUCK).cue(BladeMoves.HEAVY_HIT_CUE);
         notifies.state(RELEASE.cutFrom(), RELEASE.cutTo(), ATTACKS, cut);
         notifies.state(RELEASE.cancelAt(), RELEASE.length(), CUTS, new InterruptWindowNotify(List.of(
                 EsGameplayTags.ABILITY_DODGE.name(),
@@ -510,7 +517,9 @@ public final class BladeMoveAssets {
                 EsGameplayTags.ABILITY_DODGE.name(),
                 EsGameplayTags.ABILITY_BLOCK.name(),
                 EsGameplayTags.ABILITY_ATTACK.name())));
-        notifies.state(0f, DASH_CUT_FROM, CUTS, lock());
+        // the jump and the crouch held all through: a dash is not walked out of, only cut by a move; the walk is left
+        // free, for a dash pressed again in its tail to go the way the keys are held
+        notifies.state(0f, DASH_LENGTH, CUTS, jumpAndCrouch(false));
         notifies.instant(0.16f, FX, groundFx("dash_launch", new Vector3f()));
         notifies.instant(0.20f, FX, groundFx("dash_ghost", new Vector3f()));
         PlayPhotonFxNotify wisp = groundFx("dash_wisp", new Vector3f());
@@ -645,31 +654,33 @@ public final class BladeMoveAssets {
 
     // ---- damage and what it looks like
 
-    /** {@code es:damage_execution}: the window's {@code data.damage}, or the attacker's attack power without one. */
-    static EffectDef damage(GameplayTag cue) {
+    /**
+     * {@code es:damage_execution}: the window's {@code data.damage}, or the attacker's attack power without one. Its FX
+     * is the window's, not the effect's: played where the blade met the body, a body with no ability system included.
+     */
+    static EffectDef damage() {
         return EffectDef.builder("")
                 .execution(DamageExecution.ID)
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.of(EsGameplayTags.EFFECT_DAMAGE)))
-                .cue(EffectCue.of(GameplayTagContainer.of(cue)))
                 .build();
     }
 
     /**
-     * Where on the struck body a blow's FX plays, in its space: a blow on a body is played on the body and not where
-     * the blade met it (doc 88 §12.9), so a block up from its feet, about where a player's chest is.
+     * An FX made with its +Z ahead, at a hit: the hit's normal turns an FX's +Y out of the surface, so a quarter turn
+     * about X puts its +Z there.
      */
-    static final Vector3f STRUCK_AT = new Vector3f(0f, 1f, 0f);
+    static final Vector3f FRONT_OUT_OF_THE_SURFACE = new Vector3f(-90f, 0f, 0f);
 
     /**
-     * The hits' FX on the struck body; the heavy one's front (its +Z) out of the body's own, toward a blow from in
-     * front. The guard's and the parry's at the guarding blade, facing the body's front, from where the guard takes
-     * blows.
+     * The hits' FX where the blade met the body (the Attack Window's Cues, on the wielder, at the hit); the heavy one's
+     * front (its +Z) out of the surface struck. The guard's and the parry's at the guarding blade, facing the body's
+     * front, from where the guard takes blows.
      */
     private static void cues() {
         cue("zuijin_hit", GameplayCueNotifyDef.burst(BladeMoves.HIT_CUE, List.of(new CueParticle(
-                fx("hit"), "", false, STRUCK_AT, null, null, 1f, null, null))));
+                fx("hit"), "", false, null, null, null, 1f, null, null))));
         cue("zuijin_heavy_hit", GameplayCueNotifyDef.burst(BladeMoves.HEAVY_HIT_CUE, List.of(new CueParticle(
-                fx("heavy_hit"), "", false, STRUCK_AT, FACING_FRONT, null, 1f, null, null))));
+                fx("heavy_hit"), "", false, null, FRONT_OUT_OF_THE_SURFACE, null, 1f, null, null))));
         cue("zuijin_guard", GameplayCueNotifyDef.burst(BladeMoves.BLOCKED_CUE, List.of(atTheGuard("guard"))));
         cue("zuijin_parry", GameplayCueNotifyDef.burst(BladeMoves.PARRIED_CUE, List.of(atTheGuard("parry"))));
     }

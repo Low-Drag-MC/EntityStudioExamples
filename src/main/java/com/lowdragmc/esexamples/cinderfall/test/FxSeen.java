@@ -18,8 +18,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The FX that came alive on this client while watched, each once however many frames it lived: the blade's moves' on
- * the wielder's body by the label of the notify that started them, and the blows' (a gameplay cue's) on the wielder
- * and on the body struck. Client only.
+ * the wielder's body by the label of the notify that started them, and the gameplay cues' on the wielder (a blow's is
+ * the wielder's, shown where the blade met the body) and, for the log, on the body struck. Client only.
  */
 public final class FxSeen {
     private final Map<String, Set<PhotonFxInstance>> moves = new HashMap<>();
@@ -55,10 +55,6 @@ public final class FxSeen {
 
     public int cuesOnWielder() {
         return cuesOnWielder.size();
-    }
-
-    public int cuesOnStruck() {
-        return cuesOnStruck.size();
     }
 
     @Override
