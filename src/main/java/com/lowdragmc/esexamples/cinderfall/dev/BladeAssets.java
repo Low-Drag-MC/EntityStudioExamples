@@ -6,6 +6,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputC
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayerBlend;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
@@ -76,7 +77,10 @@ import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * Makes the blade ZuiJin's files: its model imported, the blueprint that gives the body the blade's stance, and the
@@ -108,6 +112,11 @@ public final class BladeAssets {
     public static final String IDLE = "zj_idle";
     public static final String WALK = "zj_walk";
     public static final String RUN = "zj_run";
+
+    /** The blade's FX outside its moves: smouldering while held, scraping the ground while walked with. */
+    static final String INK_FX = "soul_ink";
+
+    static final String TRAIL_FX = "ember_trace";
 
     /**
      * Blocks per second the feet keep to the ground at, played at their own speed (the art's motion sheet): the stance
@@ -157,19 +166,25 @@ public final class BladeAssets {
                 throw new IllegalStateException(SOURCE_FILE + " has no take " + name + ", only " + clips.keySet());
             }
         }
+        Skeleton skeleton = AssetLookup.findByRef(SkeletonResource.INSTANCE, PrefabBuilder.skeletonRefOf(source));
+        if (skeleton == null) {
+            throw new IllegalStateException("no skeleton for " + SOURCE_FILE);
+        }
+        Matrix4f blade = BladeMoveAssets.bladeOnGrip(skeleton);
+        // moving, the blade's tip drags on the ground, and scrapes a trail along it (the art's V3_Cases floor takes)
+        Map<String, String> stanceClips = new HashMap<>(clips);
+        for (String moving : List.of(WALK, RUN)) {
+            stanceClips.put(moving, BladeMoveAssets.withBladeFx(clips, moving, blade, TRAIL_FX));
+        }
         String stance = write(
                 "anim/zuijin_stance.es_abp.nbt",
                 AnimationBlueprintResource.INSTANCE.getName(),
-                AnimationBlueprintResource.INSTANCE.serializeBlueprint(stance(clips)));
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(stance(stanceClips)));
         String weight = write(
                 "ability/zuijin_weight.es_effect.nbt", EffectCodec.TYPE, EffectCodec.write(weight().toDef("")));
         if (!weight.equals(HeldWeapons.ZUIJIN_WEIGHT)) {
             throw new IllegalStateException("the weight was written as " + weight + ", read as "
                     + HeldWeapons.ZUIJIN_WEIGHT);
-        }
-        Skeleton skeleton = AssetLookup.findByRef(SkeletonResource.INSTANCE, PrefabBuilder.skeletonRefOf(source));
-        if (skeleton == null) {
-            throw new IllegalStateException("no skeleton for " + SOURCE_FILE);
         }
         BladeMoveAssets.Built moves = BladeMoveAssets.build(clips, skeleton);
         // stamina regenerates for as long as the blade is held: what spends it is the blade's
@@ -181,7 +196,7 @@ public final class BladeAssets {
                         moves.abilities(),
                         List.of(EffectEntry.of(weight), EffectEntry.of(StandardEffects.STAMINA_REGEN)),
                         List.of(BladeMoves.STAMINA_SET))));
-        if (!PrefabLoader.write(HeldWeapons.ZUIJIN, prefab(source, stance, grants, moves.keys()))) {
+        if (!PrefabLoader.write(HeldWeapons.ZUIJIN, prefab(source, skeleton, blade, stance, grants, moves.keys()))) {
             throw new IllegalStateException("could not write the prefab " + HeldWeapons.ZUIJIN);
         }
         return new Built(source, clips, stance, grants);
@@ -241,7 +256,8 @@ public final class BladeAssets {
 
     // ---- the prefab
 
-    static ESObject prefab(SourceModel source, String stance, String grants, String keys) {
+    static ESObject prefab(
+            SourceModel source, Skeleton skeleton, Matrix4f blade, String stance, String grants, String keys) {
         ESObject root = new ESObject("zuijin");
         ESObject rig = PrefabBuilder.instantiate(root, source);
         if (rig == null) {
@@ -252,14 +268,24 @@ public final class BladeAssets {
         if (imported != null) {
             rig.removeComponent(imported);
         }
-        String skeletonRef = PrefabBuilder.skeletonRefOf(source);
-        ESObject[] bones = bones(rig, skeletonRef);
+        ESObject[] bones = bones(rig, skeleton);
         FollowPoseComponent follow = rig.addComponent(new FollowPoseComponent());
         follow.setRootBone(bones[0]);
         follow.setBones(bones);
-        follow.setSkeletonRef(skeletonRef);
+        follow.setSkeletonRef(PrefabBuilder.skeletonRefOf(source));
         // the rig where the body's is: its bones then coincide with the body's of their names
         rig.setAttachment(ESMount.BODY, "");
+
+        // the blade smoulders for as long as it is held (the art's V3_Cases, every take)
+        ESObject ink = new ESObject(INK_FX);
+        Matrix4f frame = BladeMoveAssets.fxFrameOnGrip(blade);
+        ink.transform().setLocalPosition(frame.getTranslation(new Vector3f()), false);
+        ink.transform().localRotation(frame.getNormalizedRotation(new Quaternionf()));
+        PhotonFxPlayerComponent smoulder = new PhotonFxPlayerComponent();
+        smoulder.setFx(NS + ":zuijin/" + INK_FX);
+        smoulder.setLoop(true);
+        ink.addComponent(smoulder);
+        bones[skeleton.indexOf(BladeMoveAssets.GRIP)].addChild(ink);
 
         root.addComponent(new AnimLayerOverlayComponent()).setBlueprintRef(stance);
         AbilityGrantComponent grant = new AbilityGrantComponent();
@@ -280,10 +306,9 @@ public final class BladeAssets {
     }
 
     /** The objects the import made for the skeleton's joints, in its order. */
-    private static ESObject[] bones(ESObject rig, String skeletonRef) {
-        Skeleton skeleton = AssetLookup.findByRef(SkeletonResource.INSTANCE, skeletonRef);
-        if (skeleton == null || skeleton.jointCount() == 0) {
-            throw new IllegalStateException("no skeleton " + skeletonRef + " for " + SOURCE_FILE);
+    private static ESObject[] bones(ESObject rig, Skeleton skeleton) {
+        if (skeleton.jointCount() == 0) {
+            throw new IllegalStateException("the skeleton of " + SOURCE_FILE + " has no joints");
         }
         Map<String, ESObject> byName = new HashMap<>();
         ESObject.collectByName(rig, byName);

@@ -94,6 +94,9 @@ public class BladeMovesScenario implements UIScenario {
     private static final int BLADE_SLOT = 0;
     private static final int EMPTY_SLOT = 1;
 
+    /** The label of the trail the blade's walk scrapes: its effect's name. */
+    private static final String TRAIL = "ember_trace";
+
     /** How far in front of the player the struck body stands, blocks. */
     private static final double TARGET_AHEAD = 2.5;
 
@@ -181,9 +184,8 @@ public class BladeMovesScenario implements UIScenario {
         charge(s);
         guard(s);
         dash(s);
+        walkingThenPutAway(s);
 
-        // ---- putting it away
-        s.step("put the blade away", ctx -> ctx.mc().player.getInventory().selected = EMPTY_SLOT);
         s.timeoutMs(5_000).waitUntil("⭐ the moves go here", ctx -> !given(ctx.mc().player));
         s.timeoutMs(5_000).waitUntilServer("⭐ and there, stamina with them",
                 sc -> !given(sc.player()) && !AbilitySystems.of(sc.player()).attributes().has(AttributeSets.STAMINA));
@@ -192,6 +194,7 @@ public class BladeMovesScenario implements UIScenario {
             ClientKeys.clearOverrides();
             Minecraft.getInstance().options.keyUp.setDown(false);
             Minecraft.getInstance().options.keyRight.setDown(false);
+            Minecraft.getInstance().options.keyLeft.setDown(false);
         });
         s.teardown("first person", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON));
         s.teardownServer("the body in front, the blade, the body, the difficulty", sc -> {
@@ -214,6 +217,27 @@ public class BladeMovesScenario implements UIScenario {
                 sc.server().setDifficulty(was, true);
             }
         });
+    }
+
+    // ---- walking with it, then putting it away
+
+    /**
+     * Walked with, the blade's tip drags on the ground and scrapes its trail, one for as long as it walks, a window over
+     * its walk's whole loop; standing, none. Put away mid-walk, the trail goes with it: the stance's layer is let go,
+     * and its window with it.
+     */
+    private static void walkingThenPutAway(ScenarioBuilder s) {
+        s.server("back at the start", BladeMovesScenario::placeAll);
+        s.ticks(10);
+        s.check("standing: no trail", ctx -> FxSeen.aliveNow(me(ctx), TRAIL) == 0);
+        s.step("walk left", ctx -> ctx.mc().options.keyLeft.setDown(true));
+        s.timeoutMs(3_000).waitUntil("⭐ walking, the blade scrapes its trail", ctx ->
+                FxSeen.aliveNow(me(ctx), TRAIL) == 1);
+        s.ticks(30);
+        s.check("⭐ one trail, the whole walk", ctx -> FxSeen.aliveNow(me(ctx), TRAIL) == 1);
+        s.step("put the blade away, walking on", ctx -> ctx.mc().player.getInventory().selected = EMPTY_SLOT);
+        s.timeoutMs(3_000).waitUntil("⭐ the trail goes with it", ctx -> FxSeen.aliveNow(me(ctx), TRAIL) == 0);
+        s.step("stop", ctx -> ctx.mc().options.keyLeft.setDown(false));
     }
 
     // ---- the string

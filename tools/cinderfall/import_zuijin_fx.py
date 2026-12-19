@@ -11,7 +11,8 @@ example's namespace, which later holds the dragon's effects too:
     assets/zuijin/models/X                   -> models/zuijin/X
 
 The effects name the other files by location ("zuijin:textures/fx/X.png", "zuijin:models/X.obj") or by path
-("file(assets/zuijin/shader_graph/X)"); those strings are rewritten to the new places. An effect is gzipped NBT and a
+("file(assets/zuijin/shader_graph/X)"); those strings are rewritten to the new places, the path as
+"file(./ldlib2/assets/es_examples_cinderfall/shader_graph/zuijin/X)". An effect is gzipped NBT and a
 string's length is written before it, so the file is read and written again as NBT rather than patched in place. Every
 other byte is kept as it was. Anything that still names zuijin afterwards stops the script.
 """
@@ -28,7 +29,10 @@ FOLDERS = [
 REFERENCES = [
     ('zuijin:textures/fx/', NS + ':textures/fx/zuijin/'),
     ('zuijin:models/', NS + ':models/zuijin/'),
-    ('file(assets/zuijin/shader_graph/', 'file(assets/' + NS + '/shader_graph/zuijin/'),
+    # spelled ./ldlib2/assets/<namespace>/, as a reference into a namespace is: in a dev run the namespace is mounted on
+    # its source folder and file(assets/...) does not reach it, so the graph is missing and the effect draws whatever
+    # texture is bound, the block atlas
+    ('file(assets/zuijin/shader_graph/', 'file(./ldlib2/assets/' + NS + '/shader_graph/zuijin/'),
 ]
 
 

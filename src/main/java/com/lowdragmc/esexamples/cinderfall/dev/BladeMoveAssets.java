@@ -8,6 +8,9 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.SyncMarker;
+import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
@@ -566,6 +569,59 @@ public final class BladeMoveAssets {
         notify.setRotationOffset(fxTurnOnGrip(blade, BLADE_FX_TURN));
         notify.setAttached(true);
         return notify;
+    }
+
+    /** Where the blade's FX are made, in the grip's space: {@link #bladeFx}'s place and turn, for an object put there. */
+    static Matrix4f fxFrameOnGrip(Matrix4f blade) {
+        return new Matrix4f(blade).translate(BLADE_FX_ORIGIN).mul(new Matrix4f().set(BLADE_FX_TURN));
+    }
+
+    /**
+     * A take the stance plays, its own copy with one of the blade's FX on it from end to end: one window for as long
+     * as the take loops, whichever of the stance's players plays it (a window is the clip's), a sync-group follower's
+     * included.
+     */
+    static String withBladeFx(Map<String, String> clips, String name, Matrix4f blade, String fx) {
+        Clip take = AssetLookup.findByRef(ClipResource.INSTANCE, clips.get(name));
+        if (take == null) {
+            throw new IllegalStateException(BladeAssets.SOURCE_FILE + " has no take " + name);
+        }
+        NotifyEvent[] notifies = new NotifyEvent[take.notifyCount() + 1];
+        int id = 0;
+        for (int i = 0; i < take.notifyCount(); i++) {
+            notifies[i] = take.notify(i);
+            id = Math.max(id, take.notify(i).id());
+        }
+        notifies[take.notifyCount()] = NotifyEvent.state(id + 1, 0f, take.duration(), FX, timedBladeFx(blade, fx))
+                .withTriggerOnFollower(true);
+        Track[] tracks = new Track[take.trackCount()];
+        for (int i = 0; i < tracks.length; i++) {
+            tracks[i] = take.track(i);
+        }
+        ClipCurve[] curves = new ClipCurve[take.curveCount()];
+        for (int i = 0; i < curves.length; i++) {
+            curves[i] = take.curve(i);
+        }
+        SyncMarker[] markers = new SyncMarker[take.syncMarkerCount()];
+        for (int i = 0; i < markers.length; i++) {
+            markers[i] = take.syncMarker(i);
+        }
+        Clip copy = new Clip(
+                        take.name(),
+                        take.duration(),
+                        take.loop(),
+                        tracks,
+                        notifies,
+                        take.notifyTracks(),
+                        curves,
+                        markers,
+                        take.rootMotion())
+                .withRootMotionEnabled(take.enableRootMotion())
+                .withForceRootLock(take.forceRootLock())
+                .withAdditive(take.additive())
+                .withSkeletonRef(take.skeletonRef());
+        return write("anim/clips/" + name + "." + ClipResource.INSTANCE.getName() + ".nbt",
+                ClipResource.INSTANCE.getName(), ClipCodec.write(copy));
     }
 
     private static TimedPhotonFxNotify timedBladeFx(Matrix4f blade, String name) {

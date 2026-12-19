@@ -42,6 +42,17 @@ public final class FxSeen {
         }
     }
 
+    /** How many FX a notify labelled {@code label} started on the body are playing now. */
+    public static int aliveNow(@Nullable Entity body, String label) {
+        int count = 0;
+        for (PhotonFxInstance each : alive(body)) {
+            if (each.isAlive() && each.source() instanceof PhotonFxSource.Notify notify && notify.label().equals(label)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     private static List<PhotonFxInstance> alive(@Nullable Entity body) {
         PrefabInstance tree = body == null ? null : ESEntityRuntime.instance(body, ESMount.BODY);
         LivePhotonFx live = tree == null ? null : LivePhotonFx.existing(tree);
