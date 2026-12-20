@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
+import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.dev.BladeMoveAssets;
@@ -96,6 +97,9 @@ public class BladeMovesScenario implements UIScenario {
 
     /** The label of the trail the blade's walk scrapes: its effect's name. */
     private static final String TRAIL = "ember_trace";
+
+    /** The effect smouldering on the blade while it is held. */
+    private static final String INK = CinderfallExample.NS + ":zuijin/soul_ink";
 
     /** How far in front of the player the struck body stands, blocks. */
     private static final double TARGET_AHEAD = 2.5;
@@ -230,6 +234,7 @@ public class BladeMovesScenario implements UIScenario {
         s.server("back at the start", BladeMovesScenario::placeAll);
         s.ticks(10);
         s.check("standing: no trail", ctx -> FxSeen.aliveNow(me(ctx), TRAIL) == 0);
+        s.check("⭐ the ink smoulders on the blade held", ctx -> FxSeen.playingOn(me(ctx), HeldWeapons.MOUNT, INK) == 1);
         s.step("walk left", ctx -> ctx.mc().options.keyLeft.setDown(true));
         s.timeoutMs(3_000).waitUntil("⭐ walking, the blade scrapes its trail", ctx ->
                 FxSeen.aliveNow(me(ctx), TRAIL) == 1);
@@ -237,6 +242,7 @@ public class BladeMovesScenario implements UIScenario {
         s.check("⭐ one trail, the whole walk", ctx -> FxSeen.aliveNow(me(ctx), TRAIL) == 1);
         s.step("put the blade away, walking on", ctx -> ctx.mc().player.getInventory().selected = EMPTY_SLOT);
         s.timeoutMs(3_000).waitUntil("⭐ the trail goes with it", ctx -> FxSeen.aliveNow(me(ctx), TRAIL) == 0);
+        s.check("and the ink", ctx -> FxSeen.playingOn(me(ctx), HeldWeapons.MOUNT, INK) == 0);
         s.step("stop", ctx -> ctx.mc().options.keyLeft.setDown(false));
     }
 

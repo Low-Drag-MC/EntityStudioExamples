@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples.cinderfall.test;
 
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -53,8 +54,26 @@ public final class FxSeen {
         return count;
     }
 
+    /** How many FX players on the body's {@code mount} are playing {@code fx} now. */
+    public static int playingOn(@Nullable Entity body, String mount, String fx) {
+        int count = 0;
+        for (PhotonFxInstance each : alive(body, mount)) {
+            if (each.isAlive()
+                    && each.source() instanceof PhotonFxSource.Component made
+                    && made.component() instanceof PhotonFxPlayerComponent player
+                    && fx.equals(player.fx())) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     private static List<PhotonFxInstance> alive(@Nullable Entity body) {
-        PrefabInstance tree = body == null ? null : ESEntityRuntime.instance(body, ESMount.BODY);
+        return alive(body, ESMount.BODY);
+    }
+
+    private static List<PhotonFxInstance> alive(@Nullable Entity body, String mount) {
+        PrefabInstance tree = body == null ? null : ESEntityRuntime.instance(body, mount);
         LivePhotonFx live = tree == null ? null : LivePhotonFx.existing(tree);
         return live == null ? List.of() : live.all();
     }
