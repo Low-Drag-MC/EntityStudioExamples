@@ -25,7 +25,6 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
@@ -147,6 +146,15 @@ public final class BladeMoves {
     public static final float FULL_RELEASE_DAMAGE = 20f;
     /** Seconds of charge, from the hold, to the full blow: the wind-up's own length. */
     public static final float FULL_CHARGE_SECONDS = 1.5f;
+
+    /** How much faster than its own pace the rest of a wind-up let go plays: all of it in a quarter second. */
+    public static final float CHARGE_RUSH_RATE = 6f;
+
+    /**
+     * How far before the wind-up's end the drop takes over from a hurried one, seconds of montage: its pose already the
+     * drop's first, and short of the hold, whose FX would start as the drop does.
+     */
+    public static final float CHARGE_STRIKE_BEFORE_END = 0.05f;
 
     public static final float DODGE_COST = 24f;
     public static final float STAMINA = 100f;
@@ -300,9 +308,10 @@ public final class BladeMoves {
      * one that lands. The drop's window tells this what it struck ({@link #RELEASE_STRUCK}), and the server puts the
      * blow on each.
      *
-     * <p>The wind-up always plays out: let go in it, or before the charge began (held through a swing that let it
-     * start only at its cancel point), the drop comes as it ends, as hard as the key was held. The drop starts where
-     * the wind-up ends; cut in before, it would be a drop with no wind-up at all.
+     * <p>Let go in the wind-up, or before the charge began (held through a swing that let it start only at its cancel
+     * point), the rest of the wind-up is hurried ({@link #CHARGE_RUSH_RATE}) and the drop comes as it ends, as hard as
+     * the key was held: at once, as a letting go asks, yet from the pose it starts from. Cut in before, the drop blended
+     * from a blade still low behind the body, through the ground, into one raised over the head.
      */
     private static final class Charge implements GameplayAbility {
         private boolean released;
@@ -327,25 +336,33 @@ public final class BladeMoves {
             run.beginTask(letGo);
         }
 
+        /**
+         * The drop at once when the wind-up is over; otherwise the rest of it hurried, and the drop from the advance
+         * that reaches its strike point ({@link MontageInstance#stopAt}) — on each side by its own play.
+         */
         private void afterTheWindUp(AbilityActivation run, float held) {
-            float left = windUpLeft(run);
-            if (left <= 0f) {
+            MontageInstance windUp = windingUp(run);
+            float strike = windUp == null
+                    ? 0f
+                    : windUp.montage().sectionEnd(windUp.currentSectionIndex()) - CHARGE_STRIKE_BEFORE_END;
+            if (windUp == null || windUp.position() >= strike) {
                 release(run, held);
                 return;
             }
-            WaitDelayTask windUp = WaitDelayTask.waitDelay(run, left);
-            windUp.onFinish.add(done -> release(run, held));
-            run.beginTask(windUp);
+            run.system().currentMontageSetPlayRate(CHARGE_RUSH_RATE);
+            windUp.stopAt(strike, () -> release(run, held));
         }
 
-        /** Seconds of the charge's wind-up still to play; none once it is held. */
-        private static float windUpLeft(AbilityActivation run) {
+        /** The charge's play while it is in its wind-up; null once it is held, or gone. */
+        @Nullable
+        private static MontageInstance windingUp(AbilityActivation run) {
             MontageInstance play = run.currentMontagePlay();
-            if (play == null || !CHARGE_MONTAGE.equals(play.assetRef()) || !CHARGE_WINDUP.equals(play.currentSection())) {
-                return 0f;
-            }
-            float left = play.montage().sectionEnd(play.currentSectionIndex()) - play.position();
-            return left / Math.max(play.playRate(), 1e-3f);
+            return play != null
+                            && play.isActive()
+                            && CHARGE_MONTAGE.equals(play.assetRef())
+                            && CHARGE_WINDUP.equals(play.currentSection())
+                    ? play
+                    : null;
         }
 
         private void release(AbilityActivation run, float held) {

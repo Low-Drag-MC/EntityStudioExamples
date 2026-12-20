@@ -305,8 +305,8 @@ public final class BladeMovesGameTest {
     }
 
     /**
-     * Held half a second, let go in the wind-up: the wind-up plays out, then the drop lands on the body in front of it
-     * at half a second's charge.
+     * Held half a second, let go in the wind-up: the rest of the wind-up hurried, then the drop lands on the body in
+     * front of it at half a second's charge.
      */
     @GameTest(template = "empty", batch = "zuijin_charge_short", timeoutTicks = 160)
     @PrefixGameTestTemplate(false)
@@ -325,8 +325,8 @@ public final class BladeMovesGameTest {
     }
 
     /**
-     * Held again in a moon drop's recovery, the charge starts over, the drop cut; let go, a second drop once its wind-up
-     * has played out. Not in the drop before its recovery.
+     * Held again in a moon drop's recovery, the charge starts over, the drop cut; let go, a second drop once the rest
+     * of its wind-up has been hurried through. Not in the drop before its recovery.
      */
     @GameTest(template = "empty", batch = "zuijin_charge_again", timeoutTicks = 260)
     @PrefixGameTestTemplate(false)
@@ -334,8 +334,7 @@ public final class BladeMovesGameTest {
         Pig body = wearer(helper);
         AbilitySystemComponent system = AbilitySystems.of(body);
         int letGo = 10;
-        int windUp = ticks(BladeMoveAssets.CHARGE_WINDUP);
-        // counted from the drop, which comes as the wind-up ends
+        // counted from the drop, which comes as the hurried wind-up ends
         int[] drop = {-1};
         everyTick(helper, body, now -> {
             if (now == 0) {
@@ -348,7 +347,7 @@ public final class BladeMovesGameTest {
                 if (BladeMoves.RELEASE_MONTAGE.equals(ref(body))) {
                     drop[0] = now;
                 } else {
-                    assertTrue(helper, "the drop, as the wind-up ends", now <= windUp + 5);
+                    assertTrue(helper, "the drop, as the hurried wind-up ends", now <= dropTick(letGo) + 2);
                 }
                 return false;
             }
@@ -372,10 +371,10 @@ public final class BladeMovesGameTest {
                         && BladeMoves.CHARGE_MONTAGE.equals(ref(body)));
                 system.abilityInputTagReleased(BladeMoves.CHARGE_INPUT);
             }
-            if (t == recovery + 12) {
-                assertEq(helper, "let go in its wind-up: the wind-up plays on", BladeMoves.CHARGE_MONTAGE, ref(body));
+            if (t == recovery + 11) {
+                assertEq(helper, "let go in its wind-up: the rest of it, hurried", BladeMoves.CHARGE_MONTAGE, ref(body));
             }
-            int second = recovery + windUp + 3;
+            int second = recovery + dropTick(10) + 3;
             if (t == second) {
                 assertEq(helper, "⭐ then the second drop", BladeMoves.RELEASE_MONTAGE, ref(body));
             }
@@ -385,6 +384,16 @@ public final class BladeMovesGameTest {
             }
             return false;
         });
+    }
+
+    /**
+     * The tick the drop comes at, let go {@code letGo} ticks into the charge: past the wind-up at once; in it, once the
+     * rest of it has been hurried to where the drop takes over.
+     */
+    private static int dropTick(int letGo) {
+        float strike = BladeMoveAssets.CHARGE_WINDUP - BladeMoves.CHARGE_STRIKE_BEFORE_END;
+        float at = letGo * TICK;
+        return at >= strike ? letGo : letGo + (int) Math.ceil((strike - at) / BladeMoves.CHARGE_RUSH_RATE / TICK);
     }
 
     /**
@@ -398,8 +407,8 @@ public final class BladeMovesGameTest {
         Blows onTheCrack = new Blows(target(helper, CRACK_FIRST_PART));
         boolean full = BladeMoves.isFull(heldTicks * TICK);
         String drop = full ? BladeMoves.FULL_RELEASE_MONTAGE : BladeMoves.RELEASE_MONTAGE;
-        // let go in the wind-up, the drop waits for its end
-        int drops = Math.max(heldTicks, ticks(BladeMoveAssets.CHARGE_WINDUP));
+        // let go in the wind-up, the drop waits for the rest of it, hurried
+        int drops = dropTick(heldTicks);
         everyTick(helper, body, t -> {
             blows.look();
             onTheCrack.look();
@@ -714,8 +723,7 @@ public final class BladeMovesGameTest {
                 if (BladeMoves.RELEASE_MONTAGE.equals(ref(body))) {
                     drop[0] = t;
                 } else {
-                    assertTrue(helper, "the drop, as the wind-up ends",
-                            t <= again + ticks(BladeMoveAssets.CHARGE_WINDUP) + 5);
+                    assertTrue(helper, "the drop, as the hurried wind-up ends", t <= again + dropTick(2) + 2);
                 }
                 return false;
             }

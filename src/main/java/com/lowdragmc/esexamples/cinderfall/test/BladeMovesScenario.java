@@ -102,6 +102,7 @@ public class BladeMovesScenario implements UIScenario {
     private static final String GROUND_Y = "zuijin.ground_y";
     private static final String HOLD_SEEN = "zuijin.hold_seen";
     private static final String HOLD_GAP = "zuijin.hold_gap";
+    private static final String GAP = "zuijin.gap";
 
     private static final KeySpec ATTACK = KeySpec.raw(BladeMoveAssets.ATTACK_KEY);
     private static final KeySpec GUARD = KeySpec.raw(BladeMoveAssets.GUARD_KEY);
@@ -495,7 +496,7 @@ public class BladeMovesScenario implements UIScenario {
     // ---- the charge
 
     /**
-     * Held: the charge starts once it is a hold, not a tap; let go in its wind-up, the wind-up plays out and then the
+     * Held: the charge starts once it is a hold, not a tap; let go in its wind-up, the rest of it hurried and then the
      * moon drop, as hard as the charge was long.
      */
     private static void charge(ScenarioBuilder s) {
@@ -521,9 +522,17 @@ public class BladeMovesScenario implements UIScenario {
         s.step("let go in its wind-up", ctx -> {
             ClientKeys.hold(ATTACK, 0f);
             ctx.put(LAST, 0f);
+            ctx.put(GAP, false);
+            ctx.put(FROM_TICK, me(ctx).tickCount);
         });
         s.timeoutMs(3_000).waitUntil("the moon drop", ctx -> onUntil(ctx, BladeMoves.CHARGE_MONTAGE,
                 BladeMoves.RELEASE_MONTAGE));
+        // 0.55 s of wind-up left at six times its pace: two ticks, three at most
+        s.check("⭐ the drop at once: the rest of the wind-up hurried", ctx -> {
+            int ticks = me(ctx).tickCount - ctx.<Integer>get(FROM_TICK);
+            ctx.log("the drop " + ticks + " ticks after letting go");
+            return ticks <= 4;
+        });
         windUpPlayedOut(s);
         s.timeoutMs(5_000).waitUntil("it plays out", ctx -> look(ctx) && ref(me(ctx)).isEmpty());
         s.serverTicks(10);
@@ -537,6 +546,7 @@ public class BladeMovesScenario implements UIScenario {
             ctx.log("seen " + fx);
             return fx.count("charge") == 1
                     && fx.count("charge_ground") == 1
+                    && fx.count("charge_hold") == 0
                     && fx.count("cleave") == 1
                     && fx.count("charge_release") == 1
                     && fx.count("charge_release_ground") == 1
@@ -545,18 +555,26 @@ public class BladeMovesScenario implements UIScenario {
         s.check("⭐ the drop shown where the blade met the body", ctx -> ctx.<FxSeen>get(FX).cuesOnWielder() == 1);
     }
 
-    /** Checked as the drop takes over: the charge it took over from was at the end of its wind-up (1.5 s). */
+    /**
+     * Checked as the drop takes over: the charge it took over from was at the end of its wind-up (1.5 s), the pose the
+     * drop starts from — last seen here within a hurried tick of where the drop takes over; and the drop took over from
+     * it, never from the stance — with neither playing for a moment, the blade was thrown back to the ground and swung
+     * up again into the drop.
+     */
     private static void windUpPlayedOut(ScenarioBuilder s) {
-        s.check("⭐ the wind-up played out before the drop", ctx -> {
+        float strike = BladeMoveAssets.CHARGE_WINDUP - BladeMoves.CHARGE_STRIKE_BEFORE_END;
+        float lastSeen = strike - BladeMoves.CHARGE_RUSH_RATE / 20f - 0.01f;
+        s.check("⭐ the wind-up played to its end before the drop", ctx -> {
             ctx.log(String.format(Locale.ROOT, "the charge last at %.3f s", ctx.<Float>get(LAST)));
-            return ctx.<Float>get(LAST) >= 1.4f;
+            return ctx.<Float>get(LAST) >= lastSeen;
         });
+        s.check("⭐ the drop took over from the charge, not from the stance", ctx -> !ctx.<Boolean>get(GAP));
     }
 
     /**
      * Tapped, then held while the cleave swings and let go before its cancel point: the charge waited for that point,
      * so the key was let go before it began. The cleave plays to its cancel point, the charge's wind-up whole after it,
-     * then the drop, as hard as a charge let go at once.
+     * hurried, then the drop, as hard as a charge let go at once.
      */
     private static void tapThenHold(ScenarioBuilder s) {
         s.server("back at the start", BladeMovesScenario::placeAll);
@@ -577,9 +595,19 @@ public class BladeMovesScenario implements UIScenario {
             ctx.log(String.format(Locale.ROOT, "the cleave last at %.3f s", ctx.<Float>get(LAST)));
             return ctx.<Float>get(LAST) >= 1.1f;
         });
-        s.step("watch the charge", ctx -> ctx.put(LAST, 0f));
+        s.step("watch the charge", ctx -> {
+            ctx.put(LAST, 0f);
+            ctx.put(GAP, false);
+            ctx.put(FROM_TICK, me(ctx).tickCount);
+        });
         s.timeoutMs(4_000).waitUntil("the moon drop", ctx -> onUntil(ctx, BladeMoves.CHARGE_MONTAGE,
                 BladeMoves.RELEASE_MONTAGE));
+        // all 1.45 s of the wind-up at six times its pace: five ticks
+        s.check("⭐ the wind-up there, but hurried", ctx -> {
+            int ticks = me(ctx).tickCount - ctx.<Integer>get(FROM_TICK);
+            ctx.log("the drop " + ticks + " ticks into the charge");
+            return ticks >= 3 && ticks <= 7;
+        });
         windUpPlayedOut(s);
         s.timeoutMs(5_000).waitUntil("it plays out", ctx -> look(ctx) && ref(me(ctx)).isEmpty());
         s.serverTicks(10);
@@ -1011,6 +1039,9 @@ public class BladeMovesScenario implements UIScenario {
         }
         if (!now.isEmpty()) {
             throw new AssertionError("between: " + now);
+        }
+        if (ctx.<Float>get(LAST) > 0f) {
+            ctx.put(GAP, true); // neither: the body back in its stance between the two
         }
         return false;
     }
