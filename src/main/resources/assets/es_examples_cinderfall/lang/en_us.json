@@ -24,5 +24,21 @@
   "es_examples_cinderfall.ground_trail.rise": "Look From Above",
   "es_examples_cinderfall.ground_trail.rise.tips": "How far above the parent the ground is looked for from, in blocks: a parent that has dipped into a step or a slab still finds its top.",
   "es_examples_cinderfall.ground_trail.min_speed": "Minimum Speed",
-  "es_examples_cinderfall.ground_trail.min_speed.tips": "How fast the wearer must move along the ground for the trail to be laid, in blocks a second."
+  "es_examples_cinderfall.ground_trail.min_speed.tips": "How fast the wearer must move along the ground for the trail to be laid, in blocks a second.",
+  "es_examples_cinderfall:ground_rift": "Ground Rift",
+  "es.component.es_examples_cinderfall:ground_rift.tooltip": "A crack in the ground that hurts whoever stands in it, its parts opening one after another as it runs out.",
+  "es.component.es_examples_cinderfall:ground_rift.desc.1": "Its parts are the volumes on the objects under this one, in their order, the first where the crack starts. Each opens a Step after the one before and closes a Life after it opened; once the last has closed, the prefab goes.",
+  "es.component.es_examples_cinderfall:ground_rift.desc.2": "A body in any open part takes the effect as it comes in and again every Period while it stays, from whoever the prefab was spawned for and never to them, what they ride or their side, once a body however many parts it stands in. The server's alone: show the crack with the blow's own effect.",
+  "es.component.es_examples_cinderfall:ground_rift.tags": "Server, Needs Volumes",
+  "es.component.es_examples_cinderfall:ground_rift.example.1": "A blow that splits the ground: spawned where the blade lands, for its wielder, with three trigger boxes along the crack, opening as the crack's effect runs out and closing as it fades.",
+  "es_examples_cinderfall.ground_rift.effect": "Effect",
+  "es_examples_cinderfall.ground_rift.effect.tips": "What a body standing in the crack takes, with Damage as its damage number.",
+  "es_examples_cinderfall.ground_rift.damage": "Damage",
+  "es_examples_cinderfall.ground_rift.damage.tips": "The damage number the effect is given each time.",
+  "es_examples_cinderfall.ground_rift.period": "Period",
+  "es_examples_cinderfall.ground_rift.period.tips": "Seconds between hurts while a body stays in the crack. The first comes as it steps in.",
+  "es_examples_cinderfall.ground_rift.step": "Step",
+  "es_examples_cinderfall.ground_rift.step.tips": "Seconds between one part opening and the next, as the crack runs out.",
+  "es_examples_cinderfall.ground_rift.life": "Life",
+  "es_examples_cinderfall.ground_rift.life.tips": "Seconds each part stays open after it opens, until its stretch of the crack has faded."
 }

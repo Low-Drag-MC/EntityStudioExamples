@@ -45,6 +45,7 @@ import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec;
 import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
 import com.lowdragmc.entitystudio.runtime.asset.MontageCodec;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyCodec;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
@@ -64,12 +65,16 @@ import com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify;
 import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.InputLockWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify;
+import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
 import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.TurnWindowNotify;
 import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
+import com.lowdragmc.esexamples.cinderfall.GroundRiftComponent;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -149,12 +154,10 @@ public final class BladeMoveAssets {
     static final Vector3f FACING_FRONT = new Vector3f(0f, 180f, 0f);
 
     /**
-     * Where the blade's tip lands on the ground, in the body's space where the move started, for the crash and the moon
-     * drop: the sunder's place. Measured on the model at their impact frames (1.65 s and 0.5 s), the take's travel
-     * included; the FX goes where the body has got to by then, so the travel so far comes off ({@link #landsFrom}).
+     * Where the blade's tip lands on the ground, in the body's space where the moon drop started: where its crack
+     * starts. Measured on the model at its impact frame (0.5 s), the take's travel included; the crack goes where the
+     * body has got to by then, so the travel so far comes off ({@link #landsFrom}).
      */
-    static final Vector3f CRASH_LANDS = new Vector3f(0.03f, 0f, -3.51f);
-
     static final Vector3f RELEASE_LANDS = new Vector3f(0.03f, 0f, -3.17f);
 
     // ---- the moves' timelines
@@ -205,6 +208,12 @@ public final class BladeMoveAssets {
 
     static final String[] GUARD_CLIPS = {"zj_guard_in", "zj_guard", "zj_guard_hit", "zj_guard_out"};
     static final float GUARD_IN = 0.85f;
+    /**
+     * The raise played faster than the take: as made, the blade first draws back and is up only at 0.7 s (measured on
+     * the take); at this rate, a third of a second sooner.
+     */
+    static final float GUARD_RAISE_RATE = 1.5f;
+
     static final float GUARD_LOOP = 2.4f;
     static final float GUARD_HIT = 0.8f;
     static final float GUARD_OUT = 1.0f;
@@ -246,13 +255,15 @@ public final class BladeMoveAssets {
                 AttributeSetCodec.write(stamina())));
 
         montage(BladeMoves.CLEAVE_MONTAGE, "zuijin_cleave", swing(clips, blade, "zuijin_cleave", CLEAVE, damage,
-                BladeMoves.CLEAVE_DAMAGE, BladeMoves.HIT_CUE, null));
+                BladeMoves.CLEAVE_DAMAGE, BladeMoves.HIT_CUE));
         montage(BladeMoves.REVERSE_MONTAGE, "zuijin_reverse", swing(clips, blade, "zuijin_reverse", REVERSE, damage,
-                BladeMoves.REVERSE_DAMAGE, BladeMoves.HIT_CUE, null));
+                BladeMoves.REVERSE_DAMAGE, BladeMoves.HIT_CUE));
         montage(BladeMoves.CRASH_MONTAGE, "zuijin_crash", swing(clips, blade, "zuijin_crash", CRASH, heavy,
-                BladeMoves.CRASH_DAMAGE, BladeMoves.HEAVY_HIT_CUE, CRASH_LANDS));
+                BladeMoves.CRASH_DAMAGE, BladeMoves.HEAVY_HIT_CUE));
         montage(BladeMoves.CHARGE_MONTAGE, "zuijin_charge", charge(clips, blade));
-        montage(BladeMoves.RELEASE_MONTAGE, "zuijin_release", release(clips, blade));
+        montage(BladeMoves.RELEASE_MONTAGE, "zuijin_release", release(clips, blade, false));
+        montage(BladeMoves.FULL_RELEASE_MONTAGE, "zuijin_release_full", release(clips, blade, true));
+        rift(damage);
         montage(BladeMoves.GUARD_MONTAGE, "zuijin_guard", guard(clips));
         montage(BladeMoves.DASH_MONTAGE, "zuijin_dash", dash(clips));
         expect(BladeMoves.MOVES_GRAPH, write("ability/zuijin_moves.es_combo_graph.nbt", ComboGraphCodec.TYPE,
@@ -358,8 +369,7 @@ public final class BladeMoveAssets {
             Swing swing,
             String effect,
             float damage,
-            GameplayTag hitCue,
-            Vector3f lands) {
+            GameplayTag hitCue) {
         Notifies notifies = new Notifies();
         AttackNotify cut = attack(blade, name);
         cut.actions().effect(effect).setByCaller(EsGameplayTags.DATA_DAMAGE, damage);
@@ -370,6 +380,7 @@ public final class BladeMoveAssets {
             notifies.state(swing.cutFrom(), swing.nextTo(), COMBO, ComboWindowNotify.named(NEXT));
             notifies.instant(swing.cancelAt(), COMBO, new ComboCancelPointNotify());
         }
+        guardCutsAll(notifies, swing.cancelAt());
         notifies.state(swing.cancelAt(), swing.length(), CUTS, new InterruptWindowNotify(List.of(
                 EsGameplayTags.ABILITY_DODGE.name(),
                 EsGameplayTags.ABILITY_BLOCK.name(),
@@ -377,11 +388,15 @@ public final class BladeMoveAssets {
         notifies.state(0f, swing.cancelAt(), CUTS, lock());
         turns(notifies, swing);
         notifies.state(swing.slashFrom(), swing.slashTo(), FX, slash(blade, swing));
-        if (lands != null) {
-            float at = swing.cutTo() - 0.02f;
-            notifies.instant(at, FX, groundFx("sunder", landsFrom(clips, swing, at, lands)));
-        }
         return once(clips, swing, notifies);
+    }
+
+    /**
+     * The guard cuts a move from its first frame: up to its cancel point only the guard, from there what its recovery
+     * lets in (which lists the guard too).
+     */
+    private static void guardCutsAll(Notifies notifies, float cancelAt) {
+        notifies.state(0f, cancelAt, CUTS, new InterruptWindowNotify(List.of(EsGameplayTags.ABILITY_BLOCK.name())));
     }
 
     /**
@@ -476,13 +491,16 @@ public final class BladeMoveAssets {
 
     /**
      * The moon drop: its window tells the charge each body it struck, which puts the blow on as hard as the charge was
-     * long; the window itself carries no number.
+     * long; the window itself carries no number. Charged in full ({@code full}), it splits the ground as the blade
+     * lands: the crack's FX, and the notify the server raises the crack's hurting parts at ({@link #rift}), both at
+     * {@link BladeMoves#RIFT_AT}.
      */
-    private static Timeline release(Map<String, String> clips, Matrix4f blade) {
+    private static Timeline release(Map<String, String> clips, Matrix4f blade, boolean full) {
         Notifies notifies = new Notifies();
-        AttackNotify cut = attack(blade, "zuijin_release");
+        AttackNotify cut = attack(blade, full ? "zuijin_release_full" : "zuijin_release");
         cut.actions().eventToInstigator(BladeMoves.RELEASE_STRUCK).cue(BladeMoves.HEAVY_HIT_CUE);
         notifies.state(RELEASE.cutFrom(), RELEASE.cutTo(), ATTACKS, cut);
+        guardCutsAll(notifies, RELEASE.cancelAt());
         notifies.state(RELEASE.cancelAt(), RELEASE.length(), CUTS, new InterruptWindowNotify(List.of(
                 EsGameplayTags.ABILITY_DODGE.name(),
                 EsGameplayTags.ABILITY_BLOCK.name(),
@@ -494,9 +512,67 @@ public final class BladeMoveAssets {
         burst.setAttached(false);
         notifies.instant(0f, FX, burst);
         notifies.instant(0f, FX, groundFx("charge_release_ground", new Vector3f()));
-        float lands = RELEASE.cutTo() - 0.02f;
-        notifies.instant(lands, FX, groundFx("sunder", landsFrom(clips, RELEASE, lands, RELEASE_LANDS)));
+        if (full) {
+            float lands = RELEASE.cutTo() - 0.02f;
+            Vector3f at = landsFrom(clips, RELEASE, lands, RELEASE_LANDS);
+            if (at.distance(new Vector3f(BladeMoves.RIFT_AT)) > 0.01f) {
+                throw new IllegalStateException("the drop's blade lands at " + at + " in the body's space, but the"
+                        + " crack is raised at " + BladeMoves.RIFT_AT + " (BladeMoves.RIFT_AT)");
+            }
+            notifies.instant(lands, FX, groundFx(RIFT_FX, at));
+            notifies.instant(lands, CUTS, new MontageNotify(BladeMoves.RIFT_NOTIFY));
+        }
         return once(clips, RELEASE, notifies);
+    }
+
+    /** The crack's FX: the art's sunder, which runs out along the ground and fades back from where it started. */
+    static final String RIFT_FX = "sunder";
+
+    /**
+     * Read off the crack's shader ({@code map/.../Sunder05/sunder.fsh}, as imported): its front runs out along the FX's
+     * +Z at 44 blocks over the FX's life of 49 ticks — 0.9 a tick, to about 5.5 — and each stretch of it fades out
+     * from 0.51 to 0.86 of that life after the front passed it; the main crack is about half a block wide.
+     */
+    static final float RIFT_LENGTH = 5.5f;
+
+    static final int RIFT_PARTS = 3;
+    /** A part's width across the crack: the crack, and a body's feet at its edge. */
+    static final float RIFT_WIDTH = 1.0f;
+    /** A part's height, from a little under the ground: a body standing in it, not one jumping over it. */
+    static final float RIFT_HEIGHT = 1.0f;
+
+    static final float RIFT_UNDER = 0.25f;
+    /** How long after the one before each part opens: the front's run over one part, two ticks. */
+    static final float RIFT_STEP = 0.1f;
+    /** How long each part stays: until its stretch of the crack has faded, 43 ticks. */
+    static final float RIFT_LIFE = 2.15f;
+
+    /**
+     * The crack's hurting parts, as the prefab the full drop raises ({@link BladeMoves#RIFT}): {@link #RIFT_PARTS}
+     * boxes one after another along its front (−Z), opening in order as the crack runs out, each hurting whoever stands
+     * in it ({@link GroundRiftComponent}) with the blade's damage, by {@link BladeMoves#RIFT_DAMAGE}.
+     */
+    private static void rift(String damage) {
+        ESObject root = new ESObject("zuijin_rift");
+        GroundRiftComponent rift = new GroundRiftComponent();
+        rift.setEffect(damage);
+        rift.setDamage(BladeMoves.RIFT_DAMAGE);
+        rift.setPeriod(BladeMoves.RIFT_PERIOD);
+        rift.setStep(RIFT_STEP);
+        rift.setLife(RIFT_LIFE);
+        root.addComponent(rift);
+        float length = RIFT_LENGTH / RIFT_PARTS;
+        for (int i = 0; i < RIFT_PARTS; i++) {
+            ESObject part = new ESObject("part_" + (i + 1));
+            part.transform().setLocalPosition(
+                    new Vector3f(0f, RIFT_HEIGHT / 2f - RIFT_UNDER, -(i + 0.5f) * length), false);
+            part.addComponent(ColliderComponent.trigger(
+                    EsShape.box(RIFT_WIDTH / 2f, RIFT_HEIGHT / 2f, length / 2f)));
+            root.addChild(part);
+        }
+        if (!PrefabLoader.write(BladeMoves.RIFT, root)) {
+            throw new IllegalStateException("could not write the prefab " + BladeMoves.RIFT);
+        }
     }
 
     /**
@@ -505,7 +581,7 @@ public final class BladeMoveAssets {
      * until it is lowered. The body turns after the view, so walking back keeps its front to what it guards against.
      */
     private static Timeline guard(Map<String, String> clips) {
-        float loop = GUARD_IN;
+        float loop = GUARD_IN / GUARD_RAISE_RATE;
         float hit = loop + GUARD_LOOP;
         float out = hit + GUARD_HIT;
         Notifies notifies = new Notifies();
@@ -515,10 +591,11 @@ public final class BladeMoveAssets {
         notifies.state(0f, out, TURNS, new TurnWindowNotify(TurnMode.CONTROL_ROTATION, GUARD_TURN_RATE));
         float[] starts = {0f, loop, hit, out};
         float[] lengths = {GUARD_IN, GUARD_LOOP, GUARD_HIT, GUARD_OUT};
+        float[] rates = {GUARD_RAISE_RATE, 1f, 1f, 1f};
         List<MontageSegment> segments = new ArrayList<>();
         for (int i = 0; i < GUARD_CLIPS.length; i++) {
             segments.add(new MontageSegment(
-                    clip(clips, GUARD_CLIPS[i], lengths[i]), starts[i], 0f, lengths[i], 1f, 1));
+                    clip(clips, GUARD_CLIPS[i], lengths[i]), starts[i], 0f, lengths[i], rates[i], 1));
         }
         return new Timeline(
                 PlayerAnimLayers.SLOT_UPPER_BODY,

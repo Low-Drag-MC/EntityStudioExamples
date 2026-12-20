@@ -14,6 +14,7 @@ public final class CinderfallTypes {
 
     public static ESComponentType wielderFacing;
     public static ESComponentType groundTrail;
+    public static ESComponentType groundRift;
 
     private CinderfallTypes() {}
 
@@ -24,6 +25,8 @@ public final class CinderfallTypes {
         groundTrail = ESComponents.register(ESComponentType.of(GroundTrailComponent.TYPE, GroundTrailComponent::new)
                 .category(WEAPON_CATEGORY)
                 .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
+        groundRift = ESComponents.register(
+                ESComponentType.of(GroundRiftComponent.TYPE, GroundRiftComponent::new).category(WEAPON_CATEGORY));
         // abilities are looked up by id as they are granted and started: a second registration replaces the first
         BladeMoves.register();
     }

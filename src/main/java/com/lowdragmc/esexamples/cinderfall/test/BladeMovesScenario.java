@@ -58,8 +58,9 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The blade's moves played as a player plays them, by its keys: the string tapped in its windows, a press too late and
- * the string left after one swing or two, the charge held and let go, the guard held — parrying, blocking, walking and
- * held across its loop — and the dash, toward a held key and ahead; then the blade put away. Measured on the player's
+ * the string left after one swing or two, the charge held and let go — held in full, the ground split — the guard held
+ * — parrying, blocking, walking and held across its loop — and cutting the charge and a swing, and the dash, toward a
+ * held key and ahead; then the blade put away. Measured on the player's
  * own client, where they play first, and on the server, which lands what they hit: which montage plays and where it
  * went on, how the body turns and moves (by ticks), the blade's FX and the blows' FX as they spawn, and the blows on a
  * body in front, each landing once.
@@ -201,6 +202,7 @@ public class BladeMovesScenario implements UIScenario {
         tapThenHold(s);
         longCharge(s);
         guard(s);
+        guardCuts(s);
         dash(s);
         walkingThenPutAway(s);
 
@@ -368,10 +370,10 @@ public class BladeMovesScenario implements UIScenario {
             List<Float> blows = sc.get(BLOWS);
             return blows.equals(List.of(BladeMoves.CLEAVE_DAMAGE, BladeMoves.REVERSE_DAMAGE, BladeMoves.CRASH_DAMAGE));
         });
-        s.check("⭐ the blade's FX: a cleave each swing, and the crash's sunder on the ground", ctx -> {
+        s.check("⭐ the blade's FX: a cleave each swing; the crash splits no ground", ctx -> {
             FxSeen fx = ctx.get(FX);
             ctx.log("seen " + fx);
-            return fx.count("cleave") == 3 && fx.count("sunder") == 1;
+            return fx.count("cleave") == 3 && fx.count("sunder") == 0;
         });
         s.check("⭐ each blow shown where the blade met the body", ctx -> ctx.<FxSeen>get(FX).cuesOnWielder() == 3);
     }
@@ -528,7 +530,7 @@ public class BladeMovesScenario implements UIScenario {
             sc.log("blows " + blows);
             return blows.size() == 1 && Math.abs(blows.get(0) - BladeMoves.damageFor(0.9f)) <= 1.01f;
         });
-        s.check("⭐ the charge's FX and the drop's", ctx -> {
+        s.check("⭐ the charge's FX and the drop's; not full, no crack", ctx -> {
             FxSeen fx = ctx.get(FX);
             ctx.log("seen " + fx);
             return fx.count("charge") == 1
@@ -536,7 +538,7 @@ public class BladeMovesScenario implements UIScenario {
                     && fx.count("cleave") == 1
                     && fx.count("charge_release") == 1
                     && fx.count("charge_release_ground") == 1
-                    && fx.count("sunder") == 1;
+                    && fx.count("sunder") == 0;
         });
         s.check("⭐ the drop shown where the blade met the body", ctx -> ctx.<FxSeen>get(FX).cuesOnWielder() == 1);
     }
@@ -593,7 +595,8 @@ public class BladeMovesScenario implements UIScenario {
 
     /**
      * Held long, the hold's FX play the whole hold, lap after lap of its loop, not only its first; let go, the drop,
-     * as hard as a full charge.
+     * as hard as a full charge, splitting the ground: the crack's FX, and a body put on the crack as the blade lands
+     * hurt every half second until it fades.
      */
     private static void longCharge(ScenarioBuilder s) {
         s.server("back at the start", BladeMovesScenario::placeAll);
@@ -630,16 +633,40 @@ public class BladeMovesScenario implements UIScenario {
             return last >= 98 && gap <= 2;
         });
         s.step("let go", ctx -> ClientKeys.hold(ATTACK, 0f));
-        s.timeoutMs(3_000).waitUntil("the moon drop", ctx -> look(ctx)
-                && BladeMoves.RELEASE_MONTAGE.equals(ref(me(ctx))));
+        s.timeoutMs(3_000).waitUntil("⭐ the moon drop, in full", ctx -> look(ctx)
+                && BladeMoves.FULL_RELEASE_MONTAGE.equals(ref(me(ctx))));
+        s.timeoutMs(3_000).waitUntilServer("its blow on the body in front",
+                sc -> !sc.<List<Float>>get(BLOWS).isEmpty());
+        s.server("the body in front put on the crack, as the blade lands", sc -> {
+            BlockPos at = sc.get(START);
+            Entity target = sc.level().getEntity(sc.<Integer>get(TARGET));
+            target.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5 + ON_THE_CRACK, 180f, 0f);
+        });
         s.timeoutMs(5_000).waitUntil("it plays out", ctx -> look(ctx) && ref(me(ctx)).isEmpty());
-        s.serverTicks(10);
-        s.checkServer("⭐ as hard as a full charge (20)", sc -> {
+        // the crack stays 2.35 s from the blade's landing, half a second into the drop's 2.15
+        s.serverTicks(20);
+        s.checkServer("⭐ as hard as a full charge (20); then the crack's, every half second the body is on it", sc -> {
             List<Float> blows = sc.get(BLOWS);
             sc.log("blows " + blows);
-            return blows.equals(List.of(BladeMoves.FULL_RELEASE_DAMAGE));
+            return blows.size() >= 4
+                    && blows.get(0) == BladeMoves.FULL_RELEASE_DAMAGE
+                    && blows.subList(1, blows.size()).stream().allMatch(b -> b == BladeMoves.RIFT_DAMAGE);
+        });
+        s.server("the count so far", sc -> sc.put(SEEN, sc.<List<Float>>get(BLOWS).size()));
+        s.serverTicks(20);
+        s.checkServer("⭐ faded, it hurts no more", sc -> sc.<List<Float>>get(BLOWS).size() == sc.<Integer>get(SEEN));
+        s.check("⭐ the crack's FX", ctx -> {
+            FxSeen fx = ctx.get(FX);
+            ctx.log("seen " + fx);
+            return fx.count("charge_release") == 1 && fx.count("sunder") == 1;
         });
     }
+
+    /**
+     * Where a body stands on the full drop's crack, blocks ahead of the start: on its first part, which runs from where
+     * the blade lands, 3.17 ahead, 1.83 on.
+     */
+    private static final double ON_THE_CRACK = 4.4;
 
     // ---- the guard
 
@@ -657,6 +684,7 @@ public class BladeMovesScenario implements UIScenario {
         });
         s.step("hold the right button", ctx -> {
             ctx.put(FX, new FxSeen());
+            ctx.put(PRESSED_TICK, me(ctx).tickCount);
             ClientKeys.hold(GUARD, 1f);
         });
         s.timeoutMs(3_000).waitUntilServer("⭐ raised on the server, parrying: a blow now", sc -> {
@@ -670,6 +698,13 @@ public class BladeMovesScenario implements UIScenario {
         s.checkServer("⭐ parried: none of it", sc -> sc.<Float>get(PARRIED) == 0f);
         s.timeoutMs(3_000).waitUntil("⭐ the guard played here, on the upper body", ctx -> look(ctx)
                 && BladeMoves.GUARD_MONTAGE.equals(ref(me(ctx))));
+        s.timeoutMs(3_000).waitUntil("raised", ctx -> BladeMoves.GUARD_LOOP.equals(section(me(ctx))));
+        // the take's 0.85 s at 1.5 times: 0.57 s
+        s.check("⭐ raised quick, in some 0.6 s", ctx -> {
+            int ticks = me(ctx).tickCount - ctx.<Integer>get(PRESSED_TICK);
+            ctx.log("raised " + ticks + " ticks after the press");
+            return ticks <= 14;
+        });
         s.timeoutMs(3_000).waitUntil("⭐ the parry shown at the blade", ctx -> look(ctx)
                 && ctx.<FxSeen>get(FX).cuesOnWielder() >= 1);
         s.timeoutMs(3_000).waitUntilServer("held, past the parry", sc -> {
@@ -719,6 +754,46 @@ public class BladeMovesScenario implements UIScenario {
             AbilitySystemComponent system = AbilitySystems.of(sc.player());
             return !system.isAbilityActive(BladeMoves.GUARD) && !system.hasTag(EsGameplayTags.STATE_GUARD_BLOCKING);
         });
+    }
+
+    /**
+     * The guard cuts what the blade is doing, on the player's own client as pressed and on the server: the charge in
+     * its wind-up, a swing at its start, long before the swing's cancel point.
+     */
+    private static void guardCuts(ScenarioBuilder s) {
+        s.server("back at the start", BladeMovesScenario::placeAll);
+        s.step("hold the left button", ctx -> ClientKeys.hold(ATTACK, 1f));
+        s.timeoutMs(3_000).waitUntil("the charge", ctx -> look(ctx) && BladeMoves.CHARGE_MONTAGE.equals(ref(me(ctx))));
+        s.timeoutMs(3_000).waitUntil("into its wind-up (0.4 s)", ctx -> look(ctx) && position(me(ctx)) >= 0.4f);
+        s.step("hold the right button too", ctx -> ClientKeys.hold(GUARD, 1f));
+        s.timeoutMs(2_000).waitUntil("⭐ the guard cut the charge", ctx -> look(ctx)
+                && BladeMoves.GUARD_MONTAGE.equals(ref(me(ctx)))
+                && !AbilitySystems.of(me(ctx)).isAbilityActive(BladeMoves.CHARGE));
+        s.timeoutMs(2_000).waitUntilServer("⭐ and there", sc -> BladeMoves.GUARD_MONTAGE.equals(ref(sc.player()))
+                && !AbilitySystems.of(sc.player()).isAbilityActive(BladeMoves.CHARGE));
+        s.step("let go of both", ctx -> {
+            ClientKeys.hold(ATTACK, 0f);
+            ClientKeys.hold(GUARD, 0f);
+        });
+        guardOver(s);
+        tap(s, ATTACK);
+        s.timeoutMs(3_000).waitUntil("the cleave", ctx -> look(ctx) && BladeMoves.CLEAVE_MONTAGE.equals(ref(me(ctx))));
+        s.timeoutMs(3_000).waitUntil("at its start (0.2 s)", ctx -> look(ctx) && position(me(ctx)) >= 0.2f);
+        s.step("hold the right button", ctx -> ClientKeys.hold(GUARD, 1f));
+        s.timeoutMs(2_000).waitUntil("⭐ the guard cut the cleave, long before its cancel point (1.16 s)", ctx -> look(ctx)
+                && BladeMoves.GUARD_MONTAGE.equals(ref(me(ctx)))
+                && !AbilitySystems.of(me(ctx)).isAbilityActive(BladeMoves.MOVES));
+        s.timeoutMs(2_000).waitUntilServer("⭐ and there", sc -> BladeMoves.GUARD_MONTAGE.equals(ref(sc.player()))
+                && !AbilitySystems.of(sc.player()).isAbilityActive(BladeMoves.MOVES));
+        s.step("let go", ctx -> ClientKeys.hold(GUARD, 0f));
+        guardOver(s);
+    }
+
+    private static void guardOver(ScenarioBuilder s) {
+        s.timeoutMs(3_000).waitUntil("the guard over", ctx -> ref(me(ctx)).isEmpty()
+                && !AbilitySystems.of(me(ctx)).isAbilityActive(BladeMoves.GUARD));
+        s.timeoutMs(2_000).waitUntilServer("and there",
+                sc -> !AbilitySystems.of(sc.player()).isAbilityActive(BladeMoves.GUARD));
     }
 
     // ---- the dash

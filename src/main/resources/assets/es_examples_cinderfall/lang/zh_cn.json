@@ -24,5 +24,21 @@
   "es_examples_cinderfall.ground_trail.rise": "从上方找起",
   "es_examples_cinderfall.ground_trail.rise.tips": "从父物体上方多高处开始往下找地面，单位格：父物体陷进台阶或半砖时，仍能找到它的顶面。",
   "es_examples_cinderfall.ground_trail.min_speed": "最低速度",
-  "es_examples_cinderfall.ground_trail.min_speed.tips": "穿戴者在地上移动多快才铺拖痕，单位格/秒。"
+  "es_examples_cinderfall.ground_trail.min_speed.tips": "穿戴者在地上移动多快才铺拖痕，单位格/秒。",
+  "es_examples_cinderfall:ground_rift": "地裂",
+  "es.component.es_examples_cinderfall:ground_rift.tooltip": "地上的一道裂缝，站在里面的会持续受伤；裂缝往前裂开时各段依次打开。",
+  "es.component.es_examples_cinderfall:ground_rift.desc.1": "各段 = 这个物体下面各子物体上的碰撞体，按顺序排，第一段在裂缝起点。每段比前一段晚「间隔」打开，打开后过「持续」关闭；最后一段关了，预制体就消失。",
+  "es.component.es_examples_cinderfall:ground_rift.desc.2": "站进任意打开的段就受一次效果，之后只要还在里面，每过「周期」再受一次；来源是生成这个预制体时指定的发起者，发起者自己、他骑的和同一边的都不受。同时站在几段里也只算一个。只在服务端跑：裂缝的样子用那一击自己的特效。",
+  "es.component.es_examples_cinderfall:ground_rift.tags": "服务端, 需要碰撞体",
+  "es.component.es_examples_cinderfall:ground_rift.example.1": "劈开地面的一击：在刀落地的地方给持刀者生成，沿裂缝放三个触发盒，随裂缝特效往前裂依次打开、随它淡掉关闭。",
+  "es_examples_cinderfall.ground_rift.effect": "效果",
+  "es_examples_cinderfall.ground_rift.effect.tips": "站在裂缝里的受到的效果，「伤害」作为它的伤害数值。",
+  "es_examples_cinderfall.ground_rift.damage": "伤害",
+  "es_examples_cinderfall.ground_rift.damage.tips": "每次交给效果的伤害数值。",
+  "es_examples_cinderfall.ground_rift.period": "周期",
+  "es_examples_cinderfall.ground_rift.period.tips": "一直站在裂缝里时，两次受伤之间隔几秒。站进去时立刻受第一次。",
+  "es_examples_cinderfall.ground_rift.step": "间隔",
+  "es_examples_cinderfall.ground_rift.step.tips": "裂缝往前裂开时，一段打开后过几秒打开下一段。",
+  "es_examples_cinderfall.ground_rift.life": "持续",
+  "es_examples_cinderfall.ground_rift.life.tips": "每段打开后保持几秒，直到这一段裂缝淡掉。"
 }

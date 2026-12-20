@@ -230,7 +230,7 @@ public final class BladeMpScenario implements MPScenario {
                 .check("carried on south each tick, never back", ctx -> carriedOn(ctx, 0, 1, 1.0))
                 .check("the body facing south all along", ctx -> facing(ctx, 0f))
                 .check("where the server has A", ctx -> atTheServers(ctx, BladeMpClient.self(ctx)))
-                .check("the blade's FX here: a cleave each swing, the crash's sunder", ctx -> sawTheString(ctx)));
+                .check("the blade's FX here: a cleave each swing, no crack", ctx -> sawTheString(ctx)));
         s.client(STRUCK, "⭐ B saw the same string", b -> b.timeoutMs(5_000)
                 .waitUntil("A where the server has A", ctx -> distance(
                                 ctx.get(A_ON_THE_SERVER), at(BladeMpClient.playerNamed(ctx, WIELDER_NAME)))
@@ -349,7 +349,7 @@ public final class BladeMpScenario implements MPScenario {
     private static boolean sawTheString(TestContext ctx) {
         ctx.log("seen " + BladeMpClient.fxSeen(ctx, WATCH));
         return BladeMpClient.fx(ctx, WATCH, "cleave") == 3
-                && BladeMpClient.fx(ctx, WATCH, "sunder") == 1
+                && BladeMpClient.fx(ctx, WATCH, "sunder") == 0
                 && BladeMpClient.cuesOnWielder(ctx, WATCH) == 3;
     }
 

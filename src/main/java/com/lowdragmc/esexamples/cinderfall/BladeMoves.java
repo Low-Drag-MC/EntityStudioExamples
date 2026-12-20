@@ -39,23 +39,29 @@ import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.List;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * The blade ZuiJin's moves, as abilities its prefab grants while it is held (doc 88 §12):
  *
  * <pre>
  *   left button tapped     the string: cleave, reverse cut, ground crash — the next one only when pressed in time
- *   left button held       a charge, the moon drop as it is let go: the longer the charge, the harder it lands
- *   right button held      the guard, over the walk: a blow from in front mostly taken by the blade, none at all
- *                          just after raising it (a parry)
+ *   left button held       a charge, the moon drop as it is let go: the longer the charge, the harder it lands, and
+ *                          charged in full it splits the ground ahead, the crack hurting whoever stands in it
+ *   right button held      the guard, over the walk, cutting any move but a dash at once: a blow from in front
+ *                          mostly taken by the blade, none at all just after raising it (a parry)
  *   Left Alt               a dash, turned first to the way the movement keys are held; it costs stamina and the
  *                          start of it is out of reach of blows
  * </pre>
@@ -100,6 +106,9 @@ public final class BladeMoves {
     public static final String CRASH_MONTAGE = ref("anim/zuijin_crash.es_montage.nbt");
     public static final String CHARGE_MONTAGE = ref("anim/zuijin_charge.es_montage.nbt");
     public static final String RELEASE_MONTAGE = ref("anim/zuijin_release.es_montage.nbt");
+    /** The moon drop charged in full: the same take, and the ground split where it lands. */
+    public static final String FULL_RELEASE_MONTAGE = ref("anim/zuijin_release_full.es_montage.nbt");
+
     public static final String GUARD_MONTAGE = ref("anim/zuijin_guard.es_montage.nbt");
     public static final String DASH_MONTAGE = ref("anim/zuijin_dash.es_montage.nbt");
     /** A swing's damage: the number its window hands over, the cut's FX where it lands. */
@@ -118,6 +127,18 @@ public final class BladeMoves {
 
     /** What the moon drop's window tells the charge it struck, once a body. */
     public static final GameplayTag RELEASE_STRUCK = GameplayTag.of("event.zuijin.release_struck");
+
+    // ---- the crack a drop charged in full leaves
+
+    /** Its prefab: parts that hurt whoever stands in them ({@link GroundRiftComponent}). */
+    public static final ResourceLocation RIFT = ResourceLocation.fromNamespaceAndPath(NS, "zuijin_rift");
+    /** The full drop's Montage Notify the server splits the ground at: as the blade lands, with the crack's FX. */
+    public static final String RIFT_NOTIFY = "rift";
+    /**
+     * Where the crack starts, in the body's space as the drop lands (its front −Z): the blade's landing point less the
+     * take's travel so far. {@code BladeMoveAssets} checks it against the take as it writes the drop.
+     */
+    public static final Vector3fc RIFT_AT = new Vector3f(0.03f, 0f, -3.01f);
 
     // ---- the numbers
 
@@ -144,6 +165,11 @@ public final class BladeMoves {
     public static final float GUARD_HALF_ANGLE = 90f;
     /** Seconds after raising the guard in which a blow is parried: four ticks. */
     public static final float PARRY_SECONDS = 0.2f;
+
+    /** Of each body standing in the crack, on coming in and every {@link #RIFT_PERIOD} after. */
+    public static final float RIFT_DAMAGE = 3f;
+
+    public static final float RIFT_PERIOD = 0.5f;
 
     /** How long a press another move may not yet cut waits for it. */
     public static final float BUFFER_SECONDS = 0.5f;
@@ -329,13 +355,22 @@ public final class BladeMoves {
         private void release(AbilityActivation run, float held) {
             released = true;
             damage = damageFor(held);
+            boolean full = isFull(held);
             if (run.hasAuthority()) {
                 WaitGameplayEventTask struck =
                         WaitGameplayEventTask.waitGameplayEvent(run, RELEASE_STRUCK, null, false, true);
                 struck.eventReceived.add(received -> land(run, received.payload()));
                 run.beginTask(struck);
             }
-            PlayMontageAndWaitTask drop = play(run, RELEASE_MONTAGE, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
+            PlayMontageAndWaitTask drop = play(
+                    run, full ? FULL_RELEASE_MONTAGE : RELEASE_MONTAGE, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
+            if (full && run.hasAuthority()) {
+                drop.onNotifyBegin.add(event -> {
+                    if (RIFT_NOTIFY.equals(event.notifyName())) {
+                        splitTheGround(run);
+                    }
+                });
+            }
             drop.onCompleted.add(event -> run.end(false));
             drop.onInterrupted.add(event -> run.end(true));
             drop.onCancelled.add(event -> run.end(true));
@@ -352,6 +387,34 @@ public final class BladeMoves {
                     .setByCaller(EsGameplayTags.DATA_DAMAGE, damage);
             run.applyGameplayEffectSpecToTarget(spec, struck.targetData());
         }
+
+        /**
+         * The crack, where the drop's blade lands: {@link #RIFT_AT} in the body's space as it lands, turned as the body
+         * is — where every client's own drop shows the crack's FX. On the server only, the one that hurts.
+         */
+        private static void splitTheGround(AbilityActivation run) {
+            AnimationBlueprintComponent animation = MontagePlays.blueprintOf(run.system().owner());
+            ESObject body = animation == null ? null : animation.owner();
+            Entity wielder = run.system().hostEntity();
+            if (body == null || wielder == null) {
+                return;
+            }
+            Vec3 origin = body.levelPosition();
+            Matrix4f place = body.levelMatrix(new Matrix4f(), 1f, origin.x, origin.y, origin.z);
+            Vector3f at = place.transformPosition(new Vector3f(RIFT_AT));
+            ESObject.spawnPrefab(
+                    wielder.level(),
+                    PrefabClass.of(RIFT),
+                    origin.add(at.x, at.y, at.z),
+                    body.levelRotation(),
+                    true,
+                    wielder);
+        }
+    }
+
+    /** Whether a charge held {@code seconds}, from its start, is a full one: its drop splits the ground. */
+    public static boolean isFull(float seconds) {
+        return seconds >= FULL_CHARGE_SECONDS;
     }
 
     /** The moon drop's damage for a charge held {@code seconds}, from its start. */

@@ -45,6 +45,10 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -54,7 +58,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The blade's moves on the server ({@link BladeMoves}), tick by tick: the string's windows, the charge's damage by its
- * length, the guard's share of a blow and its parry, the dash's untouchable start and its stamina, a swing's blow
+ * length and the crack a full one splits the ground with, the guard's share of a blow and its parry and the moves it
+ * cuts, the dash's untouchable start and its stamina, a swing's blow
  * landing once a body; on a player, the blade giving its moves and taking them back, and Minecraft's own click dealing
  * nothing.
  *
@@ -382,36 +387,344 @@ public final class BladeMovesGameTest {
         });
     }
 
+    /**
+     * Held {@code heldTicks}, let go: the drop, as hard as that, on a body in front; a full charge's drop splits the
+     * ground, hurting a body standing on the crack, and any other drop does not.
+     */
     private static void charged(GameTestHelper helper, int heldTicks) {
         Pig body = wearer(helper);
         AbilitySystemComponent system = AbilitySystems.of(body);
         Blows blows = new Blows(target(helper, 2.5));
+        Blows onTheCrack = new Blows(target(helper, CRACK_FIRST_PART));
+        boolean full = BladeMoves.isFull(heldTicks * TICK);
+        String drop = full ? BladeMoves.FULL_RELEASE_MONTAGE : BladeMoves.RELEASE_MONTAGE;
         // let go in the wind-up, the drop waits for its end
         int drops = Math.max(heldTicks, ticks(BladeMoveAssets.CHARGE_WINDUP));
         everyTick(helper, body, t -> {
             blows.look();
+            onTheCrack.look();
             if (t == 0) {
                 hold(system, BladeMoves.CHARGE_INPUT);
             }
             if (t > 1 && t < drops) {
                 assertTrue(helper, "⭐ charging the while, at " + t, system.hasTag(EsGameplayTags.STATE_CHARGING));
                 assertEq(helper, "the charge's montage, at " + t, BladeMoves.CHARGE_MONTAGE, ref(body));
-                assertTrue(helper, "nothing landed before the drop", blows.seen.isEmpty());
+                assertTrue(helper, "nothing landed before the drop", blows.seen.isEmpty() && onTheCrack.seen.isEmpty());
             }
             if (t == heldTicks) {
                 system.abilityInputTagReleased(BladeMoves.CHARGE_INPUT);
             }
             if (t == drops + 3) {
-                assertEq(helper, "⭐ let go: the drop", BladeMoves.RELEASE_MONTAGE, ref(body));
+                assertEq(helper, "⭐ let go: the drop" + (full ? ", in full" : ""), drop, ref(body));
             }
             if (t == drops + 10) {
                 assertTrue(helper, "no longer charging, the charge blended out",
                         !system.hasTag(EsGameplayTags.STATE_CHARGING));
             }
-            if (t == drops + ticks(2.0f)) {
+            // the crack is there from the blade's landing, half a second in, for 2.35 s
+            if (t == drops + ticks(3.25f)) {
                 float expected = BladeMoves.damageFor(heldTicks * TICK);
                 assertEq(helper, "⭐ one blow: " + blows.seen, 1, blows.seen.size());
                 assertEq(helper, "⭐ as hard as " + heldTicks + " ticks of charge", expected, blows.seen.get(0), 0.01);
+                if (full) {
+                    assertTrue(helper, "⭐ full: the ground split, hurting the body on it: " + onTheCrack.seen,
+                            onTheCrack.seen.size() >= 4
+                                    && onTheCrack.seen.stream().allMatch(b -> Math.abs(b - BladeMoves.RIFT_DAMAGE) < 1e-3));
+                } else {
+                    assertTrue(helper, "⭐ not full: no crack, the body there untouched: " + onTheCrack.seen,
+                            onTheCrack.seen.isEmpty());
+                }
+                assertTrue(helper, "and gone", rift(helper) == null);
+                return true;
+            }
+            return false;
+        });
+    }
+
+    // ---- the crack
+
+    /**
+     * Where the full drop's crack runs, blocks ahead of where the body stood: the blade lands 3.17 ahead (the take
+     * carries the body 0.16 of that), and the crack's three parts run 5.5 on from there, 1.83 each.
+     */
+    private static final double CRACK_FIRST_PART = 4.4;
+
+    private static final double CRACK_SECOND_PART = 6.0;
+    private static final double CRACK_THIRD_PART = 7.75;
+
+    /** Seconds each part of the crack stays, and between one part opening and the next: as its FX. */
+    private static final float CRACK_PART_LIFE = 2.15f;
+
+    private static final float CRACK_STEP = 0.1f;
+
+    /**
+     * A full drop splits the ground where the blade lands: the crack's parts open one after another along it, its
+     * first, then its third two steps later; a body standing on it is hurt as it comes in and every half second while
+     * it stays, until its part of the crack is gone; whoever split it is not, standing on it; then it goes.
+     */
+    @GameTest(template = "empty", batch = "zuijin_rift", timeoutTicks = 260)
+    @PrefixGameTestTemplate(false)
+    public static void aFullDropSplitsTheGroundHurtingWhoStandsOnIt(GameTestHelper helper) {
+        Pig body = wearer(helper);
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        floorAlongTheCrack(helper);
+        TimedBlows near = new TimedBlows(target(helper, CRACK_FIRST_PART));
+        TimedBlows far = new TimedBlows(target(helper, CRACK_THIRD_PART));
+        TimedBlows wielder = new TimedBlows(body);
+        int letGo = ticks(BladeMoves.FULL_CHARGE_SECONDS) + 10;
+        int[] split = {-1};
+        everyTick(helper, body, t -> {
+            near.look(t);
+            far.look(t);
+            wielder.look(t);
+            if (t == 0) {
+                hold(system, BladeMoves.CHARGE_INPUT);
+            }
+            if (t == letGo) {
+                system.abilityInputTagReleased(BladeMoves.CHARGE_INPUT);
+            }
+            if (split[0] < 0) {
+                if (rift(helper) != null) {
+                    split[0] = t;
+                    assertEq(helper, "⭐ split by the full drop", BladeMoves.FULL_RELEASE_MONTAGE, ref(body));
+                } else {
+                    assertTrue(helper, "the ground split as the drop's blade lands", t < letGo + 20);
+                    assertTrue(helper, "no one hurt before", near.seen.isEmpty() && far.seen.isEmpty());
+                }
+                return false;
+            }
+            int since = t - split[0];
+            if (since == 10) {
+                // the drop past its swing: whoever split it, standing on it from here
+                Vec3 on = helper.absoluteVec(STAND.add(0, 0, CRACK_SECOND_PART));
+                body.moveTo(on.x, on.y, on.z, 0f, 0f);
+            }
+            if (since == 20) {
+                double ground = helper.absoluteVec(STAND).y;
+                assertTrue(helper, "the one who split it standing on the crack, at " + body.position(),
+                        Math.abs(body.getY() - ground) < 0.1
+                                && Math.abs(body.getZ() - helper.absoluteVec(STAND.add(0, 0, CRACK_SECOND_PART)).z)
+                                        < 0.6);
+                assertTrue(helper, "the bodies on it standing there", Math.abs(near.blows.struck.getY() - ground) < 0.1
+                        && Math.abs(far.blows.struck.getY() - ground) < 0.1);
+            }
+            int lasts = ticks(2 * CRACK_STEP + CRACK_PART_LIFE);
+            if (since == lasts + 3) {
+                assertTrue(helper, "⭐ the crack gone with its last part", rift(helper) == null);
+            }
+            if (since == lasts + 20) {
+                assertTrue(helper, "⭐ the first part hurts at once, and each half second on: " + near,
+                        near.seen.size() >= 4
+                                && near.allOf(BladeMoves.RIFT_DAMAGE)
+                                && near.ticks.get(0) - split[0] <= 3
+                                && near.apartAtLeast(ticks(BladeMoves.RIFT_PERIOD)));
+                assertTrue(helper, "⭐ the third two steps after: " + far + " after " + near,
+                        far.seen.size() >= 4
+                                && far.allOf(BladeMoves.RIFT_DAMAGE)
+                                && far.ticks.get(0) - near.ticks.get(0) >= ticks(2 * CRACK_STEP) - 1
+                                && far.ticks.get(0) - near.ticks.get(0) <= ticks(2 * CRACK_STEP) + 1
+                                && far.apartAtLeast(ticks(BladeMoves.RIFT_PERIOD)));
+                assertTrue(helper, "⭐ none once the crack faded: " + near + ", " + far,
+                        near.ticks.getLast() - split[0] <= lasts && far.ticks.getLast() - split[0] <= lasts);
+                assertTrue(helper, "⭐ the one who split it, on it a second and more, untouched: " + wielder,
+                        wielder.seen.isEmpty());
+                return true;
+            }
+            return false;
+        });
+    }
+
+    /** The crack spares the side of whoever split it, as their blade does: a teammate standing on it is not hurt. */
+    @GameTest(template = "empty", batch = "zuijin_rift_side", timeoutTicks = 260)
+    @PrefixGameTestTemplate(false)
+    public static void theCrackSparesTheWieldersSide(GameTestHelper helper) {
+        Pig body = wearer(helper);
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        floorAlongTheCrack(helper);
+        Pig mate = target(helper, CRACK_FIRST_PART);
+        Blows onMate = new Blows(mate);
+        Blows onStranger = new Blows(target(helper, CRACK_THIRD_PART));
+        Scoreboard board = helper.getLevel().getScoreboard();
+        String name = "zuijin_rift_side";
+        PlayerTeam side = board.getPlayerTeam(name) != null ? board.getPlayerTeam(name) : board.addPlayerTeam(name);
+        board.addPlayerToTeam(body.getScoreboardName(), side);
+        board.addPlayerToTeam(mate.getScoreboardName(), side);
+        int letGo = ticks(BladeMoves.FULL_CHARGE_SECONDS) + 10;
+        // the drop lands half a second in; the crack lasts its parts' steps and a part's life
+        int end = letGo + ticks(0.6f + 2 * CRACK_STEP + CRACK_PART_LIFE) + 20;
+        everyTick(helper, body, t -> {
+            onMate.look();
+            onStranger.look();
+            if (t == 0) {
+                hold(system, BladeMoves.CHARGE_INPUT);
+            }
+            if (t == letGo) {
+                system.abilityInputTagReleased(BladeMoves.CHARGE_INPUT);
+            }
+            if (t == end) {
+                board.removePlayerTeam(side);
+                assertTrue(helper, "⭐ a stranger on it hurt: " + onStranger.seen, onStranger.seen.size() >= 4);
+                assertTrue(helper, "⭐ a teammate on it not: " + onMate.seen, onMate.seen.isEmpty());
+                return true;
+            }
+            return false;
+        });
+    }
+
+    /** The floor on along the crack, past the test's own, so who stands on it stays there. */
+    private static void floorAlongTheCrack(GameTestHelper helper) {
+        for (int x = 1; x <= 3; x++) {
+            for (int z = 6; z <= 12; z++) {
+                helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+            }
+        }
+    }
+
+    /** The crack, if one stands around the test's area. */
+    @Nullable
+    private static Entity rift(GameTestHelper helper) {
+        Vec3 at = helper.absoluteVec(STAND);
+        List<Entity> found = helper.getLevel().getEntities((Entity) null, new AABB(at, at).inflate(16), each -> {
+            PrefabInstance prefab = ESEntityRuntime.instance(each, ESMount.BODY);
+            return prefab != null && BladeMoves.RIFT.equals(prefab.prefabRef());
+        });
+        return found.isEmpty() ? null : found.get(0);
+    }
+
+    /** What a body lost, blow by blow, and the tick of each. */
+    private static final class TimedBlows {
+        final Blows blows;
+        final List<Float> seen;
+        final List<Integer> ticks = new ArrayList<>();
+
+        TimedBlows(LivingEntity struck) {
+            blows = new Blows(struck);
+            seen = blows.seen;
+        }
+
+        void look(int t) {
+            int before = seen.size();
+            blows.look();
+            if (seen.size() > before) {
+                ticks.add(t);
+                // whole for the next: no blow lost to its health running out
+                blows.struck.setHealth(blows.struck.getMaxHealth());
+                blows.last = blows.struck.getHealth();
+            }
+        }
+
+        boolean allOf(float damage) {
+            return seen.stream().allMatch(each -> Math.abs(each - damage) < 1e-3);
+        }
+
+        boolean apartAtLeast(int gap) {
+            for (int i = 1; i < ticks.size(); i++) {
+                if (ticks.get(i) - ticks.get(i - 1) < gap) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        @Override
+        public String toString() {
+            return seen + " at " + ticks;
+        }
+    }
+
+    // ---- the guard cutting in
+
+    /**
+     * The guard cuts a swing of the string from its first frames, long before the swing's cancel point: the cleave, and
+     * the crash that ends the string.
+     */
+    @GameTest(template = "empty", batch = "zuijin_guard_cuts_swings", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theGuardCutsASwingFromItsStart(GameTestHelper helper) {
+        Pig body = wearer(helper);
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        int again = 50;
+        int crashAt = again + ticks(1.16f) + ticks(0.95f);
+        everyTick(helper, body, t -> {
+            if (t == 0 || t == again || t == again + 18 || t == again + ticks(1.16f) + 14) {
+                tap(system, BladeMoves.ATTACK_INPUT);
+            }
+            if (t == 4) {
+                assertEq(helper, "the cleave, 0.2 s in", BladeMoves.CLEAVE_MONTAGE, ref(body));
+                hold(system, BladeMoves.GUARD_INPUT);
+            }
+            if (t == 6) {
+                assertEq(helper, "⭐ the guard cut the cleave at 0.3 s (its cancel point 1.16 s)",
+                        BladeMoves.GUARD_MONTAGE, ref(body));
+                assertTrue(helper, "⭐ the string over", !system.isAbilityActive(BladeMoves.MOVES));
+                assertTrue(helper, "guarding", system.hasTag(EsGameplayTags.STATE_GUARD_BLOCKING));
+                system.abilityInputTagReleased(BladeMoves.GUARD_INPUT);
+            }
+            if (t == again - 1) {
+                assertTrue(helper, "the guard lowered and over", !system.isAbilityActive(BladeMoves.GUARD));
+            }
+            if (t == crashAt + 4) {
+                assertEq(helper, "the crash, 0.2 s in", BladeMoves.CRASH_MONTAGE, ref(body));
+                hold(system, BladeMoves.GUARD_INPUT);
+            }
+            if (t == crashAt + 6) {
+                assertEq(helper, "⭐ the guard cut the crash at 0.3 s (its recovery from 2.49 s)",
+                        BladeMoves.GUARD_MONTAGE, ref(body));
+                assertTrue(helper, "the string over", !system.isAbilityActive(BladeMoves.MOVES));
+                return true;
+            }
+            return false;
+        });
+    }
+
+    /** The guard cuts the charge in its wind-up, and the moon drop as it swings, before its recovery. */
+    @GameTest(template = "empty", batch = "zuijin_guard_cuts_charge", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theGuardCutsTheChargeAndTheDrop(GameTestHelper helper) {
+        Pig body = wearer(helper);
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        int again = 50;
+        int[] drop = {-1};
+        everyTick(helper, body, t -> {
+            if (t == 0) {
+                hold(system, BladeMoves.CHARGE_INPUT);
+            }
+            if (t == 15) {
+                assertTrue(helper, "charging, in its wind-up", system.hasTag(EsGameplayTags.STATE_CHARGING)
+                        && BladeMoves.CHARGE_MONTAGE.equals(ref(body)));
+                hold(system, BladeMoves.GUARD_INPUT);
+            }
+            if (t == 17) {
+                assertEq(helper, "⭐ the guard cut the charge", BladeMoves.GUARD_MONTAGE, ref(body));
+                assertTrue(helper, "⭐ charging no more", !system.isAbilityActive(BladeMoves.CHARGE)
+                        && !system.hasTag(EsGameplayTags.STATE_CHARGING));
+                system.abilityInputTagReleased(BladeMoves.CHARGE_INPUT);
+                system.abilityInputTagReleased(BladeMoves.GUARD_INPUT);
+            }
+            if (t == again - 1) {
+                assertTrue(helper, "the guard lowered and over", !system.isAbilityActive(BladeMoves.GUARD));
+            }
+            if (t == again) {
+                hold(system, BladeMoves.CHARGE_INPUT);
+            }
+            if (t == again + 2) {
+                system.abilityInputTagReleased(BladeMoves.CHARGE_INPUT);
+            }
+            if (t > again && drop[0] < 0) {
+                if (BladeMoves.RELEASE_MONTAGE.equals(ref(body))) {
+                    drop[0] = t;
+                } else {
+                    assertTrue(helper, "the drop, as the wind-up ends",
+                            t <= again + ticks(BladeMoveAssets.CHARGE_WINDUP) + 5);
+                }
+                return false;
+            }
+            if (drop[0] >= 0 && t == drop[0] + 6) {
+                hold(system, BladeMoves.GUARD_INPUT); // 0.3 s: its swing; its recovery from 1.34 s
+            }
+            if (drop[0] >= 0 && t == drop[0] + 8) {
+                assertEq(helper, "⭐ the guard cut the drop", BladeMoves.GUARD_MONTAGE, ref(body));
+                assertTrue(helper, "the charge over", !system.isAbilityActive(BladeMoves.CHARGE));
                 return true;
             }
             return false;
