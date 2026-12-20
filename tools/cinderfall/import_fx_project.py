@@ -10,9 +10,9 @@ reference, or a location in a namespace the example does not ship, stops the scr
 
 Run it after import_zuijin_fx.py, which writes the pack's own effects of the same names:
 
-    python tools/cinderfall/import_fx_project.py run/ldlib2/assets/soul_ink_pulse10.fxproj \\
+    python tools/cinderfall/import_fx_project.py run/ldlib2/assets/soul_ink_wrap13_gpu.fxproj \\
         src/main/resources/assets/es_examples_cinderfall soul_ink \\
-        run/ldlib2/assets/inktest/shader_graph/ink_pulse10.shader_graph.nbt
+        run/ldlib2/assets/inktest/shader_graph/ink_wrap13.shader_graph.nbt
 """
 import gzip, io, re, struct, sys
 from pathlib import Path
