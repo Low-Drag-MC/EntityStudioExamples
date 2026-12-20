@@ -35,6 +35,8 @@ import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
@@ -69,12 +71,14 @@ import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
 import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.TurnWindowNotify;
 import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
+import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.GroundRiftComponent;
+import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -196,15 +200,31 @@ public final class BladeMoveAssets {
     static final float CHARGE_BLEND_IN = 0.12f;
 
     static final String DASH_CLIP = "zj_dash";
+    /** The take's length; the dash plays it at {@link #DASH_RATE}, so it lasts this over the rate. */
     static final float DASH_LENGTH = 1.05f;
+    /**
+     * The take played faster than made: at its own pace the dash read as slow. Every time of the dash below is the
+     * montage's, the take's moments over this.
+     */
+    public static final float DASH_RATE = 1.3f;
+
     static final float DASH_BLEND_IN = 0.05f;
     static final float DASH_BLEND_OUT = 0.2f;
-    /** Out of reach of blows: ticks 2 to 5, as the bow's dodge. */
-    static final float DASH_UNTOUCHABLE_FROM = 0.10f;
+    /** Out of reach of blows from the take's 0.1 s, for four ticks as at its own pace: ticks 2 to 5. */
+    public static final float DASH_UNTOUCHABLE_FROM = 0.10f / DASH_RATE;
 
-    static final float DASH_UNTOUCHABLE_TO = 0.30f;
-    /** From here on an attack, the guard or another dash may cut the dash: tick 11, the bow's next dodge. */
-    static final float DASH_CUT_FROM = 0.55f;
+    public static final float DASH_UNTOUCHABLE_TO = DASH_UNTOUCHABLE_FROM + 0.20f;
+    /** From here on an attack, the guard or another dash may cut the dash: the take's 0.55 s, tick 9. */
+    public static final float DASH_CUT_FROM = 0.55f / DASH_RATE;
+    /**
+     * Until here the body turns to the way the keys are held, at {@link #DASH_TURN_RATE}; after it, held. The take
+     * stands still until its 0.167 s (0.128 s here) and is slow for a little after, so a turn of up to 180° is
+     * through before the dash has gone anywhere much. A tick longer than a half turn takes: shut at its fourth tick, a
+     * dash back went off at 135°.
+     */
+    public static final float DASH_TURN_UNTIL = 0.25f;
+    /** Degrees a second: a quarter turn in a tenth of a second, a half one in a fifth. */
+    public static final float DASH_TURN_RATE = 900f;
 
     static final String[] GUARD_CLIPS = {"zj_guard_in", "zj_guard", "zj_guard_hit", "zj_guard_out"};
     static final float GUARD_IN = 0.85f;
@@ -611,32 +631,36 @@ public final class BladeMoveAssets {
     }
 
     /**
-     * The dash, forward along the way the body was turned to, the take's travel carrying it, that way held whatever the
-     * keys do. Out of reach of blows at its start; its FX where the art times them, at the feet.
+     * The dash, forward along the way the body is turned to, the take's travel carrying it: at its start the body turns
+     * to the way the keys are held, quickly but not at once, then holds that way whatever the keys do. Out of reach of
+     * blows at its start; its FX where the art times them, at the feet.
      */
     private static Timeline dash(Map<String, String> clips) {
+        float length = DASH_LENGTH / DASH_RATE;
         Notifies notifies = new Notifies();
         notifies.state(DASH_UNTOUCHABLE_FROM, DASH_UNTOUCHABLE_TO, STATES,
                 new TagWindowNotify(EsGameplayTags.STATE_INVULNERABLE));
-        notifies.state(0f, DASH_LENGTH, TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
+        notifies.state(0f, DASH_TURN_UNTIL, TURNS, new TurnWindowNotify(TurnMode.MOVEMENT, DASH_TURN_RATE));
+        notifies.state(DASH_TURN_UNTIL, length, TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
         // ability.attack is the charge's ability.attack.heavy as well
-        notifies.state(DASH_CUT_FROM, DASH_LENGTH, CUTS, new InterruptWindowNotify(List.of(
+        notifies.state(DASH_CUT_FROM, length, CUTS, new InterruptWindowNotify(List.of(
                 EsGameplayTags.ABILITY_DODGE.name(),
                 EsGameplayTags.ABILITY_BLOCK.name(),
                 EsGameplayTags.ABILITY_ATTACK.name())));
         // the jump and the crouch held all through: a dash is not walked out of, only cut by a move; the walk is left
-        // free, for a dash pressed again in its tail to go the way the keys are held
-        notifies.state(0f, DASH_LENGTH, CUTS, jumpAndCrouch(false));
-        notifies.instant(0.16f, FX, groundFx("dash_launch", new Vector3f()));
-        notifies.instant(0.20f, FX, groundFx("dash_ghost", new Vector3f()));
+        // free, for the turn at its start and for a dash pressed again in its tail to go the way the keys are held
+        notifies.state(0f, length, CUTS, jumpAndCrouch(false));
+        notifies.instant(0.16f / DASH_RATE, FX, groundFx("dash_launch", new Vector3f()));
+        notifies.instant(0.20f / DASH_RATE, FX, groundFx("dash_ghost", new Vector3f()));
         PlayPhotonFxNotify wisp = groundFx("dash_wisp", new Vector3f());
         wisp.setAttached(true);
-        notifies.instant(0.20f, FX, wisp);
-        notifies.instant(0.34f, FX, groundFx("dash_echo", new Vector3f()));
-        notifies.instant(0.64f, FX, groundFx("dash_brake", new Vector3f()));
+        notifies.instant(0.20f / DASH_RATE, FX, wisp);
+        notifies.instant(0.34f / DASH_RATE, FX, groundFx("dash_echo", new Vector3f()));
+        notifies.instant(0.64f / DASH_RATE, FX, groundFx("dash_brake", new Vector3f()));
         return new Timeline(
                 PlayerAnimLayers.SLOT_FULL_BODY,
-                List.of(new MontageSegment(rooted(clips, DASH_CLIP, DASH_LENGTH), 0f, 0f, DASH_LENGTH, 1f, 1)),
+                List.of(new MontageSegment(
+                        rooted(clips, DASH_CLIP, DASH_LENGTH), 0f, 0f, DASH_LENGTH, DASH_RATE, 1)),
                 List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
                 DASH_BLEND_IN,
                 DASH_BLEND_OUT,
@@ -790,8 +814,15 @@ public final class BladeMoveAssets {
                 "",
                 0,
                 timeline.notifies().toArray(NotifyEvent[]::new));
+        // shown in its editor on the blade worn by the built-in player, as in the game, played on the body
+        MontageDocument document = MontageDocument.fromAsset(montage);
+        document.setPreviewSubject(PreviewSubject.prefab(HeldWeapons.ZUIJIN.toString()));
+        document.setPreviewSkeletonRef(PlayerModelAssets.SKELETON);
+        if (!MontageCodec.write(document.toAsset()).equals(MontageCodec.write(montage))) {
+            throw new IllegalStateException("the montage " + name + " changed going through its editor's document");
+        }
         expect(expected, write("anim/" + name + ".es_montage.nbt", MontageResource.INSTANCE.getName(),
-                MontageCodec.write(montage)));
+                document.toFileTag()));
     }
 
     // ---- the string

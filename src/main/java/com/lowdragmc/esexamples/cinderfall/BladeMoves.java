@@ -13,7 +13,6 @@ import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
-import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -34,8 +33,6 @@ import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
-import com.lowdragmc.entitystudio.runtime.entity.ActorLibrary;
-import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -46,7 +43,6 @@ import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -510,9 +506,8 @@ public final class BladeMoves {
     }
 
     /**
-     * The dash: turned first to the way the movement keys are held, from the view (forward when none is), then on
-     * that way whatever the keys do, the montage's travel carrying it. Turned where the player's own client runs it,
-     * which moves the body: the server's half turns nothing.
+     * The dash: its montage turns the body to the way the movement keys are held at its start (ahead when none is),
+     * quickly but not at once, then holds it that way whatever the keys do, its travel carrying it.
      */
     private static final class Dodge implements GameplayAbility {
         @Override
@@ -520,13 +515,6 @@ public final class BladeMoves {
             if (!run.commitAbility()) {
                 run.end(true);
                 return;
-            }
-            if (run.getAvatarActorFromActorInfo() instanceof LivingEntity body && run.system().isLocallyControlled()) {
-                // the keys as they are this frame: a way pressed in the same frame as the dodge goes too
-                Vector3f way = ActorLibrary.getPendingMovementInputVector(body);
-                if (way.x * way.x + way.z * way.z > 1.0e-6f) {
-                    BodyFacing.setActorYaw(body, Orientation.yawOf(way.x, way.z));
-                }
             }
             PlayMontageAndWaitTask dash = play(run, DASH_MONTAGE, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
             dash.onCompleted.add(event -> run.end(false));

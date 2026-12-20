@@ -217,12 +217,17 @@ public final class BladeMpClient {
      * way; on how many ticks by more than off; of how many; the first such tick, from the montage's first]}.
      */
     public static float[] facedAway(TestContext ctx, String key, float yaw, float off) {
+        return facedAway(ctx, key, yaw, off, 0f);
+    }
+
+    /** {@link #facedAway}, over the ticks from {@code from} seconds into the montage on. */
+    public static float[] facedAway(TestContext ctx, String key, float yaw, float off, float from) {
         float most = 0f;
         int away = 0;
         int played = 0;
         int first = -1;
         for (double[] each : ctx.<Watch>get(key).path) {
-            if (each[4] < 0) {
+            if (each[4] < from) {
                 continue;
             }
             float by = Mth.wrapDegrees((float) each[3] - yaw);
@@ -238,5 +243,15 @@ public final class BladeMpClient {
             played++;
         }
         return new float[] {most, away, played, first};
+    }
+
+    /** Which way the wielder's body faced on the first tick a montage played on it; NaN when none did. */
+    public static float facingAtTheStart(TestContext ctx, String key) {
+        for (double[] each : ctx.<Watch>get(key).path) {
+            if (each[4] >= 0) {
+                return (float) each[3];
+            }
+        }
+        return Float.NaN;
     }
 }

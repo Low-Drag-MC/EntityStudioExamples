@@ -8,6 +8,9 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysAngularConstraintType;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysTwistAxis;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayerBlend;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.CurveBlendOption;
@@ -17,12 +20,15 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CopyPoseFromMeshEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
@@ -56,10 +62,12 @@ import com.lowdragmc.entitystudio.runtime.player.PlayerFacingComponent;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimLayerOverlayComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.FollowPoseComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
@@ -129,18 +137,31 @@ public final class BladeAssets {
     static final float TRAIL_REACH = 0.5f;
 
     /**
-     * Blocks per second the feet keep to the ground at, played at their own speed (the art's motion sheet): the stance
-     * plays each faster or slower by the body's speed over it. The slow walk is the sneak's.
+     * Blocks per second the feet keep to the ground at in the slow walk, the sneak's, played at its own speed (the
+     * art's motion sheet): the stance plays it faster or slower by the body's speed over it.
      */
     static final float WALK_SPEED = 1.18f;
-    static final float RUN_SPEED = 3.58f;
     /** The fastest a take is played, for a body pushed or flung along faster than it runs. */
     static final float MAX_RATE = 2f;
 
     /**
-     * Vanilla's walk and sprint under the blade's weight: the stance walks on the built-in player's legs at the one and
-     * runs the blade's own run at the other, and blends between.
+     * The view while the blade is held, over the right shoulder: further back than vanilla's 4, which cut the blade
+     * dragged behind off the bottom of the picture. At 5 its tip still went off it looking down as one walks.
      */
+    static final float CAMERA_DISTANCE = 6f;
+    /** The arm's end across, to the right. */
+    static final float CAMERA_SIDE = 0.8f;
+    /**
+     * And not up: the blade drags behind on the right, under the view, and a view higher at the same pitch sees less of
+     * the ground below it.
+     */
+    static final float CAMERA_HEIGHT = 0f;
+    /** The pivot trailing the body a little, for weight as it sets off and stops; the view's turn is not lagged. */
+    static final float CAMERA_POSITION_LAG = 14f;
+    /** How far the trailing pivot may fall behind, blocks: a long fall would otherwise leave it far above. */
+    static final float CAMERA_LAG_MAX_DISTANCE = 1f;
+
+    /** Vanilla's walk and sprint under the blade's weight. */
     static final float WALKING = 4.317f * HeldWeapons.ZUIJIN_SPEED;
     static final float SPRINTING = 5.612f * HeldWeapons.ZUIJIN_SPEED;
 
@@ -165,7 +186,7 @@ public final class BladeAssets {
 
     private BladeAssets() {}
 
-    public record Built(SourceModel source, Map<String, String> clips, String stance, String grants) {}
+    public record Built(SourceModel source, Map<String, String> clips, String stance, String rig, String grants) {}
 
     /** Builds every file. On the client thread. */
     public static Built build() {
@@ -191,6 +212,10 @@ public final class BladeAssets {
             throw new IllegalStateException("the weight was written as " + weight + ", read as "
                     + HeldWeapons.ZUIJIN_WEIGHT);
         }
+        String rigBlueprint = write(
+                "anim/zuijin_blade.es_abp.nbt",
+                AnimationBlueprintResource.INSTANCE.getName(),
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(bladeRig(PrefabBuilder.skeletonRefOf(source))));
         BladeMoveAssets.Built moves = BladeMoveAssets.build(clips, skeleton);
         // stamina regenerates for as long as the blade is held: what spends it is the blade's
         String grants = write(
@@ -201,10 +226,11 @@ public final class BladeAssets {
                         moves.abilities(),
                         List.of(EffectEntry.of(weight), EffectEntry.of(StandardEffects.STAMINA_REGEN)),
                         List.of(BladeMoves.STAMINA_SET))));
-        if (!PrefabLoader.write(HeldWeapons.ZUIJIN, prefab(source, skeleton, blade, stance, grants, moves.keys()))) {
+        if (!PrefabLoader.write(
+                HeldWeapons.ZUIJIN, prefab(source, skeleton, blade, rigBlueprint, stance, grants, moves.keys()))) {
             throw new IllegalStateException("could not write the prefab " + HeldWeapons.ZUIJIN);
         }
-        return new Built(source, clips, stance, grants);
+        return new Built(source, clips, stance, rigBlueprint, grants);
     }
 
     // ---- the weight
@@ -262,7 +288,13 @@ public final class BladeAssets {
     // ---- the prefab
 
     static ESObject prefab(
-            SourceModel source, Skeleton skeleton, Matrix4f blade, String stance, String grants, String keys) {
+            SourceModel source,
+            Skeleton skeleton,
+            Matrix4f blade,
+            String rigBlueprint,
+            String stance,
+            String grants,
+            String keys) {
         ESObject root = new ESObject("zuijin");
         ESObject rig = PrefabBuilder.instantiate(root, source);
         if (rig == null) {
@@ -274,11 +306,13 @@ public final class BladeAssets {
             rig.removeComponent(imported);
         }
         ESObject[] bones = bones(rig, skeleton);
-        FollowPoseComponent follow = rig.addComponent(new FollowPoseComponent());
-        follow.setRootBone(bones[0]);
-        follow.setBones(bones);
-        follow.setSkeletonRef(PrefabBuilder.skeletonRefOf(source));
-        // the rig where the body's is: its bones then coincide with the body's of their names
+        AnimationBlueprintComponent animation = rig.addComponent(new AnimationBlueprintComponent());
+        animation.setRootBone(bones[0]);
+        animation.setBones(bones);
+        animation.setSkeletonRef(PrefabBuilder.skeletonRefOf(source));
+        animation.setBlueprintRef(rigBlueprint);
+        // the rig where the body's is: its bones then coincide with the body's of their names, whose pose its
+        // blueprint copies
         rig.setAttachment(ESMount.BODY, "");
 
         // the tip, where the art makes the blade's effects, in their frame
@@ -309,6 +343,20 @@ public final class BladeAssets {
         scrape.setPlayOnEnable(false);
         trail.addComponent(scrape);
         root.addChild(trail);
+
+        // held, the view goes over the right shoulder and further back than vanilla's, the whole blade in it; first
+        // person stays at the eyes, the arm folding away
+        ESObject boom = new ESObject("CameraBoom");
+        SpringArmComponent arm = new SpringArmComponent();
+        arm.targetArmLength = CAMERA_DISTANCE;
+        arm.socketOffset.set(CAMERA_SIDE, CAMERA_HEIGHT, 0f);
+        arm.positionLagSpeed = CAMERA_POSITION_LAG;
+        arm.lagMaxDistance = CAMERA_LAG_MAX_DISTANCE;
+        boom.addComponent(arm);
+        ESObject lens = new ESObject("FollowCamera");
+        lens.addComponent(new CameraComponent());
+        boom.addChild(lens);
+        root.addChild(boom);
 
         root.addComponent(new AnimLayerOverlayComponent()).setBlueprintRef(stance);
         AbilityGrantComponent grant = new AbilityGrantComponent();
@@ -346,6 +394,79 @@ public final class BladeAssets {
         return bones;
     }
 
+    // ---- the blade's own rig
+
+    /**
+     * What hangs off the blade and swings: a chain of five links at the pommel, and two paper seals beside it. Each
+     * link bends either way about its two cross axes, never twisting about itself, as the ribbon example's strips.
+     *
+     * <p>Not the chain in a cone, though its links are round and their spin cannot be seen: a cone leaves the spin
+     * free, and a link of a twenty-fifth of a block spun over folded the next one back on it, two links up to 130°
+     * apart where the seals beside it never passed 60°.
+     *
+     * @param limit   how far each link may bend about each cross axis from where the take holds it, degrees
+     * @param radius  half each link's thickness, blocks
+     * @param drag    how much of the blade's speed through the air pushes them back ({@code componentLinearVelScale}):
+     *                none would leave them hanging still under a steady walk, whose speed does not change
+     */
+    record Dangling(String root, String tip, float limit, float radius, float drag) {}
+
+    static final List<Dangling> DANGLING = List.of(
+            new Dangling("Clink1", "Clink5", 40f, 0.015f, 1.5f),
+            new Dangling("SealA1", "SealA5", 40f, 0.02f, 2f),
+            new Dangling("SealB1", "SealB4", 40f, 0.02f, 2f));
+
+    /**
+     * The blade's own blueprint: the body's pose copied from the rig it hangs from, its bones of the body's names, then
+     * what hangs off the blade left to swing under gravity and the blade's own motion. A rig that only follows
+     * another's pose runs nothing of its own, so swinging needs a blueprint (Unreal: Copy Pose From Mesh, then
+     * AnimDynamics, on the weapon's own Anim Blueprint).
+     *
+     * <p>No take moves any of these bones, the art hanging them still: nothing a take does is lost.
+     *
+     * <p>A server runs no blueprint of the blade's, where a rig following the body was posed with it: nothing there
+     * reads the blade's bones, the moves' shapes going on the body's grip ({@link BladeMoveAssets}) and what hangs
+     * off the blade only being drawn.
+     */
+    static AnimationBlueprint bladeRig(String skeletonRef) {
+        AnimGraph main = new AnimGraph(true);
+        AnimationBlueprint blueprint = new AnimationBlueprint(main);
+        blueprint.setTargetSkeleton(skeletonRef);
+        blueprint.setPreviewSubject(PreviewSubject.prefab(HeldWeapons.ZUIJIN.toString()));
+        CustomGraphModelImpl model = main.graphModel;
+        NodeModel last = addNode(model, CopyPoseFromMeshEditorNode.class, new Vector2f(-1100f, 0f));
+        setOption(last, CopyPoseFromMeshEditorNode.USE_ATTACHED_PARENT, true);
+        float x = -850f;
+        for (Dangling each : DANGLING) {
+            NodeModel swings = dangling(model, each, x);
+            wire(model, last, "pose", swings, "source");
+            last = swings;
+            x += 250f;
+        }
+        wire(model, last, "pose", require(model, OutputPoseEditorNode.class), "result");
+        return blueprint;
+    }
+
+    private static NodeModel dangling(CustomGraphModelImpl model, Dangling dangling, float x) {
+        NodeModel node = addNode(model, AnimDynamicsEditorNode.class, new Vector2f(x, 0f));
+        setOption(node, "rootBone", BoneName.of(dangling.root()));
+        setOption(node, "tipBone", BoneName.of(dangling.tip()));
+        setOption(node, "componentLinearVelScale", dangling.drag());
+        // no stiffness of their own: a chain and paper hang as they fall
+        setOption(node, "angularSpringConstant", 0f);
+        // one row, which every link borrows (AnimDynamicsChain.definitionFor)
+        AnimPhysBodyDefinition body = new AnimPhysBodyDefinition();
+        body.boundBone = BoneName.of(dangling.root());
+        body.sphereCollisionRadius = dangling.radius();
+        // the bones run along their own −Z, the next joint behind each
+        body.twistAxis = AnimPhysTwistAxis.AxisZ;
+        body.angularConstraintType = AnimPhysAngularConstraintType.Angular;
+        body.angularLimitsMin.set(-dangling.limit(), -dangling.limit(), 0f);
+        body.angularLimitsMax.set(dangling.limit(), dangling.limit(), 0f);
+        setOption(node, "bodies", AnimPhysBodyDefinition.write(body));
+        return node;
+    }
+
     // ---- the stance
 
     /**
@@ -353,13 +474,13 @@ public final class BladeAssets {
      * way it moves and the walk's rate, are copied off the player's blueprint by its Event Graph each update.
      *
      * <p>The blade's takes move forward only, and its body turns to its walk ({@link WielderFacingComponent}), so
-     * moving plays them forward. Its run's legs are the art's, a lunge that reads as a sprint and not as a walk:
-     * walking, the legs are the built-in player's own, as its stance walks them, with the run's upper body and blade
-     * over them in step.
+     * moving plays them forward. Walking and sprinting, the body is the built-in player's own, as its stance moves it,
+     * but for the arm holding the blade, which is the blade's run's, in step.
      */
     static AnimationBlueprint stance(Map<String, String> clips) {
         AnimationBlueprint blueprint = new AnimationBlueprint();
-        blueprint.setPreviewSubject(PreviewSubject.prefab(PlayerPrefab.ID_STRING));
+        // previewed on the blade, worn by the built-in player as in the game: the body moving, the blade in its hand
+        blueprint.setPreviewSubject(PreviewSubject.prefab(HeldWeapons.ZUIJIN.toString()));
         blueprint.setTargetSkeleton(PlayerModelAssets.SKELETON);
         blueprint.setPreviewMainBlueprint(PlayerModelAssets.BLUEPRINT);
         blueprint.setLayerInterfaces(List.of(PlayerAnimLayers.INTERFACE_ID));
@@ -440,49 +561,41 @@ public final class BladeAssets {
     }
 
     /**
-     * Moving: walking, the built-in player's moving space (its Move layer's, read the same way) for the legs and the
-     * blade's run from the spine up, the blade with it, the run following the legs' stride; sprinting, the blade's run
-     * whole, at its own pace; between the two by the speed. The two takes start their loops on the same foot, so a
-     * stride shared by its phase keeps the arms swinging against the legs.
+     * Moving, walking or sprinting: the built-in player's moving space (its Move layer's, read the same way but at the
+     * speed the body would go without the blade) for the whole body but the arm that holds the blade, which is the
+     * blade's run from the right shoulder out, the blade with it, the run following the legs' stride. The two takes
+     * start their loops on the same foot, so a stride shared by its phase keeps the arm swinging against the legs.
      *
-     * <p>Not the built-in player's sprint under the run's upper body: its hips lean into the sprint, and the blade
-     * trailed behind them rises off the ground by a block.
+     * <p>The arm is blended in the body's own space: it points as the run points it, so the blade trails at the run's
+     * angle whatever the trunk does, the trunk upright where the run's leans far forward.
+     *
+     * <p>Not the blade's run from the spine up, nor whole when sprinting, as it was: its legs crouch low under a trunk
+     * bent far forward and take short steps, which read as skulking, not running (the user, 12-20:
+     * 太丑太丑了，很猥琐).
      */
     private static NodeModel move(CustomGraphModelImpl model, String run) {
         NodeModel legs = addNode(model, BlendSpacePlayerEditorNode.class, new Vector2f(-900f, -300f));
         setOption(legs, "blendSpace", PlayerBlendSpaces.ref(PlayerBlendSpaces.LOCOMOTION));
-        wire(model, read(model, SPEED, -1200f, -340f), "out", legs, "x");
+        // the space's speeds are vanilla's, the blade's walk and sprint its share of them: over it, a sprint under the
+        // blade is the built-in player's sprint rather than a fast walk
+        NodeModel unburdened = addNode(model, ExprEditorNodes.Mul.class, new Vector2f(-1050f, -340f));
+        wire(model, read(model, SPEED, -1250f, -340f), "out", unburdened, "a");
+        setInputConstant(unburdened, "b", 1f / HeldWeapons.ZUIJIN_SPEED);
+        wire(model, unburdened, "out", legs, "x");
         wire(model, read(model, DIRECTION, -1200f, -280f), "out", legs, "y");
         wire(model, read(model, RATE, -1200f, -220f), "out", legs, "playRate");
         inStride(legs, SyncRole.CAN_BE_LEADER);
 
         NodeModel upper = loop(model, run);
         inStride(upper, SyncRole.ALWAYS_FOLLOWER);
-        NodeModel walk = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(-600f, -200f));
-        setOption(walk, "filters", BranchFilters.write(List.of(new BranchFilters.Entry("spine", BranchFilters.INCLUDE))));
-        wire(model, legs, "pose", walk, "base");
-        wire(model, upper, "pose", walk, "blend0");
-        setInputConstant(walk, "weight0", 1f);
-
-        NodeModel sprint = paced(model, run, RUN_SPEED);
-        inStride(sprint, SyncRole.CAN_BE_LEADER);
-
-        NodeModel past = addNode(model, ExprEditorNodes.Sub.class, new Vector2f(-900f, 300f));
-        wire(model, read(model, SPEED, -1200f, 300f), "out", past, "a");
-        setInputConstant(past, "b", WALKING);
-        NodeModel share = addNode(model, ExprEditorNodes.Mul.class, new Vector2f(-700f, 300f));
-        wire(model, past, "out", share, "a");
-        setInputConstant(share, "b", 1f / (SPRINTING - WALKING));
-        NodeModel alpha = addNode(model, ExprEditorNodes.Clamp.class, new Vector2f(-500f, 300f));
-        wire(model, share, "out", alpha, "value");
-        setInputConstant(alpha, "min", 0f);
-        setInputConstant(alpha, "max", 1f);
-
-        NodeModel blend = addNode(model, BlendEditorNode.class, new Vector2f(-300f, 0f));
-        wire(model, walk, "pose", blend, "a");
-        wire(model, sprint, "pose", blend, "b");
-        wire(model, alpha, "out", blend, "alpha");
-        return blend;
+        NodeModel moving = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(-600f, -200f));
+        setOption(moving, "filters",
+                BranchFilters.write(List.of(new BranchFilters.Entry("shoulder_r", BranchFilters.INCLUDE))));
+        setOption(moving, "meshSpaceRotationBlend", true);
+        wire(model, legs, "pose", moving, "base");
+        wire(model, upper, "pose", moving, "blend0");
+        setInputConstant(moving, "weight0", 1f);
+        return moving;
     }
 
     private static void inStride(NodeModel player, SyncRole role) {

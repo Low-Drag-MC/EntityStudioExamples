@@ -94,6 +94,8 @@ public class BladeMovesScenario implements UIScenario {
     private static final String BLOCKED = "zuijin.blocked";
     private static final String ALWAYS = "zuijin.always";
     private static final String STAMINA_AT_DASH = "zuijin.stamina_at_dash";
+    private static final String FIRST_TURN = "zuijin.first_turn";
+    private static final String FIRST_TURN_AT = "zuijin.first_turn_at";
     private static final String LAID = "zuijin.laid";
     private static final String OFF_GROUND = "zuijin.off_ground";
     private static final String TIP_RISE = "zuijin.tip_rise";
@@ -814,10 +816,24 @@ public class BladeMovesScenario implements UIScenario {
             ctx.mc().options.keyRight.setDown(true);
             ClientKeys.hold(DODGE, 1f);
         });
-        s.ticks(2);
+        // the first frame it plays in, watched from the press: by the end of its turn the body is round, so only then
+        // can a snap be told apart
+        s.timeoutMs(2_000).waitUntil("the dash", ctx -> {
+            if (!look(ctx) || !BladeMoves.DASH_MONTAGE.equals(ref(me(ctx)))) {
+                return false;
+            }
+            ctx.put(FIRST_TURN, Mth.wrapDegrees(BodyFacing.actorYaw(me(ctx)) - ctx.<Float>get(BODY_YAW)));
+            ctx.put(FIRST_TURN_AT, position(me(ctx)));
+            return true;
+        });
         s.step("let go of the dodge", ctx -> ClientKeys.hold(DODGE, 0f));
-        s.timeoutMs(2_000).waitUntil("the dash", ctx -> look(ctx) && BladeMoves.DASH_MONTAGE.equals(ref(me(ctx))));
         s.step("its stamina", ctx -> ctx.put(STAMINA_AT_DASH, stamina(me(ctx))));
+        s.check("⭐ turning to the right, not there at once", ctx -> {
+            float turned = ctx.get(FIRST_TURN);
+            ctx.log(String.format(Locale.ROOT, "%.2f s into the dash the body has turned %.1f°",
+                    ctx.<Float>get(FIRST_TURN_AT), turned));
+            return turned >= 0f && turned < 80f;
+        });
         s.check("⭐ paid for here as it starts", ctx -> ctx.<Float>get(STAMINA_AT_DASH)
                 == BladeMoves.STAMINA - BladeMoves.DODGE_COST);
         s.timeoutMs(2_000).waitUntilServer("⭐ and there", sc -> {
@@ -863,6 +879,29 @@ public class BladeMovesScenario implements UIScenario {
             return ahead > 1.5 && Math.abs(right) < 0.5 * ahead && Math.abs(facing) < 15f;
         });
 
+        // back: the longest turn, through before the dash has gone anywhere much
+        s.server("stamina full", sc -> AbilitySystems.of(sc.player()).attributes()
+                .setBase(AttributeSets.STAMINA, BladeMoves.STAMINA));
+        s.timeoutMs(3_000).waitUntil("full here", ctx -> stamina(me(ctx)) == BladeMoves.STAMINA);
+        startFacingSouth(s);
+        s.step("hold S (the view's back) and press the dodge", ctx -> {
+            from(ctx);
+            ctx.mc().options.keyDown.setDown(true);
+            ClientKeys.hold(DODGE, 1f);
+        });
+        s.timeoutMs(2_000).waitUntil("the dash", ctx -> BladeMoves.DASH_MONTAGE.equals(ref(me(ctx))));
+        s.step("let go of the dodge", ctx -> ClientKeys.hold(DODGE, 0f));
+        s.timeoutMs(3_000).waitUntil("it plays out", ctx -> ref(me(ctx)).isEmpty());
+        s.step("let go of S", ctx -> ctx.mc().options.keyDown.setDown(false));
+        s.check("⭐ back: the body turned round and went", ctx -> {
+            double right = toRight(ctx);
+            double back = -ahead(ctx);
+            float facing = Mth.wrapDegrees(BodyFacing.actorYaw(me(ctx)) - ctx.<Float>get(BODY_YAW));
+            ctx.log(String.format(Locale.ROOT, "dashed %.2f back, %.2f to the right; the body turned %.1f°", back,
+                    right, facing));
+            return back > 1.5 && Math.abs(right) < 0.5 * back && Math.abs(Math.abs(facing) - 180f) < 15f;
+        });
+
         // pressed again in its tail with D held: a dash of its own, turned to D — the dash holds jumping and crouching,
         // not the keys a dash goes by
         s.server("stamina full", sc -> AbilitySystems.of(sc.player()).attributes()
@@ -874,8 +913,8 @@ public class BladeMovesScenario implements UIScenario {
         });
         s.ticks(2);
         s.step("let go of it", ctx -> ClientKeys.hold(DODGE, 0f));
-        s.timeoutMs(2_000).waitUntil("into its tail (0.55 s)", ctx -> BladeMoves.DASH_MONTAGE.equals(ref(me(ctx)))
-                && position(me(ctx)) >= 0.6f);
+        s.timeoutMs(2_000).waitUntil("into its tail", ctx -> BladeMoves.DASH_MONTAGE.equals(ref(me(ctx)))
+                && position(me(ctx)) >= BladeMoveAssets.DASH_CUT_FROM + 0.1f);
         s.step("hold D and press the dodge again", ctx -> {
             ctx.mc().options.keyRight.setDown(true);
             ClientKeys.hold(DODGE, 1f);

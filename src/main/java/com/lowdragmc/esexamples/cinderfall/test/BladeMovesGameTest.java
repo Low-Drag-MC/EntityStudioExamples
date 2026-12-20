@@ -811,8 +811,7 @@ public final class BladeMovesGameTest {
     // ---- the dash
 
     /**
-     * A dash costs its stamina as it starts; its start is out of reach of blows, from 0.1 to 0.3 s, and nothing else of
-     * it.
+     * A dash costs its stamina as it starts; its start is out of reach of blows, ticks 2 to 5, and nothing else of it.
      */
     @GameTest(template = "empty", batch = "zuijin_dash", timeoutTicks = 140)
     @PrefixGameTestTemplate(false)
@@ -852,7 +851,7 @@ public final class BladeMovesGameTest {
     public static void dashesSpendStaminaUntilThereIsNotEnough(GameTestHelper helper) {
         Pig body = wearer(helper);
         AbilitySystemComponent system = AbilitySystems.of(body);
-        int tail = ticks(0.55f);
+        int tail = ticks(BladeMoveAssets.DASH_CUT_FROM);
         int third = 24;
         int fourth = 36;
         int fifth = 48;

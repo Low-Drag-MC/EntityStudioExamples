@@ -23,7 +23,6 @@ import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate.BaseState;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.FollowPoseComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
@@ -91,6 +90,7 @@ public class CinderfallAssetsScenario implements UIScenario {
     private static final String START = "cinderfall.start";
     private static final String ARM_ERROR = "cinderfall.arm_error";
     private static final String LEG_ERROR = "cinderfall.leg_error";
+    private static final String SWUNG = "cinderfall.swung";
     private static final String FRAMES = "cinderfall.frames";
     private static final String SET_OFF = "cinderfall.set_off";
     private static final String SET_OFF_TICK = "cinderfall.set_off_tick";
@@ -121,8 +121,10 @@ public class CinderfallAssetsScenario implements UIScenario {
             Stream.concat(ARM.stream(), LEGS.stream()).toList();
     private static final List<String> HIPS = List.of("hips");
 
-    /** The built-in player's walk forward, whose legs the blade's walk walks on, and its idle. */
+    /** The built-in player's walk forward and sprint, whose legs the blade's walk and sprint go on, and its idle. */
     private static final String PLAYER_WALK = "walk_forward";
+
+    private static final String PLAYER_SPRINT = "sprint_forward";
 
     private static final String PLAYER_IDLE = "idle";
 
@@ -278,7 +280,8 @@ public class CinderfallAssetsScenario implements UIScenario {
             ESMount worn = IESEntity.of(sc.player()).esMount(HeldWeapons.MOUNT);
             return worn != null && worn.prefab().equals(HeldWeapons.ZUIJIN);
         });
-        s.timeoutMs(15_000).waitUntil("and here, the blade following the body's blueprint", ctx -> following(ctx));
+        s.timeoutMs(15_000).waitUntil("and here, the blade running its own blueprint beside the body's",
+                ctx -> following(ctx));
         s.check("the body's blueprint plays the blade's stance", ctx -> {
             AnimationBlueprintComponent body = body(ctx.mc().player);
             return body != null && body.linkedLayerRefs().contains(ctx.<BladeAssets.Built>get(BUILT).stance());
@@ -349,6 +352,15 @@ public class CinderfallAssetsScenario implements UIScenario {
             ctx.log(String.format(Locale.ROOT, "arm %.2f° from the run at its nearest, at most", Math.toDegrees(error)));
             return error < MATCH;
         });
+        s.check(
+                "⭐ the chain and the seals swing as it goes, where a rigid rig holds them as the art hangs them, and"
+                        + " no further than their limits let them",
+                ctx -> {
+                    float swung = ctx.get(SWUNG);
+                    ctx.log(String.format(Locale.ROOT, "swung up to %.1f° from how the art hangs them",
+                            Math.toDegrees(swung)));
+                    return swung > Math.toRadians(5) && swung < Math.toRadians(75);
+                });
         s.check("⭐ at the blade's walk", ctx -> {
             float speed = measuredSpeed(ctx);
             ctx.log(String.format(Locale.ROOT, "%.2f blocks a second, %.2f wanted", speed, BladeAssets.WALKING));
@@ -359,11 +371,15 @@ public class CinderfallAssetsScenario implements UIScenario {
         s.step("sprint", ctx -> sprint(ctx, true));
         s.waitMs(800);
         countFrames(s);
-        s.check("⭐ sprinting: the whole body is the blade's run", ctx -> {
-            float error = Math.max(ctx.<Float>get(LEG_ERROR), ctx.<Float>get(ARM_ERROR));
-            ctx.log(String.format(Locale.ROOT, "%.2f° from the run at its nearest, at most", Math.toDegrees(error)));
-            return ctx.mc().player.isSprinting() && error < MATCH;
-        });
+        s.check(
+                "⭐ sprinting: the legs are the built-in player's sprint, the arm and the blade the blade's run",
+                ctx -> {
+                    float legs = ctx.get(LEG_ERROR);
+                    float arm = ctx.get(ARM_ERROR);
+                    ctx.log(String.format(Locale.ROOT, "legs %.2f° from its sprint, arm %.2f° from the run, at most",
+                            Math.toDegrees(legs), Math.toDegrees(arm)));
+                    return ctx.mc().player.isSprinting() && legs < MATCH && arm < MATCH;
+                });
         s.check("⭐ at the blade's sprint", ctx -> {
             float speed = measuredSpeed(ctx);
             ctx.log(String.format(Locale.ROOT, "%.2f blocks a second, %.2f wanted (movement speed %.4f)", speed,
@@ -586,17 +602,57 @@ public class CinderfallAssetsScenario implements UIScenario {
 
     // ---- what the trees are doing
 
+    /** Whether the blade runs its own blueprint, the one written for it, beside the body's running one. */
     private static boolean following(TestContext ctx) {
         Entity me = ctx.mc().player;
         PrefabInstance blade = ESEntityRuntime.instance(me, HeldWeapons.MOUNT);
-        FollowPoseComponent follow =
-                blade == null ? null : blade.root().getComponentInChildren(FollowPoseComponent.class);
+        AnimationBlueprintComponent own =
+                blade == null ? null : blade.root().getComponentInChildren(AnimationBlueprintComponent.class);
         AnimationBlueprintComponent body = body(me);
-        return follow != null
+        return own != null
+                && own != body
+                && own.instance() != null
+                && own.blueprintRef().equals(ctx.<BladeAssets.Built>get(BUILT).rig())
                 && body != null
-                && body.instance() != null
-                && follow.isFollowing()
-                && follow.getLeaderPoseComponent() == body;
+                && body.instance() != null;
+    }
+
+    /**
+     * The most any link of what hangs off the blade points away from where the take holds it, radians: the way from it
+     * to the next link, against the same under the blade as posed with the links as the art hangs them (the skeleton's
+     * rest pose, which no take moves). A rigid rig keeps them exactly there; the limits are measured from there too.
+     */
+    private static float swung(Entity me) {
+        PrefabInstance blade = ESEntityRuntime.instance(me, HeldWeapons.MOUNT);
+        AnimationBlueprintComponent own =
+                blade == null ? null : blade.root().getComponentInChildren(AnimationBlueprintComponent.class);
+        Skeleton skeleton = own == null ? null : own.poseSkeleton();
+        if (skeleton == null) {
+            return 0f;
+        }
+        float most = 0f;
+        for (BladeAssets.Dangling each : BladeAssets.DANGLING) {
+            int link = skeleton.indexOf(each.root());
+            int tip = skeleton.indexOf(each.tip());
+            ESObject at = bone(me, HeldWeapons.MOUNT, each.root());
+            Matrix4f held = new Matrix4f(at.parent().transform().localToWorld())
+                    .mul(skeleton.bindTransform(link, new Matrix4f()));
+            while (link != tip) {
+                int next = -1;
+                for (int i = 0; i < skeleton.jointCount() && next < 0; i++) {
+                    next = skeleton.joint(i).parent() == link ? i : -1;
+                }
+                Matrix4f step = skeleton.bindTransform(next, new Matrix4f());
+                Vector3f art = held.transformDirection(step.getTranslation(new Vector3f()));
+                ESObject following = bone(me, HeldWeapons.MOUNT, skeleton.joint(next).name());
+                Vector3f now = following.transform().worldPosition().sub(at.transform().worldPosition());
+                most = Math.max(most, now.angle(art));
+                held.mul(step);
+                link = next;
+                at = following;
+            }
+        }
+        return most;
     }
 
     @Nullable
@@ -648,13 +704,14 @@ public class CinderfallAssetsScenario implements UIScenario {
 
     /**
      * Frames one after another while the body moves, each compared with what moving plays: the arm with the blade's
-     * run, the legs with the run when sprinting and with the built-in player's walk when not. Where the body is at the
-     * start is kept, to measure its speed by.
+     * run, the legs with the built-in player's sprint when sprinting and with its walk when not. Where the body is at
+     * the start is kept, to measure its speed by.
      */
     private static void countFrames(ScenarioBuilder s) {
         s.step("count the frames", ctx -> {
             ctx.put(ARM_ERROR, 0f);
             ctx.put(LEG_ERROR, 0f);
+            ctx.put(SWUNG, 0f);
             ctx.put(FRAMES, 0);
             ctx.put(SET_OFF, ctx.mc().player.position());
             ctx.put(SET_OFF_TICK, ctx.mc().player.tickCount);
@@ -662,9 +719,10 @@ public class CinderfallAssetsScenario implements UIScenario {
         s.timeoutMs(5_000).waitUntil("the frames, one after another", ctx -> {
             Entity me = ctx.mc().player;
             Clip run = bladeClip(ctx, BladeAssets.RUN);
-            Clip legs = ctx.mc().player.isSprinting() ? run : builtInClip(PLAYER_WALK);
+            Clip legs = builtInClip(ctx.mc().player.isSprinting() ? PLAYER_SPRINT : PLAYER_WALK);
             ctx.put(ARM_ERROR, Math.max(ctx.<Float>get(ARM_ERROR), nearest(me, run, ARM)));
             ctx.put(LEG_ERROR, Math.max(ctx.<Float>get(LEG_ERROR), nearest(me, legs, LEGS)));
+            ctx.put(SWUNG, Math.max(ctx.<Float>get(SWUNG), swung(me)));
             ctx.put(FRAMES, ctx.<Integer>get(FRAMES) + 1);
             return ctx.<Integer>get(FRAMES) >= FRAMES_SEEN;
         });

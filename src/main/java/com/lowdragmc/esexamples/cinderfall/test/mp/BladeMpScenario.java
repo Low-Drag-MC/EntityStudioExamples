@@ -30,6 +30,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -74,6 +75,8 @@ public final class BladeMpScenario implements MPScenario {
     private static final KeySpec DODGE = KeySpec.raw(BladeMoveAssets.DODGE_KEY);
     private static final int BLADE_SLOT = 0;
     private static final int EMPTY_SLOT = 1;
+    /** Where in the dash its turn is over, seconds into its montage. */
+    private static final float TURNED = BladeMoveAssets.DASH_TURN_UNTIL;
 
     private static final String WATCH = "blade.watch";
     private static final String A_ON_THE_SERVER = "blade.a_on_the_server";
@@ -284,7 +287,8 @@ public final class BladeMpScenario implements MPScenario {
                 .check("the dash, nothing else", ctx -> BladeMpClient.montages(ctx, WATCH)
                         .equals(List.of(BladeMoves.DASH_MONTAGE)))
                 .check("carried on west each tick, never back", ctx -> carriedOn(ctx, -1, 0, 1.5))
-                .check("the body facing west all the dash", ctx -> facing(ctx, 90f))
+                .check("turning west, not at once", ctx -> turning(ctx, 90f))
+                .check("the body facing west from the turn's end on", ctx -> facing(ctx, 90f, TURNED))
                 .check("where the server has A", ctx -> atTheServers(ctx, BladeMpClient.self(ctx)))
                 .check("the dash's FX here", BladeMpScenario::sawTheDash));
         s.client(STRUCK, "⭐ B saw the same dash", b -> b.timeoutMs(5_000)
@@ -294,7 +298,8 @@ public final class BladeMpScenario implements MPScenario {
                 .step("stop watching", ctx -> BladeMpClient.stopWatching(ctx, WATCH))
                 .check("the dash", ctx -> BladeMpClient.montages(ctx, WATCH).equals(List.of(BladeMoves.DASH_MONTAGE)))
                 .check("A carried on west, never back", ctx -> carriedOn(ctx, -1, 0, 1.5))
-                .check("A's body facing west all the dash", ctx -> facing(ctx, 90f))
+                .check("A's body turning west, not at once", ctx -> turning(ctx, 90f))
+                .check("A's body facing west from the turn's end on", ctx -> facing(ctx, 90f, TURNED))
                 .check("the dash's FX on A", BladeMpScenario::sawTheDash));
     }
 
@@ -332,12 +337,29 @@ public final class BladeMpScenario implements MPScenario {
      * client too: the turn the move starts with reaches a watcher in the same packet as the montage.
      */
     private static boolean facing(TestContext ctx, float yaw) {
-        float[] away = BladeMpClient.facedAway(ctx, WATCH, yaw, 3f);
+        return facing(ctx, yaw, 0f);
+    }
+
+    /** {@link #facing(TestContext, float)}, from {@code from} seconds into the montage on. */
+    private static boolean facing(TestContext ctx, float yaw, float from) {
+        float[] away = BladeMpClient.facedAway(ctx, WATCH, yaw, 3f, from);
         ctx.log(String.format(Locale.ROOT,
-                "while it played, A's body faced at most %.1f° away from %.0f°, more than 3° on %d of %d tick(s),"
-                        + " from the montage's tick %d",
-                away[0], yaw, (int) away[1], (int) away[2], (int) away[3]));
+                "from %.2f s, A's body faced at most %.1f° away from %.0f°, more than 3° on %d of %d tick(s),"
+                        + " from the tick %d of those",
+                from, away[0], yaw, (int) away[1], (int) away[2], (int) away[3]));
         return away[1] == 0;
+    }
+
+    /**
+     * Whether A's body was still turning toward {@code yaw} on the first tick the dash played: a quarter turn at the
+     * dash's rate takes two ticks, so a body already there snapped round.
+     */
+    private static boolean turning(TestContext ctx, float yaw) {
+        float first = BladeMpClient.facingAtTheStart(ctx, WATCH);
+        float off = Math.abs(Mth.wrapDegrees(first - yaw));
+        ctx.log(String.format(Locale.ROOT, "on the dash's first tick A's body faced %.1f°, %.1f° short of %.0f°",
+                first, off, yaw));
+        return off > 20f;
     }
 
     private static boolean atTheServers(TestContext ctx, @Nullable Entity a) {
