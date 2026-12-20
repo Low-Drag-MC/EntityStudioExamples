@@ -1,5 +1,7 @@
 package com.lowdragmc.esexamples.cinderfall.dev;
 
+import com.lowdragmc.entitystudio.client.notify.FxDrive;
+import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
@@ -8,9 +10,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.lowdragmc.entitystudio.core.clip.SyncMarker;
-import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
@@ -70,10 +70,19 @@ import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -150,22 +159,36 @@ public final class BladeMoveAssets {
 
     // ---- the moves' timelines
 
-    /** Each move: its take, how long it plays, how fast the montage blends in, and its windows. */
-    record Swing(String clip, float length, float blendIn, float cutFrom, float cutTo, float cancelAt, float nextTo) {}
+    /**
+     * Each move: its take, how long it plays, how fast the montage blends in, and its windows. The slash is the blade's
+     * stroke, from where the art's slash starts to where the tip stops (measured on the tip in the game, the swing
+     * played through), which the slash's trails follow ({@link #slash}).
+     */
+    record Swing(
+            String clip,
+            float length,
+            float blendIn,
+            float cutFrom,
+            float cutTo,
+            float cancelAt,
+            float nextTo,
+            float slashFrom,
+            float slashTo) {}
 
-    static final Swing CLEAVE = new Swing("zj_light_1", 2.55f, 0.08f, 0.76f, 1.04f, 1.16f, 1.45f);
-    static final Swing REVERSE = new Swing("zj_light_2", 1.85f, 0.25f, 0.46f, 0.70f, 0.95f, 1.20f);
+    static final Swing CLEAVE = new Swing("zj_light_1", 2.55f, 0.08f, 0.76f, 1.04f, 1.16f, 1.45f, 0.60f, 1.12f);
+    /** Its stroke goes on past the cut, the blade brought down from over the head to the ground. */
+    static final Swing REVERSE = new Swing("zj_light_2", 1.85f, 0.25f, 0.46f, 0.70f, 0.95f, 1.20f, 0.34f, 1.15f);
     /** The finisher: no next; its "cancel point" is its recovery, from where another move may cut it. */
-    static final Swing CRASH = new Swing("zj_chain_3", 3.3f, 0.2f, 1.46f, 1.68f, 2.49f, 0f);
+    static final Swing CRASH = new Swing("zj_chain_3", 3.3f, 0.2f, 1.46f, 1.68f, 2.49f, 0f, 1.25f, 1.68f);
 
-    static final Swing RELEASE = new Swing("zj_release", 2.15f, 0.15f, 0.31f, 0.53f, 1.34f, 0f);
+    static final Swing RELEASE = new Swing("zj_release", 2.15f, 0.15f, 0.31f, 0.53f, 1.34f, 0f, 0f, 0.53f);
 
     /** The blend out of a swing: its recovery comes back to the stance over it. */
     static final float SWING_BLEND_OUT = 0.3f;
 
     static final String CHARGE_CLIP = "zj_charge";
     static final String CHARGE_HOLD_CLIP = "zj_charge_hold";
-    static final float CHARGE_WINDUP = 1.5f;
+    public static final float CHARGE_WINDUP = 1.5f;
     static final float CHARGE_HOLD = 1.2f;
     static final float CHARGE_BLEND_IN = 0.12f;
 
@@ -190,8 +213,11 @@ public final class BladeMoveAssets {
     /** Degrees a second the guarding body turns after the view. */
     static final float GUARD_TURN_RATE = 540f;
 
-    /** The body's own turn toward the keys before a swing cuts, as the blade turns it walking. */
-    static final float SWING_TURN_RATE = BladeAssets.TURNING_RATE;
+    /**
+     * The body's own turn toward the keys before a swing cuts, degrees a second: twice the walk's ({@link
+     * BladeAssets#TURNING_RATE}), a swing being aimed.
+     */
+    static final float SWING_TURN_RATE = 360f;
 
     // ---- the keys
 
@@ -220,11 +246,11 @@ public final class BladeMoveAssets {
                 AttributeSetCodec.write(stamina())));
 
         montage(BladeMoves.CLEAVE_MONTAGE, "zuijin_cleave", swing(clips, blade, "zuijin_cleave", CLEAVE, damage,
-                BladeMoves.CLEAVE_DAMAGE, BladeMoves.HIT_CUE, 0.60f, null));
+                BladeMoves.CLEAVE_DAMAGE, BladeMoves.HIT_CUE, null));
         montage(BladeMoves.REVERSE_MONTAGE, "zuijin_reverse", swing(clips, blade, "zuijin_reverse", REVERSE, damage,
-                BladeMoves.REVERSE_DAMAGE, BladeMoves.HIT_CUE, 0.34f, null));
+                BladeMoves.REVERSE_DAMAGE, BladeMoves.HIT_CUE, null));
         montage(BladeMoves.CRASH_MONTAGE, "zuijin_crash", swing(clips, blade, "zuijin_crash", CRASH, heavy,
-                BladeMoves.CRASH_DAMAGE, BladeMoves.HEAVY_HIT_CUE, 1.25f, CRASH_LANDS));
+                BladeMoves.CRASH_DAMAGE, BladeMoves.HEAVY_HIT_CUE, CRASH_LANDS));
         montage(BladeMoves.CHARGE_MONTAGE, "zuijin_charge", charge(clips, blade));
         montage(BladeMoves.RELEASE_MONTAGE, "zuijin_release", release(clips, blade));
         montage(BladeMoves.GUARD_MONTAGE, "zuijin_guard", guard(clips));
@@ -333,7 +359,6 @@ public final class BladeMoveAssets {
             String effect,
             float damage,
             GameplayTag hitCue,
-            float cleaveAt,
             Vector3f lands) {
         Notifies notifies = new Notifies();
         AttackNotify cut = attack(blade, name);
@@ -351,7 +376,7 @@ public final class BladeMoveAssets {
                 EsGameplayTags.ABILITY_ATTACK_HEAVY.name())));
         notifies.state(0f, swing.cancelAt(), CUTS, lock());
         turns(notifies, swing);
-        notifies.instant(cleaveAt, FX, bladeFx(blade, "cleave"));
+        notifies.state(swing.slashFrom(), swing.slashTo(), FX, slash(blade, swing));
         if (lands != null) {
             float at = swing.cutTo() - 0.02f;
             notifies.instant(at, FX, groundFx("sunder", landsFrom(clips, swing, at, lands)));
@@ -420,8 +445,9 @@ public final class BladeMoveAssets {
     }
 
     /**
-     * The charge: its wind-up, then its hold looping until the key is let go. The FX of each, on the blade and on the
-     * ground, stop as their part does — let go early, cut short — and the hold's start over with each lap.
+     * The charge: its wind-up, then its hold looping until the key is let go. The wind-up's FX, on the blade and on the
+     * ground, stop as it ends. The hold's are one burst each (the art's), so each lap of the hold makes them again, a
+     * tick into it: on its start they would also come with a drop that takes over just as the wind-up ends.
      */
     private static Timeline charge(Map<String, String> clips, Matrix4f blade) {
         float held = CHARGE_WINDUP + CHARGE_HOLD;
@@ -431,8 +457,9 @@ public final class BladeMoveAssets {
         notifies.state(0f, held, CUTS, jumpAndCrouch(false));
         notifies.state(0f, CHARGE_WINDUP, FX, timedBladeFx(blade, "charge"));
         notifies.state(0f, CHARGE_WINDUP, FX, timedGroundFx("charge_ground"));
-        notifies.state(CHARGE_WINDUP, held, FX, timedBladeFx(blade, "charge_hold"));
-        notifies.state(CHARGE_WINDUP, held, FX, timedGroundFx("charge_hold_ground"));
+        float lap = CHARGE_WINDUP + ONE_TICK;
+        notifies.instant(lap, FX, bladeFx(blade, "charge_hold"));
+        notifies.instant(lap, FX, followingGroundFx("charge_hold_ground"));
         return new Timeline(
                 PlayerAnimLayers.SLOT_FULL_BODY,
                 List.of(
@@ -462,7 +489,7 @@ public final class BladeMoveAssets {
                 EsGameplayTags.ABILITY_ATTACK.name())));
         notifies.state(0f, RELEASE.cancelAt(), CUTS, lock());
         notifies.state(0f, RELEASE.length(), TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
-        notifies.instant(0f, FX, bladeFx(blade, "cleave"));
+        notifies.state(RELEASE.slashFrom(), RELEASE.slashTo(), FX, slash(blade, RELEASE));
         PlayPhotonFxNotify burst = bladeFx(blade, "charge_release");
         burst.setAttached(false);
         notifies.instant(0f, FX, burst);
@@ -576,53 +603,55 @@ public final class BladeMoveAssets {
         return new Matrix4f(blade).translate(BLADE_FX_ORIGIN).mul(new Matrix4f().set(BLADE_FX_TURN));
     }
 
+    /** The slash FX, the art's {@code cleave}. */
+    static final String SLASH_FX = "cleave";
+
     /**
-     * A take the stance plays, its own copy with one of the blade's FX on it from end to end: one window for as long
-     * as the take loops, whichever of the stance's players plays it (a window is the clip's), a sync-group follower's
-     * included.
+     * A swing's slash, over its stroke: the art's slash, whose trails follow the blade for as long as each lasts
+     * (Photon's Ara trails, which stop following when their duration is up), each made to last the stroke. The art's
+     * last half a second, as a short stroke does; a longer one would leave the blade going on without them. Each is
+     * stretched by the same share, so the art's stagger between them stays, and so does the run of its colour, which
+     * the trail's shader reads as how far through its life the trail is.
      */
-    static String withBladeFx(Map<String, String> clips, String name, Matrix4f blade, String fx) {
-        Clip take = AssetLookup.findByRef(ClipResource.INSTANCE, clips.get(name));
-        if (take == null) {
-            throw new IllegalStateException(BladeAssets.SOURCE_FILE + " has no take " + name);
-        }
-        NotifyEvent[] notifies = new NotifyEvent[take.notifyCount() + 1];
-        int id = 0;
-        for (int i = 0; i < take.notifyCount(); i++) {
-            notifies[i] = take.notify(i);
-            id = Math.max(id, take.notify(i).id());
-        }
-        notifies[take.notifyCount()] = NotifyEvent.state(id + 1, 0f, take.duration(), FX, timedBladeFx(blade, fx))
-                .withTriggerOnFollower(true);
-        Track[] tracks = new Track[take.trackCount()];
-        for (int i = 0; i < tracks.length; i++) {
-            tracks[i] = take.track(i);
-        }
-        ClipCurve[] curves = new ClipCurve[take.curveCount()];
-        for (int i = 0; i < curves.length; i++) {
-            curves[i] = take.curve(i);
-        }
-        SyncMarker[] markers = new SyncMarker[take.syncMarkerCount()];
-        for (int i = 0; i < markers.length; i++) {
-            markers[i] = take.syncMarker(i);
-        }
-        Clip copy = new Clip(
-                        take.name(),
-                        take.duration(),
-                        take.loop(),
-                        tracks,
-                        notifies,
-                        take.notifyTracks(),
-                        curves,
-                        markers,
-                        take.rootMotion())
-                .withRootMotionEnabled(take.enableRootMotion())
-                .withForceRootLock(take.forceRootLock())
-                .withAdditive(take.additive())
-                .withSkeletonRef(take.skeletonRef());
-        return write("anim/clips/" + name + "." + ClipResource.INSTANCE.getName() + ".nbt",
-                ClipResource.INSTANCE.getName(), ClipCodec.write(copy));
+    private static TimedPhotonFxNotify slash(Matrix4f blade, Swing swing) {
+        TimedPhotonFxNotify notify = timedBladeFx(blade, SLASH_FX);
+        Map<String, Integer> trails = slashTrails();
+        int longest = trails.values().stream().max(Integer::compare).orElseThrow();
+        float share = (swing.slashTo() - swing.slashFrom()) * TICKS_PER_SECOND / longest;
+        List<FxDrive> drives = new ArrayList<>();
+        trails.forEach((name, ticks) -> drives.add(FxPropertyDrive.seeded(
+                name, "config.duration", new float[] {Math.max(1, Math.round(ticks * share))}, Interpolation.STEP)));
+        notify.setDrives(drives);
+        return notify;
     }
+
+    /** The slash's Ara trails, by name, each with the duration the art gave it, in ticks; read from the FX itself. */
+    private static Map<String, Integer> slashTrails() {
+        ResourceLocation file = ResourceLocation.fromNamespaceAndPath(NS, "fx/zuijin/" + SLASH_FX + ".fx");
+        CompoundTag fx;
+        try (InputStream in = Minecraft.getInstance().getResourceManager().open(file)) {
+            fx = NbtIo.readCompressed(in, NbtAccounter.unlimitedHeap());
+        } catch (IOException e) {
+            throw new IllegalStateException("could not read " + file, e);
+        }
+        Map<String, Integer> trails = new LinkedHashMap<>();
+        ListTag objects = fx.getCompound("fxData").getList("fxObjects", Tag.TAG_COMPOUND);
+        for (int i = 0; i < objects.size(); i++) {
+            CompoundTag object = objects.getCompound(i);
+            if (ARA_TRAIL.equals(object.getString("type"))) {
+                CompoundTag data = object.getCompound("data");
+                trails.put(data.getString("name"), data.getCompound("config").getInt("duration"));
+            }
+        }
+        if (trails.isEmpty() || trails.containsValue(0)) {
+            throw new IllegalStateException(file + " has no Ara trails with a duration: " + trails);
+        }
+        return trails;
+    }
+
+    private static final String ARA_TRAIL = "ara_trail_emitter";
+    private static final float TICKS_PER_SECOND = 20f;
+    private static final float ONE_TICK = 1f / TICKS_PER_SECOND;
 
     private static TimedPhotonFxNotify timedBladeFx(Matrix4f blade, String name) {
         TimedPhotonFxNotify notify = new TimedPhotonFxNotify(fx(name));
@@ -638,6 +667,14 @@ public final class BladeMoveAssets {
         notify.setLocationOffset(new Vector3f(at));
         notify.setRotationOffset(new Vector3f(FACING_FRONT));
         notify.setAttached(false);
+        return notify;
+    }
+
+    /** An FX on the ground under the body, its front the body's, going with it. */
+    private static PlayPhotonFxNotify followingGroundFx(String name) {
+        PlayPhotonFxNotify notify = new PlayPhotonFxNotify(fx(name));
+        notify.setRotationOffset(new Vector3f(FACING_FRONT));
+        notify.setAttached(true);
         return notify;
     }
 

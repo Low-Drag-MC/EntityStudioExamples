@@ -13,12 +13,17 @@ public final class CinderfallTypes {
     public static final String WEAPON_CATEGORY = CinderfallExample.NS + ".category.weapon";
 
     public static ESComponentType wielderFacing;
+    public static ESComponentType groundTrail;
 
     private CinderfallTypes() {}
 
     public static void register() {
         wielderFacing = ESComponents.register(
                 ESComponentType.of(WielderFacingComponent.TYPE, WielderFacingComponent::new).category(WEAPON_CATEGORY));
+        // every frame, drawn or not: a body no longer drawn has to stop laying its trail
+        groundTrail = ESComponents.register(ESComponentType.of(GroundTrailComponent.TYPE, GroundTrailComponent::new)
+                .category(WEAPON_CATEGORY)
+                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
         // abilities are looked up by id as they are granted and started: a second registration replaces the first
         BladeMoves.register();
     }

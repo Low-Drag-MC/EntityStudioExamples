@@ -1,5 +1,6 @@
 package com.lowdragmc.esexamples.cinderfall.test;
 
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
@@ -13,12 +14,17 @@ import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
+import com.lowdragmc.esexamples.cinderfall.GroundTrailComponent;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
+import com.lowdragmc.esexamples.cinderfall.dev.BladeAssets;
 import com.lowdragmc.esexamples.cinderfall.dev.BladeMoveAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -87,6 +93,12 @@ public class BladeMovesScenario implements UIScenario {
     private static final String BLOCKED = "zuijin.blocked";
     private static final String ALWAYS = "zuijin.always";
     private static final String STAMINA_AT_DASH = "zuijin.stamina_at_dash";
+    private static final String LAID = "zuijin.laid";
+    private static final String OFF_GROUND = "zuijin.off_ground";
+    private static final String TIP_RISE = "zuijin.tip_rise";
+    private static final String GROUND_Y = "zuijin.ground_y";
+    private static final String HOLD_SEEN = "zuijin.hold_seen";
+    private static final String HOLD_GAP = "zuijin.hold_gap";
 
     private static final KeySpec ATTACK = KeySpec.raw(BladeMoveAssets.ATTACK_KEY);
     private static final KeySpec GUARD = KeySpec.raw(BladeMoveAssets.GUARD_KEY);
@@ -95,8 +107,8 @@ public class BladeMovesScenario implements UIScenario {
     private static final int BLADE_SLOT = 0;
     private static final int EMPTY_SLOT = 1;
 
-    /** The label of the trail the blade's walk scrapes: its effect's name. */
-    private static final String TRAIL = "ember_trace";
+    /** The effect the blade's tip lays on the ground while walked with. */
+    private static final String TRAIL = CinderfallExample.NS + ":zuijin/" + BladeAssets.TRAIL_FX;
 
     /** The effect smouldering on the blade while it is held. */
     private static final String INK = CinderfallExample.NS + ":zuijin/soul_ink";
@@ -186,6 +198,8 @@ public class BladeMovesScenario implements UIScenario {
         leftAfterTwo(s);
         turnedByTheKeys(s);
         charge(s);
+        tapThenHold(s);
+        longCharge(s);
         guard(s);
         dash(s);
         walkingThenPutAway(s);
@@ -226,24 +240,83 @@ public class BladeMovesScenario implements UIScenario {
     // ---- walking with it, then putting it away
 
     /**
-     * Walked with, the blade's tip drags on the ground and scrapes its trail, one for as long as it walks, a window over
-     * its walk's whole loop; standing, none. Put away mid-walk, the trail goes with it: the stance's layer is let go,
-     * and its window with it.
+     * Walked with, the blade's tip lays its trail on the ground under it, one for as long as it walks, on the ground the
+     * whole walk though the tip rises and dips with the steps; standing, none. A jump lifts it off the ground and the
+     * trail stops; landed and walking, it is laid again. Put away mid-walk, the trail goes with it.
      */
     private static void walkingThenPutAway(ScenarioBuilder s) {
         s.server("back at the start", BladeMovesScenario::placeAll);
         s.ticks(10);
-        s.check("standing: no trail", ctx -> FxSeen.aliveNow(me(ctx), TRAIL) == 0);
+        s.check("standing: no trail", ctx -> !laying(ctx) && FxSeen.playingOn(me(ctx), HeldWeapons.MOUNT, TRAIL) == 0);
         s.check("⭐ the ink smoulders on the blade held", ctx -> FxSeen.playingOn(me(ctx), HeldWeapons.MOUNT, INK) == 1);
         s.step("walk left", ctx -> ctx.mc().options.keyLeft.setDown(true));
-        s.timeoutMs(3_000).waitUntil("⭐ walking, the blade scrapes its trail", ctx ->
-                FxSeen.aliveNow(me(ctx), TRAIL) == 1);
-        s.ticks(30);
-        s.check("⭐ one trail, the whole walk", ctx -> FxSeen.aliveNow(me(ctx), TRAIL) == 1);
+        s.timeoutMs(3_000).waitUntil("⭐ walking, the blade's tip lays its trail", ctx -> laying(ctx)
+                && FxSeen.playingOn(me(ctx), HeldWeapons.MOUNT, TRAIL) == 1);
+        s.step("from here", ctx -> {
+            ctx.put(FROM_TICK, me(ctx).tickCount);
+            ctx.put(LAID, trailPlayer(ctx).fxInstance());
+            ctx.put(OFF_GROUND, 0.0);
+            ctx.put(TIP_RISE, 0.0);
+        });
+        s.timeoutMs(3_000).waitUntil("thirty ticks of the walk, frame by frame", ctx -> {
+            if (!laying(ctx) || trailPlayer(ctx).fxInstance() != ctx.get(LAID)) {
+                throw new AssertionError("the trail broke off mid-walk");
+            }
+            ESObject trail = trailPlayer(ctx).owner();
+            ESObject tip = trail.root().findByName(BladeAssets.TIP);
+            double feet = me(ctx).getY();
+            float partialTicks = FrameTime.partialTicks();
+            ctx.put(OFF_GROUND, Math.max(ctx.<Double>get(OFF_GROUND),
+                    Math.abs(trail.levelPosition(partialTicks).y - feet)));
+            ctx.put(TIP_RISE, Math.max(ctx.<Double>get(TIP_RISE), tip.levelPosition(partialTicks).y - feet));
+            return me(ctx).tickCount - ctx.<Integer>get(FROM_TICK) >= 30;
+        });
+        // 2 cm above it, so not half under it
+        s.check("⭐ one trail, on the ground the whole walk, not where the tip is", ctx -> {
+            ctx.log(String.format(Locale.ROOT, "the trail at most %.3f blocks off the ground, the tip up to %.3f above it",
+                    ctx.<Double>get(OFF_GROUND), ctx.<Double>get(TIP_RISE)));
+            return ctx.<Double>get(OFF_GROUND) < 0.025 && ctx.<Double>get(TIP_RISE) > 0.08;
+        });
+        s.step("jump", ctx -> {
+            ctx.put(FROM_TICK, me(ctx).tickCount);
+            ctx.put(GROUND_Y, me(ctx).getY());
+            ctx.mc().options.keyJump.setDown(true);
+        });
+        s.timeoutMs(2_000).waitUntil("⭐ lifted off the ground, the trail stops, never laid in the air", ctx -> {
+            double above = trailPlayer(ctx).owner().levelPosition(FrameTime.partialTicks()).y - ctx.<Double>get(GROUND_Y);
+            if (laying(ctx) && Math.abs(above) > 0.025) {
+                throw new AssertionError(String.format(Locale.ROOT, "the trail laid %.3f above the ground", above));
+            }
+            return !laying(ctx) && trailPlayer(ctx).fxInstance() == null;
+        });
+        s.check("in the air", ctx -> {
+            ctx.log("the trail stopped " + (me(ctx).tickCount - ctx.<Integer>get(FROM_TICK)) + " ticks into the jump");
+            return !me(ctx).onGround();
+        });
+        s.step("no more jumps", ctx -> ctx.mc().options.keyJump.setDown(false));
+        s.timeoutMs(3_000).waitUntil("⭐ landed, walking on, laid again", ctx -> me(ctx).onGround() && laying(ctx)
+                && trailPlayer(ctx).fxInstance() != null && trailPlayer(ctx).fxInstance() != ctx.get(LAID));
         s.step("put the blade away, walking on", ctx -> ctx.mc().player.getInventory().selected = EMPTY_SLOT);
-        s.timeoutMs(3_000).waitUntil("⭐ the trail goes with it", ctx -> FxSeen.aliveNow(me(ctx), TRAIL) == 0);
+        s.timeoutMs(3_000).waitUntil("⭐ the trail goes with it",
+                ctx -> FxSeen.playingOn(me(ctx), HeldWeapons.MOUNT, TRAIL) == 0);
         s.check("and the ink", ctx -> FxSeen.playingOn(me(ctx), HeldWeapons.MOUNT, INK) == 0);
         s.step("stop", ctx -> ctx.mc().options.keyLeft.setDown(false));
+    }
+
+    /** The FX Player on the blade that lays its trail. */
+    private static PhotonFxPlayerComponent trailPlayer(TestContext ctx) {
+        PrefabInstance blade = ESEntityRuntime.instance(me(ctx), HeldWeapons.MOUNT);
+        ESObject trail = blade == null ? null : blade.root().findByName(BladeAssets.TRAIL_FX);
+        PhotonFxPlayerComponent player = trail == null ? null : trail.getComponent(PhotonFxPlayerComponent.class);
+        if (player == null) {
+            throw new AssertionError("no trail on the blade held");
+        }
+        return player;
+    }
+
+    private static boolean laying(TestContext ctx) {
+        GroundTrailComponent ground = trailPlayer(ctx).owner().getComponent(GroundTrailComponent.class);
+        return ground != null && ground.isLaying();
     }
 
     // ---- the string
@@ -310,12 +383,12 @@ public class BladeMovesScenario implements UIScenario {
         tap(s, ATTACK);
         s.timeoutMs(3_000).waitUntil("the cleave", ctx -> look(ctx) && BladeMoves.CLEAVE_MONTAGE.equals(ref(me(ctx))));
         // its turn held from 0.76 s: the view turned, the body stays
-        s.timeoutMs(3_000).waitUntil("into its held turn", ctx -> position(me(ctx)) >= 0.85f);
+        s.timeoutMs(3_000).waitUntil("into its held turn", ctx -> look(ctx) && position(me(ctx)) >= 0.85f);
         s.step("turn the view sixty degrees", ctx -> {
             ctx.put(BODY_YAW, BodyFacing.actorYaw(me(ctx)));
             me(ctx).setYRot(me(ctx).getYRot() + 60f);
         });
-        s.timeoutMs(3_000).waitUntil("a while on", ctx -> position(me(ctx)) >= 1.4f);
+        s.timeoutMs(3_000).waitUntil("a while on", ctx -> look(ctx) && position(me(ctx)) >= 1.4f);
         s.check("⭐ the body held its facing while the swing's turn is held", ctx -> {
             float turned = Mth.wrapDegrees(BodyFacing.actorYaw(me(ctx)) - ctx.<Float>get(BODY_YAW));
             ctx.log(String.format(Locale.ROOT, "the body turned %.1f° with the view turned 60°", turned));
@@ -326,7 +399,10 @@ public class BladeMovesScenario implements UIScenario {
         tap(s, ATTACK);
         // 2.55 s long, blending out its last 0.3 s
         playedOut(s, BladeMoves.CLEAVE_MONTAGE, 2.2f, "⭐ late: the cleave played out its recovery, nothing after it");
-        s.check("one cleave's FX, nothing more", ctx -> ctx.<FxSeen>get(FX).count("cleave") == 1);
+        s.check("one cleave's FX, nothing more", ctx -> {
+            ctx.log("seen " + ctx.get(FX));
+            return ctx.<FxSeen>get(FX).count("cleave") == 1;
+        });
     }
 
     /** Left after the reverse cut: it plays out to the end of its recovery, and nothing follows. */
@@ -414,7 +490,10 @@ public class BladeMovesScenario implements UIScenario {
 
     // ---- the charge
 
-    /** Held: the charge starts once it is a hold, not a tap; let go, the moon drop, as hard as the charge was long. */
+    /**
+     * Held: the charge starts once it is a hold, not a tap; let go in its wind-up, the wind-up plays out and then the
+     * moon drop, as hard as the charge was long.
+     */
     private static void charge(ScenarioBuilder s) {
         s.server("back at the start", BladeMovesScenario::placeAll);
         s.server("no blows yet", sc -> sc.<List<Float>>get(BLOWS).clear());
@@ -435,9 +514,13 @@ public class BladeMovesScenario implements UIScenario {
                 .hasTag(EsGameplayTags.STATE_CHARGING));
         s.timeoutMs(3_000).waitUntil("held 0.9 s into the charge", ctx -> look(ctx)
                 && me(ctx).tickCount - ctx.<Integer>get(STARTED_TICK) >= 18);
-        s.step("let go", ctx -> ClientKeys.hold(ATTACK, 0f));
-        s.timeoutMs(3_000).waitUntil("the moon drop", ctx -> look(ctx)
-                && BladeMoves.RELEASE_MONTAGE.equals(ref(me(ctx))));
+        s.step("let go in its wind-up", ctx -> {
+            ClientKeys.hold(ATTACK, 0f);
+            ctx.put(LAST, 0f);
+        });
+        s.timeoutMs(3_000).waitUntil("the moon drop", ctx -> onUntil(ctx, BladeMoves.CHARGE_MONTAGE,
+                BladeMoves.RELEASE_MONTAGE));
+        windUpPlayedOut(s);
         s.timeoutMs(5_000).waitUntil("it plays out", ctx -> look(ctx) && ref(me(ctx)).isEmpty());
         s.serverTicks(10);
         s.checkServer("⭐ one blow on the body in front, as hard as 0.9 s of charge (16 of 10–20)", sc -> {
@@ -456,6 +539,106 @@ public class BladeMovesScenario implements UIScenario {
                     && fx.count("sunder") == 1;
         });
         s.check("⭐ the drop shown where the blade met the body", ctx -> ctx.<FxSeen>get(FX).cuesOnWielder() == 1);
+    }
+
+    /** Checked as the drop takes over: the charge it took over from was at the end of its wind-up (1.5 s). */
+    private static void windUpPlayedOut(ScenarioBuilder s) {
+        s.check("⭐ the wind-up played out before the drop", ctx -> {
+            ctx.log(String.format(Locale.ROOT, "the charge last at %.3f s", ctx.<Float>get(LAST)));
+            return ctx.<Float>get(LAST) >= 1.4f;
+        });
+    }
+
+    /**
+     * Tapped, then held while the cleave swings and let go before its cancel point: the charge waited for that point,
+     * so the key was let go before it began. The cleave plays to its cancel point, the charge's wind-up whole after it,
+     * then the drop, as hard as a charge let go at once.
+     */
+    private static void tapThenHold(ScenarioBuilder s) {
+        s.server("back at the start", BladeMovesScenario::placeAll);
+        s.server("no blows yet", sc -> sc.<List<Float>>get(BLOWS).clear());
+        s.step("count from here", ctx -> ctx.put(FX, new FxSeen()));
+        tap(s, ATTACK);
+        s.timeoutMs(3_000).waitUntil("the cleave", ctx -> look(ctx) && BladeMoves.CLEAVE_MONTAGE.equals(ref(me(ctx))));
+        s.timeoutMs(3_000).waitUntil("as it swings (0.6 s)", ctx -> look(ctx) && position(me(ctx)) >= 0.6f);
+        s.step("hold the left button", ctx -> ClientKeys.hold(ATTACK, 1f));
+        s.timeoutMs(3_000).waitUntil("held into its cut (1.05 s)", ctx -> look(ctx) && position(me(ctx)) >= 1.05f);
+        s.step("let go, before its cancel point (1.16 s)", ctx -> {
+            ClientKeys.hold(ATTACK, 0f);
+            ctx.put(LAST, 0f);
+        });
+        s.timeoutMs(3_000).waitUntil("the charge", ctx -> onUntil(ctx, BladeMoves.CLEAVE_MONTAGE,
+                BladeMoves.CHARGE_MONTAGE));
+        s.check("⭐ after the cleave reached its cancel point", ctx -> {
+            ctx.log(String.format(Locale.ROOT, "the cleave last at %.3f s", ctx.<Float>get(LAST)));
+            return ctx.<Float>get(LAST) >= 1.1f;
+        });
+        s.step("watch the charge", ctx -> ctx.put(LAST, 0f));
+        s.timeoutMs(4_000).waitUntil("the moon drop", ctx -> onUntil(ctx, BladeMoves.CHARGE_MONTAGE,
+                BladeMoves.RELEASE_MONTAGE));
+        windUpPlayedOut(s);
+        s.timeoutMs(5_000).waitUntil("it plays out", ctx -> look(ctx) && ref(me(ctx)).isEmpty());
+        s.serverTicks(10);
+        s.checkServer("⭐ the cleave's blow, then the drop's, as hard as a charge let go at once: 6, 10", sc -> {
+            List<Float> blows = sc.get(BLOWS);
+            sc.log("blows " + blows);
+            return blows.equals(List.of(BladeMoves.CLEAVE_DAMAGE, BladeMoves.damageFor(0f)));
+        });
+        s.check("the cleave's FX, the charge's, the drop's", ctx -> {
+            FxSeen fx = ctx.get(FX);
+            ctx.log("seen " + fx);
+            return fx.count("cleave") == 2 && fx.count("charge") == 1 && fx.count("charge_release") == 1;
+        });
+    }
+
+    /**
+     * Held long, the hold's FX play the whole hold, lap after lap of its loop, not only its first; let go, the drop,
+     * as hard as a full charge.
+     */
+    private static void longCharge(ScenarioBuilder s) {
+        s.server("back at the start", BladeMovesScenario::placeAll);
+        s.server("no blows yet", sc -> sc.<List<Float>>get(BLOWS).clear());
+        s.step("hold the left button", ctx -> {
+            ctx.put(FX, new FxSeen());
+            ClientKeys.hold(ATTACK, 1f);
+        });
+        s.timeoutMs(3_000).waitUntil("the charge", ctx -> look(ctx) && BladeMoves.CHARGE_MONTAGE.equals(ref(me(ctx))));
+        s.step("when", ctx -> {
+            ctx.put(STARTED_TICK, me(ctx).tickCount);
+            ctx.put(HOLD_SEEN, -1);
+            ctx.put(HOLD_GAP, 0);
+        });
+        // the wind-up is 30 ticks, the hold's first lap starts its FX a tick after; five seconds in, it is on its fourth
+        s.timeoutMs(8_000).waitUntil("held five seconds, the hold's FX frame by frame", ctx -> {
+            look(ctx);
+            int into = me(ctx).tickCount - ctx.<Integer>get(STARTED_TICK);
+            if (into >= 32 && FxSeen.aliveNow(me(ctx), "charge_hold") > 0
+                    && FxSeen.aliveNow(me(ctx), "charge_hold_ground") > 0) {
+                int last = ctx.get(HOLD_SEEN);
+                if (last >= 0) {
+                    ctx.put(HOLD_GAP, Math.max(ctx.<Integer>get(HOLD_GAP), into - last));
+                }
+                ctx.put(HOLD_SEEN, into);
+            }
+            return into >= 100;
+        });
+        s.check("⭐ the hold's FX, on the blade and on the ground, all the hold", ctx -> {
+            int last = ctx.get(HOLD_SEEN);
+            int gap = ctx.get(HOLD_GAP);
+            ctx.log("the hold's FX last seen " + last + " ticks in, the longest gap " + gap + " ticks, seen "
+                    + ctx.get(FX));
+            return last >= 98 && gap <= 2;
+        });
+        s.step("let go", ctx -> ClientKeys.hold(ATTACK, 0f));
+        s.timeoutMs(3_000).waitUntil("the moon drop", ctx -> look(ctx)
+                && BladeMoves.RELEASE_MONTAGE.equals(ref(me(ctx))));
+        s.timeoutMs(5_000).waitUntil("it plays out", ctx -> look(ctx) && ref(me(ctx)).isEmpty());
+        s.serverTicks(10);
+        s.checkServer("⭐ as hard as a full charge (20)", sc -> {
+            List<Float> blows = sc.get(BLOWS);
+            sc.log("blows " + blows);
+            return blows.equals(List.of(BladeMoves.FULL_RELEASE_DAMAGE));
+        });
     }
 
     // ---- the guard

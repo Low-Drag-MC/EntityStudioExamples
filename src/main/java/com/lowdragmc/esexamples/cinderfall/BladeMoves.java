@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
@@ -25,6 +26,7 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
@@ -275,6 +277,10 @@ public final class BladeMoves {
      * long ({@link #damageFor}), counted from the charge's start on each side by its own clock — the server's is the
      * one that lands. The drop's window tells this what it struck ({@link #RELEASE_STRUCK}), and the server puts the
      * blow on each.
+     *
+     * <p>The wind-up always plays out: let go in it, or before the charge began (held through a swing that let it
+     * start only at its cancel point), the drop comes as it ends, as hard as the key was held. The drop starts where
+     * the wind-up ends; cut in before, it would be a drop with no wind-up at all.
      */
     private static final class Charge implements GameplayAbility {
         private boolean released;
@@ -295,8 +301,29 @@ public final class BladeMoves {
                 }
             });
             WaitInputReleaseTask letGo = WaitInputReleaseTask.waitInputRelease(run, true);
-            letGo.onRelease.add(held -> release(run, held.timeHeld()));
+            letGo.onRelease.add(held -> afterTheWindUp(run, held.timeHeld()));
             run.beginTask(letGo);
+        }
+
+        private void afterTheWindUp(AbilityActivation run, float held) {
+            float left = windUpLeft(run);
+            if (left <= 0f) {
+                release(run, held);
+                return;
+            }
+            WaitDelayTask windUp = WaitDelayTask.waitDelay(run, left);
+            windUp.onFinish.add(done -> release(run, held));
+            run.beginTask(windUp);
+        }
+
+        /** Seconds of the charge's wind-up still to play; none once it is held. */
+        private static float windUpLeft(AbilityActivation run) {
+            MontageInstance play = run.currentMontagePlay();
+            if (play == null || !CHARGE_MONTAGE.equals(play.assetRef()) || !CHARGE_WINDUP.equals(play.currentSection())) {
+                return 0f;
+            }
+            float left = play.montage().sectionEnd(play.currentSectionIndex()) - play.position();
+            return left / Math.max(play.playRate(), 1e-3f);
         }
 
         private void release(AbilityActivation run, float held) {

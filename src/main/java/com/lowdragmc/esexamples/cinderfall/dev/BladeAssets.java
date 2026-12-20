@@ -64,6 +64,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
+import com.lowdragmc.esexamples.cinderfall.GroundTrailComponent;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.WielderFacingComponent;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -113,10 +114,19 @@ public final class BladeAssets {
     public static final String WALK = "zj_walk";
     public static final String RUN = "zj_run";
 
+    /** The object at the blade's tip, in the frame its effects are made in: the ink hangs from it, the trail follows it. */
+    public static final String TIP = "tip";
+
     /** The blade's FX outside its moves: smouldering while held, scraping the ground while walked with. */
     static final String INK_FX = "soul_ink";
 
-    static final String TRAIL_FX = "ember_trace";
+    public static final String TRAIL_FX = "ember_trace";
+
+    /**
+     * How far below the tip the ground may be for the trail to be laid, blocks: past a walk's step (the tip rises
+     * 17 cm), short of a jump's.
+     */
+    static final float TRAIL_REACH = 0.5f;
 
     /**
      * Blocks per second the feet keep to the ground at, played at their own speed (the art's motion sheet): the stance
@@ -135,10 +145,10 @@ public final class BladeAssets {
     static final float SPRINTING = 5.612f * HeldWeapons.ZUIJIN_SPEED;
 
     /**
-     * How fast the wearer's body turns to its walk, degrees a second: slower than the built-in player's 500, the blade
-     * being heavy.
+     * How fast the wearer's body turns to its walk, degrees a second: much slower than the built-in player's 500, the
+     * blade being heavy and its tip, dragged a body's length behind, swept round with every turn.
      */
-    static final float TURNING_RATE = 360f;
+    static final float TURNING_RATE = 180f;
 
     /** The sync group the walk's legs, the run's upper body over them and the whole run keep one stride in. */
     static final String STRIDE = "stride";
@@ -171,15 +181,10 @@ public final class BladeAssets {
             throw new IllegalStateException("no skeleton for " + SOURCE_FILE);
         }
         Matrix4f blade = BladeMoveAssets.bladeOnGrip(skeleton);
-        // moving, the blade's tip drags on the ground, and scrapes a trail along it (the art's V3_Cases floor takes)
-        Map<String, String> stanceClips = new HashMap<>(clips);
-        for (String moving : List.of(WALK, RUN)) {
-            stanceClips.put(moving, BladeMoveAssets.withBladeFx(clips, moving, blade, TRAIL_FX));
-        }
         String stance = write(
                 "anim/zuijin_stance.es_abp.nbt",
                 AnimationBlueprintResource.INSTANCE.getName(),
-                AnimationBlueprintResource.INSTANCE.serializeBlueprint(stance(stanceClips)));
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(stance(clips)));
         String weight = write(
                 "ability/zuijin_weight.es_effect.nbt", EffectCodec.TYPE, EffectCodec.write(weight().toDef("")));
         if (!weight.equals(HeldWeapons.ZUIJIN_WEIGHT)) {
@@ -276,16 +281,34 @@ public final class BladeAssets {
         // the rig where the body's is: its bones then coincide with the body's of their names
         rig.setAttachment(ESMount.BODY, "");
 
+        // the tip, where the art makes the blade's effects, in their frame
+        ESObject tip = new ESObject(TIP);
+        Matrix4f frame = BladeMoveAssets.fxFrameOnGrip(blade);
+        tip.transform().setLocalPosition(frame.getTranslation(new Vector3f()), false);
+        tip.transform().localRotation(frame.getNormalizedRotation(new Quaternionf()));
+        bones[skeleton.indexOf(BladeMoveAssets.GRIP)].addChild(tip);
+
         // the blade smoulders for as long as it is held (the art's V3_Cases, every take)
         ESObject ink = new ESObject(INK_FX);
-        Matrix4f frame = BladeMoveAssets.fxFrameOnGrip(blade);
-        ink.transform().setLocalPosition(frame.getTranslation(new Vector3f()), false);
-        ink.transform().localRotation(frame.getNormalizedRotation(new Quaternionf()));
         PhotonFxPlayerComponent smoulder = new PhotonFxPlayerComponent();
         smoulder.setFx(NS + ":zuijin/" + INK_FX);
         smoulder.setLoop(true);
         ink.addComponent(smoulder);
-        bones[skeleton.indexOf(BladeMoveAssets.GRIP)].addChild(ink);
+        tip.addChild(ink);
+
+        // walked with, the tip drags on the ground and scrapes a trail along it (the art's V3_Cases floor takes): laid
+        // on the ground below the tip, which rises and falls with each step; under the root, which the pose does not
+        // move, so it is drawn on the ground exactly
+        ESObject trail = new ESObject(TRAIL_FX);
+        GroundTrailComponent ground = new GroundTrailComponent();
+        ground.setPoint(tip);
+        ground.setReach(TRAIL_REACH);
+        trail.addComponent(ground);
+        PhotonFxPlayerComponent scrape = new PhotonFxPlayerComponent();
+        scrape.setFx(NS + ":zuijin/" + TRAIL_FX);
+        scrape.setPlayOnEnable(false);
+        trail.addComponent(scrape);
+        root.addChild(trail);
 
         root.addComponent(new AnimLayerOverlayComponent()).setBlueprintRef(stance);
         AbilityGrantComponent grant = new AbilityGrantComponent();

@@ -25,6 +25,8 @@ import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.CinderfallTypes;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
+// a constant, inlined: the class, which builds the assets on the client, is not loaded here
+import com.lowdragmc.esexamples.cinderfall.dev.BladeMoveAssets;
 import com.lowdragmc.esexamples.test.ExampleTests;
 import java.util.ArrayList;
 import java.util.List;
@@ -297,7 +299,10 @@ public final class BladeMovesGameTest {
         helper.succeed();
     }
 
-    /** Held half a second, let go: the drop lands on the body in front of it at half a second's charge. */
+    /**
+     * Held half a second, let go in the wind-up: the wind-up plays out, then the drop lands on the body in front of it
+     * at half a second's charge.
+     */
     @GameTest(template = "empty", batch = "zuijin_charge_short", timeoutTicks = 160)
     @PrefixGameTestTemplate(false)
     public static void aShortChargeLandsAShortChargesBlow(GameTestHelper helper) {
@@ -315,24 +320,36 @@ public final class BladeMovesGameTest {
     }
 
     /**
-     * Held again in a moon drop's recovery, the charge starts over, the drop cut; let go, a second drop. Not in the drop
-     * before its recovery.
+     * Held again in a moon drop's recovery, the charge starts over, the drop cut; let go, a second drop once its wind-up
+     * has played out. Not in the drop before its recovery.
      */
-    @GameTest(template = "empty", batch = "zuijin_charge_again", timeoutTicks = 200)
+    @GameTest(template = "empty", batch = "zuijin_charge_again", timeoutTicks = 260)
     @PrefixGameTestTemplate(false)
     public static void theChargeStartsAgainInTheDropsRecovery(GameTestHelper helper) {
         Pig body = wearer(helper);
         AbilitySystemComponent system = AbilitySystems.of(body);
         int letGo = 10;
-        int early = letGo + ticks(0.5f);
-        int recovery = letGo + ticks(1.4f);
-        everyTick(helper, body, t -> {
-            if (t == 0) {
+        int windUp = ticks(BladeMoveAssets.CHARGE_WINDUP);
+        // counted from the drop, which comes as the wind-up ends
+        int[] drop = {-1};
+        everyTick(helper, body, now -> {
+            if (now == 0) {
                 hold(system, BladeMoves.CHARGE_INPUT);
             }
-            if (t == letGo) {
+            if (now == letGo) {
                 system.abilityInputTagReleased(BladeMoves.CHARGE_INPUT);
             }
+            if (drop[0] < 0) {
+                if (BladeMoves.RELEASE_MONTAGE.equals(ref(body))) {
+                    drop[0] = now;
+                } else {
+                    assertTrue(helper, "the drop, as the wind-up ends", now <= windUp + 5);
+                }
+                return false;
+            }
+            int t = now - drop[0];
+            int early = ticks(0.5f);
+            int recovery = ticks(1.4f);
             if (t == early) {
                 tap(system, BladeMoves.CHARGE_INPUT); // in the drop's swing
             }
@@ -351,9 +368,13 @@ public final class BladeMovesGameTest {
                 system.abilityInputTagReleased(BladeMoves.CHARGE_INPUT);
             }
             if (t == recovery + 12) {
-                assertEq(helper, "⭐ let go: the second drop", BladeMoves.RELEASE_MONTAGE, ref(body));
+                assertEq(helper, "let go in its wind-up: the wind-up plays on", BladeMoves.CHARGE_MONTAGE, ref(body));
             }
-            if (t == recovery + 12 + ticks(2.3f)) {
+            int second = recovery + windUp + 3;
+            if (t == second) {
+                assertEq(helper, "⭐ then the second drop", BladeMoves.RELEASE_MONTAGE, ref(body));
+            }
+            if (t == second + ticks(2.3f)) {
                 assertTrue(helper, "and over", !system.isAbilityActive(BladeMoves.CHARGE));
                 return true;
             }
@@ -365,27 +386,29 @@ public final class BladeMovesGameTest {
         Pig body = wearer(helper);
         AbilitySystemComponent system = AbilitySystems.of(body);
         Blows blows = new Blows(target(helper, 2.5));
+        // let go in the wind-up, the drop waits for its end
+        int drops = Math.max(heldTicks, ticks(BladeMoveAssets.CHARGE_WINDUP));
         everyTick(helper, body, t -> {
             blows.look();
             if (t == 0) {
                 hold(system, BladeMoves.CHARGE_INPUT);
             }
-            if (t > 1 && t < heldTicks) {
+            if (t > 1 && t < drops) {
                 assertTrue(helper, "⭐ charging the while, at " + t, system.hasTag(EsGameplayTags.STATE_CHARGING));
-                assertEq(helper, "the charge's montage", BladeMoves.CHARGE_MONTAGE, ref(body));
-                assertTrue(helper, "nothing landed before it is let go", blows.seen.isEmpty());
+                assertEq(helper, "the charge's montage, at " + t, BladeMoves.CHARGE_MONTAGE, ref(body));
+                assertTrue(helper, "nothing landed before the drop", blows.seen.isEmpty());
             }
             if (t == heldTicks) {
                 system.abilityInputTagReleased(BladeMoves.CHARGE_INPUT);
             }
-            if (t == heldTicks + 2) {
+            if (t == drops + 3) {
                 assertEq(helper, "⭐ let go: the drop", BladeMoves.RELEASE_MONTAGE, ref(body));
             }
-            if (t == heldTicks + 10) {
+            if (t == drops + 10) {
                 assertTrue(helper, "no longer charging, the charge blended out",
                         !system.hasTag(EsGameplayTags.STATE_CHARGING));
             }
-            if (t == heldTicks + ticks(2.0f)) {
+            if (t == drops + ticks(2.0f)) {
                 float expected = BladeMoves.damageFor(heldTicks * TICK);
                 assertEq(helper, "⭐ one blow: " + blows.seen, 1, blows.seen.size());
                 assertEq(helper, "⭐ as hard as " + heldTicks + " ticks of charge", expected, blows.seen.get(0), 0.01);
