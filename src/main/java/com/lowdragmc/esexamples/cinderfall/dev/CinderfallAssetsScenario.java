@@ -57,6 +57,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -228,14 +229,7 @@ public class CinderfallAssetsScenario implements UIScenario {
                     }
                 }
             }
-            for (int x = -2; x <= 2; x++) {
-                for (int z = 0; z < EDGE_DEPTH; z++) {
-                    sc.level().setBlock(at.offset(x, 0, STEP_Z + z), Blocks.STONE.defaultBlockState(), 2);
-                    for (int y = 0; y < LEDGE_HEIGHT; y++) {
-                        sc.level().setBlock(at.offset(x, y, LEDGE_Z + z), Blocks.STONE.defaultBlockState(), 2);
-                    }
-                }
-            }
+            stepAndLedge(sc, Blocks.STONE.defaultBlockState());
             moveTo(sc, 0, 0);
             ESMount body = IESEntity.of(player).esMount(DefaultPlayerBody.MOUNT);
             boolean wore = body != null && body.prefab().equals(PlayerPrefab.ID);
@@ -548,6 +542,25 @@ public class CinderfallAssetsScenario implements UIScenario {
                 command(sc, "es unmount @s " + DefaultPlayerBody.MOUNT);
             }
         });
+        // the next scenario starts where this one did: a car driven south ran into the step
+        s.teardownServer("the step and the ledge", sc -> {
+            if (sc.get(START) != null) {
+                stepAndLedge(sc, Blocks.AIR.defaultBlockState());
+            }
+        });
+    }
+
+    /** The step and the ledge across the way south of the start, made of {@code state}: stone, or air to take away. */
+    private static void stepAndLedge(ServerContext sc, BlockState state) {
+        BlockPos at = sc.get(START);
+        for (int x = -2; x <= 2; x++) {
+            for (int z = 0; z < EDGE_DEPTH; z++) {
+                sc.level().setBlock(at.offset(x, 0, STEP_Z + z), state, 2);
+                for (int y = 0; y < LEDGE_HEIGHT; y++) {
+                    sc.level().setBlock(at.offset(x, y, LEDGE_Z + z), state, 2);
+                }
+            }
+        }
     }
 
     static void command(ServerContext sc, String command) {
