@@ -1,6 +1,8 @@
 {
   "item.es_examples_cinderfall.zuijin": "罪烬",
   "es_examples_cinderfall.category.weapon": "武器",
+  "es.material.param.Flicker": "闪烁",
+  "es.material.param.Flicker.tip": "熔岩流动时发光的每个像素变亮 / 变暗的幅度；0 为不闪烁。",
   "es_examples_cinderfall:wielder_facing": "持有者朝向",
   "es.component.es_examples_cinderfall:wielder_facing.tooltip": "穿戴这个预制体期间，穿戴者的身体朝哪里转。",
   "es.component.es_examples_cinderfall:wielder_facing.desc.1": "预制体开始运行时写到穿戴者的「玩家朝向」上，停止时把原来的设置还回去。只改穿戴者的「朝向」和「转向速率」，其余设置不动。",

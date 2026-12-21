@@ -257,11 +257,18 @@ public final class BladeAssets {
 
     /** The model's entry written and its file imported, at the import's defaults. */
     static SourceModel importModel() {
-        SourceModel source = new SourceModel(SOURCE_FILE, SOURCE_UUID, ImportSettings.DEFAULT, NS);
+        return importModel(SOURCE_FILE, SOURCE_UUID, sourceEntry());
+    }
+
+    /**
+     * {@code file} in the namespace's {@code es/sources}, its library entry written at {@code entry} under the fixed
+     * {@code uuid} and the file imported at the import's defaults.
+     */
+    static SourceModel importModel(String file, String uuid, File entry) {
+        SourceModel source = new SourceModel(file, uuid, ImportSettings.DEFAULT, NS);
         var level = Minecraft.getInstance().level;
         var tag = SourceModelResource.INSTANCE.serializeResource(
                 source, level == null ? RegistryAccess.EMPTY : level.registryAccess());
-        File entry = sourceEntry();
         if (!AssetFile.write(entry, SourceModelResource.INSTANCE.getName(), (CompoundTag) tag)) {
             throw new IllegalStateException("could not write " + entry);
         }

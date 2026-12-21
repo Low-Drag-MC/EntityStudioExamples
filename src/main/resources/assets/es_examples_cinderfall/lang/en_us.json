@@ -1,6 +1,8 @@
 {
   "item.es_examples_cinderfall.zuijin": "ZuiJin",
   "es_examples_cinderfall.category.weapon": "Weapon",
+  "es.material.param.Flicker": "Flicker",
+  "es.material.param.Flicker.tip": "How much brighter or darker each pixel of the lava's glow gets as it runs; 0 for none.",
   "es_examples_cinderfall:wielder_facing": "Wielder Facing",
   "es.component.es_examples_cinderfall:wielder_facing.tooltip": "How the body of whoever wears this prefab faces, for as long as they wear it.",
   "es.component.es_examples_cinderfall:wielder_facing.desc.1": "Put on the wearer's Player Facing as the prefab starts running, and what was there before put back as it stops. Only the wearer's Facing and Turn Rate change; the rest of their settings stay theirs.",
