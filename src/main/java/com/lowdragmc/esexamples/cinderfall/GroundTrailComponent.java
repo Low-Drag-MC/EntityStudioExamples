@@ -1,6 +1,9 @@
 package com.lowdragmc.esexamples.cinderfall;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.runtime.collision.Collision;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
@@ -17,11 +20,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.Util;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.CollisionContext;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -34,8 +33,9 @@ import org.joml.Vector3f;
  * and there is ground within reach below the point. Lifted off it (a jump, a ledge), the effect stops at once and what
  * it laid fades where it lies; a move's own effects show its swings.
  *
- * <p>The ground is looked for from a little above the point, so a point the walk has dipped into a step or a slab
- * finds that block's top; a point inside a block finds none.
+ * <p>The ground is blocks and whatever collider is of the world's type ({@code es:world}, as a model's Solid floor is),
+ * looked for from a little above the point, so a point the walk has dipped into a step or a slab finds that block's
+ * top; a point inside a block finds none.
  *
  * <p>The object belongs where the pose does not move it (under the prefab's root), not under the point: placed from
  * the point before this frame's pose is out, under it the pose would carry it off the ground by however far the point
@@ -190,13 +190,15 @@ public class GroundTrailComponent extends ESComponent {
         Vector3f tip = pointToLevel.getTranslation(new Vector3f());
         Vec3 from = origin.add(tip.x, tip.y + rise, tip.z);
         Vec3 to = origin.add(tip.x, tip.y - reach, tip.z);
-        BlockHitResult hit = host.level()
-                .clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
-                        CollisionContext.empty()));
-        if (hit.getType() != HitResult.Type.BLOCK || hit.isInside()) {
+        // the ground is what the world is made of, the blocks and the colliders of a model's floor alike
+        HitResult hit = Collision.trace(host.level(), from, to)
+                .byObjectTypes(CollisionChannels.WORLD_ID)
+                .ignore(host)
+                .single();
+        if (hit == null || hit.startPenetrating()) {
             return false;
         }
-        laidAt = new Vec3(origin.x + tip.x, hit.getLocation().y + LIFT, origin.z + tip.z);
+        laidAt = new Vec3(origin.x + tip.x, hit.impactPoint().y + LIFT, origin.z + tip.z);
         pointToLevel.getNormalizedRotation(laidTurn);
         place(self, parent, tree, partialTicks);
         return true;

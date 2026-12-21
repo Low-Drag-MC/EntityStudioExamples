@@ -1,5 +1,7 @@
 package com.lowdragmc.esexamples.cinderfall.dev;
 
+import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
+import com.lowdragmc.entitystudio.client.material.shadergraph.GraphShader;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.Material;
@@ -8,22 +10,37 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.runtime.collision.BuildableSurfaces;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
+import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
+import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
+import com.lowdragmc.esexamples.cinderfall.GroundTrailComponent;
+import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -36,8 +53,9 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Makes the arena's files ({@link ArenaAssets}) and tries them as a player would: the prefab put down with
  * {@code /es spawn} high in the sky, the player dropped onto its floor and standing there, a stone placed on the floor
- * with the use key, and the lava falls' graph compiling and linking once they are drawn. That the meshes walked
- * through have no collider and every other one has some is read off what the build made.
+ * with the use key, the blade's trail laid on the floor as one walks with it, and the lava's and the plants' graphs
+ * compiling and linking. That the meshes walked through have no collider and every other one has some is read off what
+ * the build made.
  *
  * <p>Run it after changing the builder; it rewrites the committed files. The prefab comes out different from one run to
  * the next all the same, as its objects are given new ids each time.
@@ -57,6 +75,12 @@ public class ArenaAssetsScenario implements UIScenario {
     private static final String OFF = "arena.off";
     private static final String SEEN_HERE = "arena.seen_here";
     private static final String OFF_HERE = "arena.off_here";
+    private static final String WORE_BODY = "arena.wore_body";
+    private static final String FROM_TICK = "arena.from_tick";
+    private static final String OFF_FLOOR = "arena.off_floor";
+
+    private static final int BLADE_SLOT = 0;
+    private static final int EMPTY_SLOT = 1;
 
     /** How far over the ground the arena is put: clear of the land, its towers under the build limit. */
     private static final int HEIGHT = 100;
@@ -92,13 +116,25 @@ public class ArenaAssetsScenario implements UIScenario {
                     && built.colliders().values().stream().allMatch(count -> count > 0)
                     && built.colliders().keySet().stream().anyMatch(name -> name.contains("Crown of the Sleeper"));
         });
-        s.check("the lava falls' material is the lava graph on the art's base colour and glow textures", ctx -> {
+        s.check("the falls, the lake and every plant that sways have a graph's material on the art's texture", ctx -> {
             ArenaAssets.Built built = ctx.get(BUILT);
-            Material material = AssetLookup.findByRef(MaterialResource.INSTANCE, built.material());
-            return material instanceof MaterialData data
-                    && data.shaderRef().equals(built.graph())
-                    && data.overrides(BuiltinShaders.BASE_COLOR)
-                    && data.overrides(BuiltinShaders.EMISSION);
+            Set<String> kinds = new HashSet<>(ArenaAssets.WINDS.keySet());
+            kinds.add(ArenaAssets.FLOW);
+            kinds.add(ArenaAssets.MAGMA);
+            if (!built.materials().keySet().equals(kinds)) {
+                ctx.log("materials made for " + built.materials().keySet());
+                return false;
+            }
+            for (var made : built.materials().entrySet()) {
+                Material material = AssetLookup.findByRef(MaterialResource.INSTANCE, made.getValue());
+                if (!(material instanceof MaterialData data)
+                        || !built.graphs().contains(data.shaderRef())
+                        || !data.overrides(BuiltinShaders.BASE_COLOR)) {
+                    ctx.log("the material of " + made.getKey() + ": " + made.getValue());
+                    return false;
+                }
+            }
+            return true;
         });
 
         s.setGameMode(GameType.SURVIVAL)
@@ -186,23 +222,90 @@ public class ArenaAssetsScenario implements UIScenario {
                     .is(Blocks.STONE));
         });
 
-        // a graph's program is built and linked by its first draw, so the falls are put on screen before it is asked
+        s.group("the blade's trail on the floor", g -> {
+            g.server("the built-in player worn, the blade in the hotbar, back on the floor", sc -> {
+                ServerPlayer player = sc.player();
+                ESMount body = IESEntity.of(player).esMount(DefaultPlayerBody.MOUNT);
+                boolean wore = body != null && body.prefab().equals(PlayerPrefab.ID);
+                sc.put(WORE_BODY, wore);
+                if (!wore) {
+                    CinderfallAssetsScenario.command(
+                            sc, "es mount @s " + DefaultPlayerBody.MOUNT + " " + PlayerPrefab.ID_STRING);
+                }
+                player.getInventory().setItem(BLADE_SLOT, new ItemStack(CinderfallItems.ZUIJIN.get()));
+                player.getInventory().setItem(EMPTY_SLOT, ItemStack.EMPTY);
+                Vec3 floor = sc.get(FLOOR);
+                player.connection.teleport(floor.x + EAST, floor.y, floor.z, -90f, 0f);
+                player.setDeltaMovement(Vec3.ZERO);
+            });
+            g.step("hold the blade, watched from behind", ctx -> {
+                ctx.mc().player.getInventory().selected = BLADE_SLOT;
+                ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            });
+            g.timeoutMs(15_000).waitUntil("the blade is held, its trail with it", ctx -> trail(ctx) != null);
+            g.ticks(10);
+            g.check("standing: no trail", ctx -> !trail(ctx).isLaying());
+            g.step("walk north along the floor", ctx -> ctx.mc().options.keyLeft.setDown(true));
+            g.timeoutMs(3_000).waitUntil("⭐ walking, the blade's tip lays its trail on the model's floor",
+                    ctx -> trail(ctx).isLaying());
+            g.step("from here", ctx -> {
+                ctx.put(FROM_TICK, ctx.mc().player.tickCount);
+                ctx.put(OFF_FLOOR, 0.0);
+            });
+            g.timeoutMs(3_000).waitUntil("twenty ticks of the walk, frame by frame", ctx -> {
+                if (!trail(ctx).isLaying()) {
+                    throw new AssertionError("the trail broke off mid-walk");
+                }
+                Vec3 floor = ctx.get(FLOOR);
+                double laid = trail(ctx).owner().levelPosition(FrameTime.partialTicks()).y;
+                ctx.put(OFF_FLOOR, Math.max(ctx.<Double>get(OFF_FLOOR), Math.abs(laid - floor.y)));
+                return ctx.mc().player.tickCount - ctx.<Integer>get(FROM_TICK) >= 20;
+            });
+            // 2 cm above it, so not half under it
+            g.check("⭐ on the floor the whole walk", ctx -> {
+                ctx.log(String.format(Locale.ROOT, "the trail at most %.3f blocks off the floor",
+                        ctx.<Double>get(OFF_FLOOR)));
+                return ctx.<Double>get(OFF_FLOOR) < 0.025;
+            });
+            g.step("stop, put the blade away, look as before", ctx -> {
+                ctx.mc().options.keyLeft.setDown(false);
+                ctx.mc().player.getInventory().selected = EMPTY_SLOT;
+                ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
+            });
+            // the blade gives the body back its own facing as it goes, so it goes before the body
+            g.timeoutMs(5_000).waitUntilServer("the blade is put away", sc ->
+                    IESEntity.of(sc.player()).esMount(HeldWeapons.MOUNT) == null);
+            g.server("take the built-in player off again if it was not worn", sc -> {
+                if (!sc.<Boolean>get(WORE_BODY)) {
+                    CinderfallAssetsScenario.command(sc, "es unmount @s " + DefaultPlayerBody.MOUNT);
+                }
+            });
+        });
+
         s.server("look at the dragon's mouth's fall from the middle of the floor", sc -> {
             Vec3 floor = sc.get(FLOOR);
             sc.player().connection.teleport(floor.x, floor.y, floor.z, 180f, -8f);
         });
         s.ticks(20);
-        s.timeoutMs(10_000).waitUntil("the lava falls' graph compiles and links, drawn", ctx -> {
+        // a graph's program is otherwise built by its first draw, and until then has no error to report: each is
+        // built here, the ways the scene's meshes are drawn, one by one or many at once
+        s.timeoutMs(10_000).waitUntil("the lava's and the plants' graphs compile and link", ctx -> {
             ArenaAssets.Built built = ctx.get(BUILT);
-            var error = ShaderGraphs.errorOf(built.graph());
-            if (error != null) {
-                ctx.log("the lava's graph: " + error.getString());
-                return false;
-            }
-            if (ShaderGraphs.find(built.graph()) == null) {
-                ctx.log("no compiled graph for " + built.graph() + "; the graph asset "
-                        + (ESAssets.client().get(ESAssetKinds.SHADER_GRAPH, built.graph()) == null ? "missing" : "found"));
-                return false;
+            for (String graph : built.graphs()) {
+                GraphShader shader = ShaderGraphs.find(graph);
+                if (shader == null) {
+                    ctx.log("no compiled graph for " + graph + "; the graph asset "
+                            + (ESAssets.client().get(ESAssetKinds.SHADER_GRAPH, graph) == null ? "missing" : "found"));
+                    return false;
+                }
+                for (ShaderPrograms.Variant variant :
+                        List.of(ShaderPrograms.Variant.RIGID, ShaderPrograms.Variant.RIGID_INSTANCED)) {
+                    if (ShaderPrograms.get(shader.description(), variant) == null) {
+                        var error = ShaderGraphs.errorOf(graph);
+                        ctx.log(graph + " (" + variant + "): " + (error == null ? "no program" : error.getString()));
+                        return false;
+                    }
+                }
             }
             return true;
         });
@@ -219,6 +322,14 @@ public class ArenaAssetsScenario implements UIScenario {
             BlockPos site = sc.get(SITE);
             sc.player().connection.teleport(site.getX() + 0.5, site.getY() - HEIGHT, site.getZ() + 0.5, 180f, 0f);
         });
+    }
+
+    /** What lays the blade's trail, on the blade held; null while it is not. */
+    @Nullable
+    private static GroundTrailComponent trail(TestContext ctx) {
+        PrefabInstance blade = ESEntityRuntime.instance(ctx.mc().player, HeldWeapons.MOUNT);
+        ESObject fx = blade == null ? null : blade.root().findByName(BladeAssets.TRAIL_FX);
+        return fx == null ? null : fx.getComponent(GroundTrailComponent.class);
     }
 
     /** The arena the command put down. */

@@ -196,6 +196,8 @@ public class BladeMovesScenario implements UIScenario {
         // the server lands a blow the player's client reports only as far as its own copy of the blade has reached: the
         // built-in player is posed there while a montage plays, its own default
         s.timeoutMs(5_000).waitUntil("the body in front is here", ctx -> target(ctx) != null);
+        // whatever way the body faced before this ran, it starts facing the body in front
+        startFacingSouth(s);
 
         string(s);
         lateAfterOne(s);
