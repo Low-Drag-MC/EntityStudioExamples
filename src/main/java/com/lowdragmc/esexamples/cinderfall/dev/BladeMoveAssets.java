@@ -879,15 +879,15 @@ public final class BladeMoveAssets {
      */
     private static void cues() {
         cue("zuijin_hit", GameplayCueNotifyDef.burst(BladeMoves.HIT_CUE, List.of(new CueParticle(
-                fx("hit"), "", false, null, null, null, 1f, null, null))));
+                fx("hit"), "", false, null, null, null, null))));
         cue("zuijin_heavy_hit", GameplayCueNotifyDef.burst(BladeMoves.HEAVY_HIT_CUE, List.of(new CueParticle(
-                fx("heavy_hit"), "", false, null, FRONT_OUT_OF_THE_SURFACE, null, 1f, null, null))));
+                fx("heavy_hit"), "", false, null, FRONT_OUT_OF_THE_SURFACE, null, null))));
         cue("zuijin_guard", GameplayCueNotifyDef.burst(BladeMoves.BLOCKED_CUE, List.of(atTheGuard("guard"))));
         cue("zuijin_parry", GameplayCueNotifyDef.burst(BladeMoves.PARRIED_CUE, List.of(atTheGuard("parry"))));
     }
 
     private static CueParticle atTheGuard(String name) {
-        return new CueParticle(fx(name), "", false, GUARD_CONTACT, FACING_FRONT, null, 1f, null, null);
+        return new CueParticle(fx(name), "", false, GUARD_CONTACT, FACING_FRONT, null, null);
     }
 
     private static void cue(String name, GameplayCueNotifyDef notify) {
