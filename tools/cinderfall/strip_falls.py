@@ -61,6 +61,22 @@ def distance(p, a, b):
     return sum((p[i] - a[i] - t * along[i]) ** 2 for i in range(3)) ** 0.5
 
 
+def keep(gltf, binary, primitive, faces):
+    """Leaves a mesh only these of its faces; how many they are."""
+    kept = [i for face in faces for i in face]
+    accessor = gltf['accessors'][primitive['indices']]
+    view = gltf['bufferViews'][accessor['bufferView']]
+    assert 'byteStride' not in view
+    kind = accessor['componentType']
+    start = view.get('byteOffset', 0) + accessor.get('byteOffset', 0)
+    end = start + len(kept) * COMPONENT_BYTES[kind]
+    binary[start:end] = struct.pack('<%d%s' % (len(kept), COMPONENT_FORMAT[kind]), *kept)
+    accessor['count'] = len(kept)
+    if 'min' in accessor:
+        accessor['min'], accessor['max'] = [min(kept)], [max(kept)]
+    return len(faces)
+
+
 def strip(gltf, binary):
     binary = bytearray(binary)
     _, ribbon, faces = triangles(gltf, binary, FALLS)
@@ -76,18 +92,8 @@ def strip(gltf, binary):
                 assert len(piece) % 12 == 0, 'not boxes'
                 boxes += len(piece) // 12
                 gone.update(map(tuple, piece))
-        kept = [i for face in faces if tuple(face) not in gone for i in face]
-        accessor = gltf['accessors'][primitive['indices']]
-        view = gltf['bufferViews'][accessor['bufferView']]
-        assert 'byteStride' not in view
-        kind = accessor['componentType']
-        start = view.get('byteOffset', 0) + accessor.get('byteOffset', 0)
-        end = start + len(kept) * COMPONENT_BYTES[kind]
-        binary[start:end] = struct.pack('<%d%s' % (len(kept), COMPONENT_FORMAT[kind]), *kept)
-        accessor['count'] = len(kept)
-        if 'min' in accessor:
-            accessor['min'], accessor['max'] = [min(kept)], [max(kept)]
-        print(material, boxes, 'outlines taken out,', len(kept) // 3, 'triangles left')
+        left = keep(gltf, binary, primitive, [face for face in faces if tuple(face) not in gone])
+        print(material, boxes, 'outlines taken out,', left, 'triangles left')
 
     index = node_of(gltf, FALLS)
     scene, = gltf['scenes']

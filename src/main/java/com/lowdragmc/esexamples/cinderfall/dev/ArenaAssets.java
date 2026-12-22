@@ -56,6 +56,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.world.phys.AABB;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -64,8 +65,9 @@ import org.joml.Vector3f;
  * its lava running and its plants in the wind.
  *
  * <p>The model, {@value #SOURCE_FILE} in {@code es/sources}, is the art's {@code Cinderfall_Grand.glb}, the one with
- * the dragon's perch on the great head, without its lava falls ({@code tools/cinderfall/strip_falls.py}): the battle
- * floor's centre at the origin, a mesh per material. The import is at its defaults, the art's own materials and all.
+ * the dragon's perch on the great head, without its lava falls ({@code tools/cinderfall/strip_falls.py}) and without the
+ * sparks that hung still in its air ({@code strip_sparks.py}): the battle floor's centre at the origin, a mesh per
+ * material. The import is at its defaults, the art's own materials and all.
  *
  * <p>Colliders are what the collider generator tool makes, on its usual settings, for every mesh but the ones
  * {@link #NOT_SOLID} names, which are what one walks through: plants, banners, the leaves strewn about, flames and the
@@ -73,7 +75,8 @@ import org.joml.Vector3f;
  * They are Solid and Buildable: they stop what a block stops, and blocks are placed against them. The lava lake is
  * solid, so that someone who leaves the floor lands rather than falling out of the world.
  *
- * <p>The lava falls are Photon effects ({@link LavaFx}), one where each of the art's was ({@link #FALLS}).
+ * <p>The lava falls are Photon effects ({@link LavaFx}), one where each of the art's was ({@link #FALLS}), and so are
+ * the embers, ash and sparks in the air ({@link AmbientFx}).
  *
  * <p>Two shader graphs replace the art's materials where something moves:
  *
@@ -188,6 +191,14 @@ public final class ArenaAssets {
             List<String> leftOut,
             int meshColliders) {}
 
+    /** The object that holds what floats in the air. */
+    public static final String AMBIENCE = "Ambience";
+
+    /** The middle of each great fire: two in the bowls beside the dragon's mouth, two on the towers across from it. */
+    private static final List<Vector3f> FIRES = List.of(
+            new Vector3f(8.4f, 7.8f, -23.4f), new Vector3f(-8.8f, 7f, -23.4f), new Vector3f(-20.9f, 7.2f, 46.3f),
+            new Vector3f(20.9f, 10.7f, 46.3f));
+
     /** Builds every file. On the client thread. */
     public static Built build() {
         SourceModel source = BladeAssets.importModel(SOURCE_FILE, SOURCE_UUID, sourceEntry());
@@ -242,6 +253,14 @@ public final class ArenaAssets {
         falls.transform().localRotation(new Quaternionf().rotationY((float) Math.PI));
         FALLS.forEach(fall -> falls.addChild(fall(fall)));
         root.addChild(falls);
+        AmbientFx.build();
+        ESObject ambience = new ESObject(AMBIENCE);
+        ambience.transform().localRotation(new Quaternionf().rotationY((float) Math.PI));
+        ambience.addChild(ambient("Air", AmbientFx.AIR, new Vector3f()));
+        for (int i = 0; i < FIRES.size(); i++) {
+            ambience.addChild(ambient("Fire Sparks " + (i + 1), AmbientFx.FIRE_SPARKS, FIRES.get(i)));
+        }
+        root.addChild(ambience);
         if (!PrefabLoader.write(CinderfallExample.ARENA, root)) {
             throw new IllegalStateException("could not write the prefab " + CinderfallExample.ARENA);
         }
@@ -253,14 +272,28 @@ public final class ArenaAssets {
         ESObject object = new ESObject(fall.name);
         object.transform().setLocalPosition(new Vector3f(fall.x, fall.y, fall.z), false);
         object.transform().localRotation(new Quaternionf().rotationY((float) Math.atan2(fall.outX, fall.outZ)));
+        object.addComponent(playing(fall.kind.id(), fall.kind.boundsCenter(), fall.kind.boundsSize()));
+        return object;
+    }
+
+    /** The object that plays an effect of the air, at its place in the art. */
+    private static ESObject ambient(String name, AmbientFx.Effect effect, Vector3f at) {
+        ESObject object = new ESObject(name);
+        object.transform().setLocalPosition(at, false);
+        AABB reach = effect.reach();
+        object.addComponent(playing(effect.id(), reach.getCenter().toVector3f(),
+                new Vector3f((float) reach.getXsize(), (float) reach.getYsize(), (float) reach.getZsize())));
+        return object;
+    }
+
+    private static PhotonFxPlayerComponent playing(String fx, Vector3f boundsCenter, Vector3f boundsSize) {
         PhotonFxPlayerComponent player = new PhotonFxPlayerComponent();
-        player.setFx(fall.kind.id());
+        player.setFx(fx);
         player.setLoop(true);
         player.boundsSettings().useCustomBounds = true;
-        player.boundsSettings().customCenter.set(fall.kind.boundsCenter());
-        player.boundsSettings().customSize.set(fall.kind.boundsSize());
-        object.addComponent(player);
-        return object;
+        player.boundsSettings().customCenter.set(boundsCenter);
+        player.boundsSettings().customSize.set(boundsSize);
+        return player;
     }
 
     /** The library's entry for the model, in the namespace's folder. */

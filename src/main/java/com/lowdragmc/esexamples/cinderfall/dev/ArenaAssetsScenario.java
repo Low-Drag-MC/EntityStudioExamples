@@ -1,5 +1,6 @@
 package com.lowdragmc.esexamples.cinderfall.dev;
 
+import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
@@ -28,6 +29,7 @@ import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.GroundTrailComponent;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
+import com.lowdragmc.lowdraglib2.client.shader.LDShaderInstance;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -35,8 +37,9 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.photon.client.gameobject.emitter.data.material.CustomShaderMaterial;
+import com.lowdragmc.photon.client.gameobject.emitter.data.material.MaterialContext;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
-import com.lowdragmc.photon.client.gameobject.particle.TileParticle;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -208,7 +211,17 @@ public class ArenaAssetsScenario implements UIScenario {
             return player.onGround() && Math.abs(player.getY() - floor.y) < 0.05;
         });
 
+        s.group("looked at from below, the camera stays over the floor", g -> {
+            g.server("look up", sc -> {
+                Vec3 floor = sc.get(FLOOR);
+                sc.player().connection.teleport(floor.x + EAST, floor.y, floor.z, -90f, -60f);
+            });
+            g.step("from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            g.ticks(10).check("⭐ over it, and close, the floor in the way", ctx -> overTheFloor(ctx));
+        });
+
         s.group("a stone on the floor", g -> {
+            g.step("through its own eyes", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
             g.server("look down at the floor two blocks east", sc -> {
                 Vec3 floor = sc.get(FLOOR);
                 var player = sc.player();
@@ -228,6 +241,9 @@ public class ArenaAssetsScenario implements UIScenario {
         });
 
         s.group("the blade's trail on the floor", g -> {
+            g.step("an empty hand", ctx -> ctx.mc().player.getInventory().selected = EMPTY_SLOT);
+            g.timeoutMs(5_000).waitUntilServer("the server has heard so",
+                    sc -> sc.player().getInventory().selected == EMPTY_SLOT);
             g.server("the built-in player worn, the blade in the hotbar, back on the floor", sc -> {
                 ServerPlayer player = sc.player();
                 ESMount body = IESEntity.of(player).esMount(DefaultPlayerBody.MOUNT);
@@ -243,11 +259,16 @@ public class ArenaAssetsScenario implements UIScenario {
                 player.connection.teleport(floor.x + EAST, floor.y, floor.z, -90f, 0f);
                 player.setDeltaMovement(Vec3.ZERO);
             });
-            g.step("hold the blade, watched from behind", ctx -> {
-                ctx.mc().player.getInventory().selected = BLADE_SLOT;
-                ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK);
-            });
-            g.timeoutMs(15_000).waitUntil("the blade is held, its trail with it", ctx -> trail(ctx) != null);
+            g.step("watched from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            g.ticks(5);
+            g.step("draw the blade", ctx -> ctx.mc().player.getInventory().selected = BLADE_SLOT);
+            g.timeoutMs(15_000).waitUntil("⭐ the view sets off for the blade's camera, not at it at once",
+                    ctx -> ESCameraDriver.isBlending() && ESCameraDriver.placedArm() != null);
+            g.timeoutMs(15_000).waitUntil("the blade is held, its trail with it, the view there", ctx ->
+                    trail(ctx) != null && !ESCameraDriver.isBlending());
+            g.step("look up", ctx -> ctx.mc().player.setXRot(-60f));
+            g.ticks(10).check("⭐ over the shoulder too the camera stays over the floor", ctx -> overTheFloor(ctx));
+            g.step("look ahead", ctx -> ctx.mc().player.setXRot(0f));
             g.ticks(10);
             g.check("standing: no trail", ctx -> !trail(ctx).isLaying());
             g.step("walk north along the floor", ctx -> ctx.mc().options.keyLeft.setDown(true));
@@ -292,27 +313,21 @@ public class ArenaAssetsScenario implements UIScenario {
             sc.player().connection.teleport(floor.x, floor.y, floor.z, 180f, -8f);
         });
         s.ticks(20);
-        s.check("every lava fall pours, each part of it, from its lip down into the lake", ctx -> {
-            PrefabInstance arena = arena(ctx);
-            int wrong = 0;
+        s.check("every lava fall pours, each part of it, its sheet from its lip down into the lake", ctx -> {
+            boolean right = true;
             for (ArenaAssets.Fall fall : ArenaAssets.FALLS) {
-                ESObject object = arena == null ? null : arena.root().findByName(fall.name());
-                PhotonFxPlayerComponent player =
-                        object == null ? null : object.getComponent(PhotonFxPlayerComponent.class);
-                PhotonFxInstance playing = player == null ? null : player.fxInstance();
-                for (String part : fall.kind().parts()) {
-                    if (playing == null
-                            || !playing.isAlive()
-                            || !(playing.object(part) instanceof ParticleEmitter emitter)
-                            || emitter.getParticleAmount() == 0) {
-                        ctx.log(fall.name() + ": no " + part);
-                        wrong++;
-                    } else if (part.equals("Body") && !spans(ctx, fall, object, emitter, ctx.get(FLOOR))) {
-                        wrong++;
-                    }
-                }
+                right &= plays(ctx, fall.name(), fall.kind().parts());
+                right &= spans(ctx, fall);
+                right &= drawnByItsShaders(ctx, fall);
             }
-            return wrong == 0;
+            return right;
+        });
+        s.check("embers and ash are in the air, sparks over the four great fires", ctx -> {
+            boolean right = plays(ctx, "Air", AmbientFx.AIR.parts());
+            for (int fire = 1; fire <= 4; fire++) {
+                right &= plays(ctx, "Fire Sparks " + fire, AmbientFx.FIRE_SPARKS.parts());
+            }
+            return right;
         });
         // a graph's program is otherwise built by its first draw, and until then has no error to report: each is
         // built here, the ways the scene's meshes are drawn, one by one or many at once
@@ -351,6 +366,16 @@ public class ArenaAssetsScenario implements UIScenario {
         });
     }
 
+    /** Whether the camera, pulled back and down by a look up, was stopped by the model's floor. */
+    private static boolean overTheFloor(TestContext ctx) {
+        Vec3 floor = ctx.get(FLOOR);
+        Vec3 camera = ctx.mc().gameRenderer.getMainCamera().getPosition();
+        double back = camera.distanceTo(ctx.mc().player.getEyePosition(1f));
+        ctx.log(String.format(Locale.ROOT, "the camera %.2f over the floor, %.2f from the eyes", camera.y - floor.y,
+                back));
+        return camera.y > floor.y + 0.05 && back > 1 && back < 2.5;
+    }
+
     /** What lays the blade's trail, on the blade held; null while it is not. */
     @Nullable
     private static GroundTrailComponent trail(TestContext ctx) {
@@ -359,25 +384,66 @@ public class ArenaAssetsScenario implements UIScenario {
         return fx == null ? null : fx.getComponent(GroundTrailComponent.class);
     }
 
-    /** Whether a fall's strands run from its spring down into the lake where {@code object}, which plays it, is. */
-    private static boolean spans(
-            TestContext ctx, ArenaAssets.Fall fall, ESObject object, ParticleEmitter strands, Vec3 floor) {
-        Vector3f top = null;
-        Vector3f bottom = null;
-        for (var queue : strands.getParticles().values()) {
-            for (var particle : queue) {
-                Vector3f at = ((TileParticle) particle).getWorldPos();
-                top = top == null || at.y > top.y ? at : top;
-                bottom = bottom == null || at.y < bottom.y ? at : bottom;
+    /** Whether the arena's object {@code name} plays its effect, something of each of {@code parts} there. */
+    private static boolean plays(TestContext ctx, String name, List<String> parts) {
+        PhotonFxInstance playing = playing(ctx, name);
+        boolean all = true;
+        for (String part : parts) {
+            if (playing == null
+                    || !playing.isAlive()
+                    || !(playing.object(part) instanceof ParticleEmitter emitter)
+                    || emitter.getParticleAmount() == 0) {
+                ctx.log(name + ": no " + part);
+                all = false;
             }
         }
-        Vec3 lands = object.levelPosition();
-        double aside = Math.hypot(bottom.x - lands.x, bottom.z - lands.z);
-        double spring = top.y - (floor.y + fall.y() + fall.kind().path().getFirst().y());
-        double landing = bottom.y - (floor.y + fall.y());
-        ctx.log(String.format(Locale.ROOT, "%s: %.2f off its spring, down to %.2f over the lake, %.2f aside",
-                fall.name(), spring, landing, aside));
-        return Math.abs(spring) < 1 && landing < 0 && landing > -3 && aside < fall.kind().width() / 2 + 1.5;
+        return all;
+    }
+
+    @Nullable
+    private static PhotonFxInstance playing(TestContext ctx, String name) {
+        PrefabInstance arena = arena(ctx);
+        ESObject object = arena == null ? null : arena.root().findByName(name);
+        PhotonFxPlayerComponent player = object == null ? null : object.getComponent(PhotonFxPlayerComponent.class);
+        return player == null ? null : player.fxInstance();
+    }
+
+    /** Whether a fall's sheet, whose mesh is given from where it lands, runs from its spring down into the lake. */
+    private static boolean spans(TestContext ctx, ArenaAssets.Fall fall) {
+        PhotonFxInstance playing = playing(ctx, fall.name());
+        if (playing == null || !(playing.object("Sheet") instanceof ParticleEmitter sheet)) {
+            return false;
+        }
+        float top = Float.NEGATIVE_INFINITY;
+        float bottom = Float.POSITIVE_INFINITY;
+        for (Vector3f at : sheet.config.renderer.getModel().getVertices()) {
+            top = Math.max(top, at.y);
+            bottom = Math.min(bottom, at.y);
+        }
+        float spring = top - fall.kind().path().getFirst().y();
+        ctx.log(String.format(Locale.ROOT, "%s: %.2f off its spring, down to %.2f over the lake", fall.name(), spring,
+                bottom));
+        return Math.abs(spring) < 1 && bottom < 0.1 && bottom > -3;
+    }
+
+    /** Whether the shaders of a fall's meshes compile as they are drawn: one that does not is quietly drawn as another. */
+    private static boolean drawnByItsShaders(TestContext ctx, ArenaAssets.Fall fall) {
+        PhotonFxInstance playing = playing(ctx, fall.name());
+        MaterialContext instanced = MaterialContext.PARTICLE_MODEL_INSTANCE;
+        boolean all = true;
+        for (String part : List.of("Sheet", "Veil", "Pool")) {
+            if (playing == null
+                    || !(playing.object(part) instanceof ParticleEmitter emitter)
+                    || !(emitter.config.renderer.getMaterials().getFirst().getMaterial()
+                            instanceof CustomShaderMaterial material)
+                    || !(material.getShader(instanced) instanceof LDShaderInstance shader)
+                    || !shader.defines.containsAll(instanced.getShaderDefines())
+                    || material.isCompiledError()) {
+                ctx.log(fall.name() + ": the shader of " + part);
+                all = false;
+            }
+        }
+        return all;
     }
 
     /** The arena the command put down. */
