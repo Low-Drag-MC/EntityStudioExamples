@@ -319,7 +319,8 @@ public final class BladeMoves {
 
         @Override
         public void onActivate(AbilityActivation run) {
-            PlayMontageAndWaitTask charging = play(run, CHARGE_MONTAGE, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
+            PlayMontageAndWaitTask charging =
+                    montageTask(run, CHARGE_MONTAGE, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
             // the drop's montage takes over from the charge's: that is not the charge cut short
             charging.onInterrupted.add(event -> {
                 if (!released) {
@@ -331,6 +332,7 @@ public final class BladeMoves {
                     run.end(true);
                 }
             });
+            run.beginTask(charging);
             WaitInputReleaseTask letGo = WaitInputReleaseTask.waitInputRelease(run, true);
             letGo.onRelease.add(held -> afterTheWindUp(run, held.timeHeld()));
             run.beginTask(letGo);
@@ -375,7 +377,7 @@ public final class BladeMoves {
                 struck.eventReceived.add(received -> land(run, received.payload()));
                 run.beginTask(struck);
             }
-            PlayMontageAndWaitTask drop = play(
+            PlayMontageAndWaitTask drop = montageTask(
                     run, full ? FULL_RELEASE_MONTAGE : RELEASE_MONTAGE, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
             if (full && run.hasAuthority()) {
                 drop.onNotifyBegin.add(event -> {
@@ -387,6 +389,7 @@ public final class BladeMoves {
             drop.onCompleted.add(event -> run.end(false));
             drop.onInterrupted.add(event -> run.end(true));
             drop.onCancelled.add(event -> run.end(true));
+            run.beginTask(drop);
             againOnPress(run);
         }
 
@@ -446,10 +449,16 @@ public final class BladeMoves {
 
         @Override
         public void onActivate(AbilityActivation run) {
-            PlayMontageAndWaitTask guarding = play(run, GUARD_MONTAGE, MoveMixMode.ADDITIVE_VELOCITY);
+            // heard before anything starts: the end, however soon it comes, stops the hearing
+            Entity body = run.getAvatarActorFromActorInfo();
+            if (run.hasAuthority() && body != null) {
+                blows = Body.of(body).onDamageIncoming(incoming -> blow(run.system(), incoming));
+            }
+            PlayMontageAndWaitTask guarding = montageTask(run, GUARD_MONTAGE, MoveMixMode.ADDITIVE_VELOCITY);
             guarding.onCompleted.add(event -> run.end(false));
             guarding.onInterrupted.add(event -> run.end(true));
             guarding.onCancelled.add(event -> run.end(true));
+            run.beginTask(guarding);
             WaitInputReleaseTask letGo = WaitInputReleaseTask.waitInputRelease(run, true);
             // the client lowering it asks the server to as well; a jump on both would start the lowering twice there
             letGo.onRelease.add(held -> {
@@ -458,10 +467,6 @@ public final class BladeMoves {
                 }
             });
             run.beginTask(letGo);
-            Entity body = run.getAvatarActorFromActorInfo();
-            if (run.hasAuthority() && body != null) {
-                blows = Body.of(body).onDamageIncoming(incoming -> blow(run.system(), incoming));
-            }
         }
 
         @Override
@@ -533,10 +538,12 @@ public final class BladeMoves {
                 run.end(true);
                 return;
             }
-            PlayMontageAndWaitTask dash = play(run, DASH_MONTAGE, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
+            PlayMontageAndWaitTask dash =
+                    montageTask(run, DASH_MONTAGE, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
             dash.onCompleted.add(event -> run.end(false));
             dash.onInterrupted.add(event -> run.end(true));
             dash.onCancelled.add(event -> run.end(true));
+            run.beginTask(dash);
             againOnPress(run);
         }
     }
@@ -559,11 +566,12 @@ public final class BladeMoves {
     }
 
     /**
-     * Plays a move's montage for this run, to its end, blend-out included, stopping whatever montage the body plays.
-     * The montage's own Turn Windows say how the body turns under it.
+     * A move's montage for this run, to its end, blend-out included, stopping whatever montage the body plays. The
+     * montage's own Turn Windows say how the body turns under it. The caller begins it, once it listens to it: one
+     * that cannot play says so as it begins.
      */
-    private static PlayMontageAndWaitTask play(AbilityActivation run, String montage, MoveMixMode mix) {
-        PlayMontageAndWaitTask task = PlayMontageAndWaitTask.playMontageAndWait(
+    private static PlayMontageAndWaitTask montageTask(AbilityActivation run, String montage, MoveMixMode mix) {
+        return PlayMontageAndWaitTask.playMontageAndWait(
                 run,
                 "",
                 montage,
@@ -577,7 +585,5 @@ public final class BladeMoves {
                 0,
                 mix,
                 RootMotionTurn.MOVER_SETTING);
-        run.beginTask(task);
-        return task;
     }
 }
