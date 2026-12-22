@@ -160,6 +160,8 @@ public final class BladeAssets {
     static final float CAMERA_POSITION_LAG = 14f;
     /** How far the trailing pivot may fall behind, blocks: a long fall would otherwise leave it far above. */
     static final float CAMERA_LAG_MAX_DISTANCE = 1f;
+    /** Seconds the view takes from the player's own camera to this one as the blade is drawn, and back. */
+    static final float CAMERA_BLEND = 0.35f;
 
     /** Vanilla's walk and sprint under the blade's weight. */
     static final float WALKING = 4.317f * HeldWeapons.ZUIJIN_SPEED;
@@ -361,7 +363,9 @@ public final class BladeAssets {
         arm.lagMaxDistance = CAMERA_LAG_MAX_DISTANCE;
         boom.addComponent(arm);
         ESObject lens = new ESObject("FollowCamera");
-        lens.addComponent(new CameraComponent());
+        CameraComponent camera = new CameraComponent();
+        camera.blendTime = CAMERA_BLEND;
+        lens.addComponent(camera);
         boom.addChild(lens);
         root.addChild(boom);
 
