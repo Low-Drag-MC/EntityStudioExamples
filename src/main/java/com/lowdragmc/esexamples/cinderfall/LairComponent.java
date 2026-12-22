@@ -6,12 +6,18 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.LivingEntity;
@@ -23,8 +29,8 @@ import org.joml.Vector3f;
 /**
  * Where a body lives and how far it defends it: its home is where it first stood in the world, the way it first faced,
  * kept with it in the save, and where it is put when it is carried off; its ground is a circle about {@link #centre}. It
- * says who on that ground to fight
- * ({@link #choose}); what the body does about them, and going home, are its State Tree's ({@link DragonBrain}).
+ * says who on that ground to fight ({@link #choose}) and whether they are the first ever to come there
+ * ({@link #entrance}); what the body does about them, and going home, are its State Tree's ({@link DragonBrain}).
  */
 public class LairComponent extends ESComponent {
 
@@ -41,11 +47,17 @@ public class LairComponent extends ESComponent {
     private static final float REACH = 18f;
 
     private static final float REACH_UP = 6f;
-    /** How long it goes on after somebody it cannot reach, ticks; it does not give up in the air. */
+    /** How long it goes on after somebody it cannot reach, ticks of those it is on its feet. */
     private static final int GIVES_UP_AFTER = 300;
+
+    /** It is asked at least this often while its brain runs, ticks. */
+    private static final int ASKED_WITHIN = 5;
 
     /** So much further than its ground it does not go by itself: it was put there. Blocks. */
     private static final float STRAYS = 16f;
+
+    /** Its home so much over the middle of its ground, there is no walking up there. Blocks. */
+    private static final float UP_ON_SOMETHING = 4f;
 
     @Configurable(name = "es_examples_cinderfall.lair.centre", tips = "es_examples_cinderfall.lair.centre.tips")
     @ConfigNumber(range = {-512, 512}, wheel = 0.5)
@@ -61,9 +73,21 @@ public class LairComponent extends ESComponent {
     @ConfigNumber(range = {0, 256}, wheel = 1)
     private float leashRadius = 40f;
 
+    @Configurable(name = "es_examples_cinderfall.lair.roam_radius",
+            tips = "es_examples_cinderfall.lair.roam_radius.tips")
+    @ConfigNumber(range = {0, 256}, wheel = 1)
+    private float roamRadius = 40f;
+
     @Configurable(name = "es_examples_cinderfall.lair.height", tips = "es_examples_cinderfall.lair.height.tips")
     @ConfigNumber(range = {0, 256}, wheel = 1)
     private float height = 24f;
+
+    /** Empty for none. */
+    @Configurable(name = "es_examples_cinderfall.lair.entrance", tips = "es_examples_cinderfall.lair.entrance.tips")
+    @ESAssetRef(ESAssetKinds.SEQUENCE_ID)
+    private AssetRef entrance = AssetRef.EMPTY;
+
+    private transient boolean entered;
 
     /** Null until it has stood somewhere. */
     @Nullable
@@ -75,8 +99,12 @@ public class LairComponent extends ESComponent {
 
     @Nullable
     private transient LivingEntity target;
-    /** The last tick {@link #target} was within its reach. */
-    private transient int reached;
+    /** How long {@link #target} has been out of its reach, ticks on its feet: in the air it is over them now and then. */
+    private transient int unreached;
+    /** The first tick it was asked whom to fight, and the last. */
+    private transient int firstAsked = -1;
+
+    private transient int asked;
     /** Whom it gave up on, each until they are within its reach again. */
     private final transient Set<UUID> givenUp = new HashSet<>();
 
@@ -89,7 +117,8 @@ public class LairComponent extends ESComponent {
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
         super.defineState(builder);
         builder.as(LairComponent.class)
-                .custom("home", ESStateField.SAVE, LairComponent::writeHome, LairComponent::readHome);
+                .custom("home", ESStateField.SAVE, LairComponent::writeHome, LairComponent::readHome)
+                .bool("entered", ESStateField.SAVE, lair -> lair.entered, (lair, entered) -> lair.entered = entered);
     }
 
     private void writeHome(ESStateOut out) {
@@ -146,7 +175,12 @@ public class LairComponent extends ESComponent {
         markStateDirty();
     }
 
-    /** The middle of the ground about {@link #home}, in the level. */
+    /** The middle of the ground about its home, in the level. */
+    public Vec3 centre() {
+        home();
+        return middle();
+    }
+
     private Vec3 middle() {
         // the centre is in its home's own space, its front −Z
         double yaw = Math.toRadians(homeYaw);
@@ -167,6 +201,40 @@ public class LairComponent extends ESComponent {
         this.height = Math.max(0f, height);
     }
 
+    public void setCentre(Vector3f centre) {
+        this.centre.set(centre);
+    }
+
+    /** How far from the middle its leaps come down, and its rounds go, on foot and in the air. */
+    public float roamRadius() {
+        return roamRadius;
+    }
+
+    public void setRoamRadius(float roamRadius) {
+        this.roamRadius = Math.max(0f, roamRadius);
+    }
+
+    /** Whether its home is up over its ground, to be left and come back to through the air. */
+    public boolean isHomeUp() {
+        home();
+        return home != null && home.y - middle().y > UP_ON_SOMETHING;
+    }
+
+    /** The sequence of its entrance, while it has one it has not made; empty after. */
+    public String entrance() {
+        return entered ? "" : entrance.ref();
+    }
+
+    public void setEntrance(String sequence) {
+        entrance = AssetRef.of(sequence);
+    }
+
+    /** It makes its entrance now: there is no second. */
+    public void enter() {
+        entered = true;
+        markStateDirty();
+    }
+
     /** Whether {@code body} is so near the middle of the ground, along it and over or under it. */
     private boolean holds(Entity body, float radius, float height) {
         Vec3 middle = middle();
@@ -175,12 +243,20 @@ public class LairComponent extends ESComponent {
         return x * x + z * z <= radius * radius && Math.abs(body.getY() - middle.y) <= height;
     }
 
-    /** {@code point}, or the nearest to it that is {@code margin} inside its leash, along the ground. */
+    /** Every player on its ground, as far as its leash reaches, whether it would fight them or not. On the server. */
+    public List<ServerPlayer> visitors() {
+        home();
+        return hostEntity() != null && hostEntity().level() instanceof ServerLevel level
+                ? level.getPlayers(player -> holds(player, leashRadius, height))
+                : List.of();
+    }
+
+    /** {@code point}, or the nearest to it that is {@code margin} inside where it roams, along the ground. */
     public Vec3 within(Vec3 point, float margin) {
         home();
         Vec3 middle = middle();
         Vec3 off = point.subtract(middle).multiply(1, 0, 1);
-        double most = Math.max(0f, leashRadius - margin);
+        double most = Math.max(0f, roamRadius - margin);
         double far = off.length();
         return far <= most ? point : new Vec3(
                 middle.x + off.x * most / far, point.y, middle.z + off.z * most / far);
@@ -190,11 +266,18 @@ public class LairComponent extends ESComponent {
      * Who it fights now, on the server: a player it can hurt within its wake radius — its leash radius once it is
      * {@code awake} — or whoever hurt it last within its leash. The nearest, but it stays with the one it fights until
      * another is a good deal nearer, and somebody who has just hurt it counts as nearer than they are. Somebody it has
-     * not been able to reach for a while it gives up on, until it could.
+     * not been able to reach for a while it gives up on, until it could. Nobody on its first tick.
      */
     @Nullable
     public LivingEntity choose(boolean awake) {
         if (!(hostEntity() instanceof LivingEntity self) || self.level().isClientSide()) {
+            return null;
+        }
+        if (firstAsked < 0) {
+            firstAsked = self.tickCount;
+        }
+        if (self.tickCount == firstAsked) {
+            // a saved one does not know its home yet, nor that it has made its entrance
             return null;
         }
         home();
@@ -217,11 +300,17 @@ public class LairComponent extends ESComponent {
                 && distance(self, hurtBy, hurtBy) < least) {
             best = hurtBy;
         }
-        if (best != target || best != null && reaches(self, best)) {
-            reached = self.tickCount;
-        } else if (best != null && self.tickCount - reached > GIVES_UP_AFTER && !flies(self)) {
-            givenUp.add(best.getUUID());
-            best = null;
+        // while its brain is held it is not asked, and nobody gets away from it
+        int since = Math.min(self.tickCount - asked, ASKED_WITHIN);
+        asked = self.tickCount;
+        if (best != target) {
+            unreached = 0;
+        } else if (best != null && !flies(self)) {
+            unreached = reaches(self, best) ? 0 : unreached + since;
+            if (unreached > GIVES_UP_AFTER) {
+                givenUp.add(best.getUUID());
+                best = null;
+            }
         }
         target = best;
         return best;
@@ -260,7 +349,8 @@ public class LairComponent extends ESComponent {
                 || !EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(other)) {
             return false;
         }
-        if (reaches(self, other)) {
+        // flying home past them is no reason to turn back
+        if (reaches(self, other) && !flies(self)) {
             givenUp.remove(other.getUUID());
         }
         return !givenUp.contains(other.getUUID());

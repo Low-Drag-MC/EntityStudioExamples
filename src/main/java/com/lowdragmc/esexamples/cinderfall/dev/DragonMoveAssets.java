@@ -58,8 +58,9 @@ import org.joml.Vector3f;
  * the ability set that grants it all; and what its standing and walking takes show and sound like
  * ({@link DragonAssets} puts those on the takes).
  *
- * <p>Every time below is the take's own, in seconds, from the art's cue sheet: where a blow cuts, from where on the body
- * no longer turns after its target ({@code lock}), and what is seen. The footfalls were measured on the model.
+ * <p>Every time below is the take's own, in seconds: where a blow cuts, from where on the body no longer turns after its
+ * target ({@code lock}), and what is seen. The art's takes have theirs from its cue sheet, the leaps and the flight from
+ * {@code tools/cinderfall/dreadmaw_moves.py}, which makes them. The footfalls were measured on the model.
  */
 final class DragonMoveAssets {
 
@@ -140,6 +141,7 @@ final class DragonMoveAssets {
         takeOff(clips);
         fireRun(clips);
         dive(clips);
+        springUp(clips);
         comeDown(clips);
         recoil(clips);
         firstFury(clips);
@@ -147,12 +149,13 @@ final class DragonMoveAssets {
         rest(clips);
         wake(clips);
         death(clips);
+        entrance(clips);
         BladeAssets.write("cue/dreadmaw_dive.es_gameplay_cue.nbt", GameplayCueNotifyCodec.TYPE,
                 GameplayCueNotifyCodec.write(GameplayCueNotifyDef.burst(DragonLeaps.DIVE_CUE, List.of(new CueParticle(
                         fx(DragonFx.DIVE_MARK), "", false, null, null, null, null)))));
     }
 
-    /** Sizing somebody up it goes at half its pace. */
+    /** Sizing somebody up it goes at so much of its pace. */
     private static final float PROWLING_SPEED = 0.55f;
     /** Each of its furies makes it so much quicker on its feet. */
     private static final float FURIOUS_SPEED = 1.12f;
@@ -313,7 +316,7 @@ final class DragonMoveAssets {
     private static void pounce(Map<String, String> clips) {
         Timeline line = new Timeline(clips, "pounce", 2.7f);
         line.aims(DragonLeaps.POUNCE_COMMITS, LEAPING_AIM);
-        line.endsOnThem(DragonLeaps.POUNCE_LEAVES, DragonLeaps.POUNCE_LANDS);
+        line.endsThere(DragonLeaps.POUNCE_LEAVES, DragonLeaps.POUNCE_LANDS);
         line.landsOn(DragonLeaps.POUNCE_LANDS, "dreadmaw_pounce", DragonLeaps.POUNCE_REACH, DragonMoves.DAMAGE,
                 DragonMoves.POUNCE_DAMAGE, 0.9f);
         line.instant(0.15f, SOUNDS, sound(GROWL, 1.8f, 1.15f, "Head"));
@@ -366,7 +369,7 @@ final class DragonMoveAssets {
     private static void dive(Map<String, String> clips) {
         Timeline line = new Timeline(clips, "dive", 3.3f);
         line.aims(DragonLeaps.DIVE_COMMITS, DIVING_AIM);
-        line.endsOnThem(DragonLeaps.DIVE_COMMITS + 0.05f, DragonLeaps.DIVE_LANDS);
+        line.endsThere(DragonLeaps.DIVE_COMMITS + 0.05f, DragonLeaps.DIVE_LANDS);
         line.landsOn(DragonLeaps.DIVE_LANDS, "dreadmaw_dive", DragonLeaps.DIVE_REACH, DragonMoves.CRUSH_DAMAGE,
                 DragonMoves.DIVE_DAMAGE, 1.6f);
         line.instant(0.10f, SOUNDS, sound(FLAP, 3f, 0.55f, "Chest"));
@@ -378,11 +381,24 @@ final class DragonMoveAssets {
         line.write(DragonMoves.DIVE);
     }
 
+    /** Awake on its perch, and off it: its flight is under way as this ends. */
+    private static void springUp(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "intro_wake", ENTRANCE_LEAVES);
+        line.then("intro_launch", 1.15f);
+        line.aims(0f);
+        line.blendOut = 0.25f;
+        line.instant(0.3f, SOUNDS, sound(GROWL, 3f, 0.65f, "Head"));
+        line.instant(ENTRANCE_LEAVES, FX, ground("wingdraft"));
+        line.instant(ENTRANCE_LEAVES, SOUNDS, sound(FLAP, 4f, 0.5f, "Chest"));
+        line.instant(2.90f, SOUNDS, sound(FLAP, 4f, 0.5f, "Chest"));
+        line.write(DragonMoves.SPRING_UP_MONTAGE, "dreadmaw_spring_up");
+    }
+
     /** Down onto the place it lives, beating its wings against the fall. */
     private static void comeDown(Map<String, String> clips) {
         Timeline line = new Timeline(clips, "come_down", 3f);
         line.aims(0f);
-        line.endsOnThem(0.40f, DragonLeaps.COME_DOWN_LANDS);
+        line.endsThere(0.40f, DragonLeaps.COME_DOWN_LANDS);
         for (float beat : new float[] {0.45f, 1.02f}) {
             line.instant(beat, SOUNDS, sound(FLAP, 2.6f, 0.55f, "Chest"));
         }
@@ -416,17 +432,59 @@ final class DragonMoveAssets {
     private static void lastFury(Map<String, String> clips) {
         Timeline line = new Timeline(clips, "intro_breath", 4.3f);
         line.aims(0f);
+        fireAtTheSky(line, 0f);
+        line.write(DragonMoves.LAST_FURY_MONTAGE, "dreadmaw_last_fury");
+    }
+
+    /** Its rearing up and breathing fire at the sky, which starts at {@code from}. */
+    private static void fireAtTheSky(Timeline line, float from) {
         TimedPhotonFxNotify jet = new TimedPhotonFxNotify(fx("ascent"));
         jet.setBone("Head");
         jet.setLocationOffset(new Vector3f(DragonAssets.MOUTH));
         jet.setRotationOffset(new Vector3f(DragonAssets.MOUTH_PITCH, 0f, 0f));
-        line.state(0.15f, 2.95f, FX, jet);
-        line.instant(0.15f, SOUNDS, sound(GROWL, 3f, 0.7f, "Head"));
-        line.instant(0.95f, SOUNDS, sound(BLAST, 3f, 0.45f, "Head"));
+        line.state(from + 0.15f, from + 2.95f, FX, jet);
+        line.instant(from + 0.15f, SOUNDS, sound(GROWL, 3f, 0.7f, "Head"));
+        line.instant(from + 0.95f, SOUNDS, sound(BLAST, 3f, 0.45f, "Head"));
         for (float at = 0.95f; at < 2.8f; at += 0.45f) {
-            line.instant(at, SOUNDS, sound(FIRE, 2.4f, 0.55f, "Head"));
+            line.instant(from + at, SOUNDS, sound(FIRE, 2.4f, 0.55f, "Head"));
         }
-        line.write(DragonMoves.LAST_FURY_MONTAGE, "dreadmaw_last_fury");
+    }
+
+    // ---- its entrance, seconds into the art's one take of it
+
+    static final float ENTRANCE_SECONDS = 16.5f;
+    /** Off its perch. */
+    static final float ENTRANCE_LEAVES = 1.85f;
+    /** From round over its ground, down onto the middle of it. */
+    static final float ENTRANCE_DROPS = 9.6f;
+
+    static final float ENTRANCE_LANDS = 11f;
+    static final float ENTRANCE_REARS = 12.2f;
+    /** Each beat of its wings on the way round, measured on the model. */
+    private static final float[] ENTRANCE_BEATS = {ENTRANCE_LEAVES, 2.90f, 4.20f, 5.50f, 6.80f, 8.10f, 9.30f, 10.60f};
+
+    /**
+     * The whole of its entrance but for who watches it ({@link DragonStage}): awake, up and round, down, and fire at the
+     * sky. It is heard from all over its ground.
+     */
+    private static void entrance(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "intro", ENTRANCE_SECONDS);
+        line.aims(0f);
+        line.endsThere(ENTRANCE_DROPS, ENTRANCE_LANDS);
+        line.instant(0.10f, SOUNDS, sound("minecraft:entity.ravager.ambient", 3f, 0.5f, "Head"));
+        line.instant(0.95f, SOUNDS, sound(STEP, 3f, 0.5f, "Chest"));
+        line.instant(1.25f, SOUNDS, sound(GROWL, 4f, 0.75f, "Head"));
+        line.instant(ENTRANCE_LEAVES, FX, ground("wingdraft", 1.2f));
+        for (float beat : ENTRANCE_BEATS) {
+            line.instant(beat, SOUNDS, sound(FLAP, 4f, 0.5f, "Chest"));
+        }
+        line.instant(5.0f, SOUNDS, sound(GROWL, 4f, 0.65f, "Head"));
+        line.instant(ENTRANCE_DROPS + 0.1f, SOUNDS, sound("minecraft:item.elytra.flying", 1.2f, 1.5f, "Chest"));
+        line.instant(ENTRANCE_LANDS, FX, landing(1.4f));
+        line.instant(ENTRANCE_LANDS, SOUNDS, sound("minecraft:entity.generic.explode", 3f, 0.55f, ""));
+        line.instant(ENTRANCE_LANDS, SOUNDS, sound(STRIKE, 3f, 0.4f, ""));
+        fireAtTheSky(line, ENTRANCE_REARS);
+        line.write(DragonMoves.ENTRANCE_MONTAGE, "dreadmaw_entrance");
     }
 
     // ---- resting, waking, dying
@@ -663,7 +721,7 @@ final class DragonMoveAssets {
         }
 
         /** Its way between the two times bent to end at {@link DragonLeaps#STRIKE}, up and down as well. */
-        void endsOnThem(float from, float to) {
+        void endsThere(float from, float to) {
             state(from, to, WARPS, new MotionWarpNotify(DragonLeaps.STRIKE).setIgnoreVertical(false));
         }
 

@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.List;
 import java.util.Map;
@@ -45,7 +46,7 @@ public final class DragonMoves {
 
     // ---- the abilities, by what they are
 
-    /** Every blow of the dragon's. */
+    /** What it does to whoever it fights: its blows, and what brings it to them or away from them. */
     public static final GameplayTag ATTACKS = GameplayTag.of(EsGameplayTags.ABILITY_ATTACK.name() + ".dreadmaw");
     /** Lying down and sleeping: what waking cuts. */
     public static final GameplayTag RESTS = GameplayTag.of("ability.dreadmaw.rest");
@@ -59,6 +60,8 @@ public final class DragonMoves {
     public static final GameplayTag MOVES = GameplayTag.of("ability.dreadmaw.move");
     /** Up into the air with nobody left to fight, to fly home. */
     public static final GameplayTag LEAVE = GameplayTag.of(MOVES.name() + ".leave");
+    /** Awake and off its perch in one. */
+    public static final GameplayTag SPRING_UP = GameplayTag.of(MOVES.name() + ".spring_up");
     /** Out of the air onto the place it lives. */
     public static final GameplayTag COME_DOWN = GameplayTag.of(MOVES.name() + ".come_down");
     /** Its head struck time and again: whatever it was doing is over. */
@@ -170,6 +173,7 @@ public final class DragonMoves {
     public static final String WAKE_ID = NS + ":dreadmaw_wake";
     public static final String DEATH_ID = NS + ":dreadmaw_death";
     public static final String LEAVE_ID = NS + ":dreadmaw_leave";
+    public static final String SPRING_UP_ID = NS + ":dreadmaw_spring_up";
     public static final String COME_DOWN_ID = NS + ":dreadmaw_come_down";
     public static final String RECOIL_ID = NS + ":dreadmaw_recoil";
     public static final String FIRST_FURY_ID = NS + ":dreadmaw_first_fury";
@@ -177,17 +181,21 @@ public final class DragonMoves {
 
     /** Everything it is granted besides its attacks. */
     public static final List<String> OTHER_IDS = List.of(
-            LIE_DOWN_ID, SLEEP_ID, WAKE_ID, DEATH_ID, LEAVE_ID, COME_DOWN_ID, RECOIL_ID, FIRST_FURY_ID, LAST_FURY_ID);
+            LIE_DOWN_ID, SLEEP_ID, WAKE_ID, DEATH_ID, LEAVE_ID, SPRING_UP_ID, COME_DOWN_ID, RECOIL_ID, FIRST_FURY_ID,
+            LAST_FURY_ID);
 
     // ---- the files
 
     public static final String REST_MONTAGE = montage("rest");
     public static final String WAKE_MONTAGE = montage("wake");
     public static final String DEATH_MONTAGE = montage("death");
+    public static final String SPRING_UP_MONTAGE = montage("spring_up");
     public static final String COME_DOWN_MONTAGE = montage("come_down");
     public static final String RECOIL_MONTAGE = montage("recoil");
     public static final String FIRST_FURY_MONTAGE = montage("first_fury");
     public static final String LAST_FURY_MONTAGE = montage("last_fury");
+    /** Played by its entrance's sequence ({@link DragonEntrance}), and by none of its abilities. */
+    public static final String ENTRANCE_MONTAGE = montage("entrance");
     /** A blow's damage: the number its window hands over. */
     public static final String DAMAGE = BladeMoves.ref("ability/dreadmaw_damage.es_effect.nbt");
     /** The fire's: a guard does not stop it. */
@@ -262,6 +270,7 @@ public final class DragonMoves {
         GameplayAbilities.register(WAKE_ID, acting(WAKE), () -> new Montaged(WAKE_MONTAGE));
         GameplayAbilities.register(DEATH_ID, death(), Death::new);
         GameplayAbilities.register(LEAVE_ID, acting(LEAVE), DragonLeaps::takeOff);
+        GameplayAbilities.register(SPRING_UP_ID, acting(SPRING_UP), DragonLeaps::springUp);
         GameplayAbilities.register(COME_DOWN_ID, acting(COME_DOWN), DragonLeaps::comeDown);
         GameplayAbilities.register(RECOIL_ID, recoil(), () -> new Montaged(RECOIL_MONTAGE));
         GameplayAbilities.register(FIRST_FURY_ID, fury(FIRST_FURY, FIRST_FURIOUS),
@@ -458,10 +467,15 @@ public final class DragonMoves {
 
         @Override
         public void onActivate(AbilityActivation run) {
-            CharacterMovementComponent mover = run.system().hostEntity() == null
-                    ? null
-                    : ESEntityRuntime.find(run.system().hostEntity(), CharacterMovementComponent.class);
-            boolean falls = mover != null && mover.isAirborne();
+            LivingEntity self = run.system().hostEntity() instanceof LivingEntity living ? living : null;
+            CharacterMovementComponent mover =
+                    self == null ? null : ESEntityRuntime.find(self, CharacterMovementComponent.class);
+            StateTreeComponent brain = self == null ? null : ESEntityRuntime.find(self, StateTreeComponent.class);
+            if (brain != null) {
+                brain.stopLogic("it is dead");
+            }
+            // about to leap it is on its wings before its feet leave the ground
+            boolean falls = mover != null && mover.isAirborne() && !DragonLeaps.hasFloor(self, self.position(), 1);
             // the run ends a tick before the body goes: faded out with it, the body would start to rise
             run.beginTask(montageTask(run, DEATH_MONTAGE, falls ? SECTION_FALL : SECTION_DIE, false));
             if (!falls) {

@@ -20,7 +20,9 @@ import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
+import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
@@ -99,6 +101,8 @@ public class DragonAssetsScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         s.step("make the dragon's files", ctx -> ctx.log("takes " + DragonAssets.build().clips().keySet()));
         s.check("the prefab is a file", ctx -> PrefabLoader.fileFor(DragonMoves.DREADMAW).isFile());
+        s.server("make the scene's file, of the prefab as it is now", sc -> DragonStage.buildScene(sc.level()));
+        s.check("the scene is a file", ctx -> SceneLoader.fileFor(CinderfallExample.SCENE).isFile());
 
         s.setGameMode(GameType.CREATIVE).server("a wide floor high up, and the dragon by the command", sc -> {
             BlockPos start = sc.player().blockPosition();

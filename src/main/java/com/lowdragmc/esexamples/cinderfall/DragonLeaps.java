@@ -1,21 +1,26 @@
 package com.lowdragmc.esexamples.cinderfall;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShakes;
+import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
@@ -70,6 +75,11 @@ public final class DragonLeaps {
     /** Up or down. */
     private static final float POUNCE_CLIMBS = 3f;
 
+    /** So far back a leap back takes it, the take's own way, and so far under it there there has to be a floor. */
+    private static final float LEAP_BACK_FAR = 10.4f;
+
+    private static final double FOOTING = 3;
+
     private static final float DIVE_LEAST = 5f;
     private static final float DIVE_MOST = 26f;
     /** How much of the way they would make till then it leads them by. */
@@ -105,29 +115,50 @@ public final class DragonLeaps {
         }
     }
 
+    /** Whether there is floor under {@code at}, the blocks' or a model's, no more than {@code within} down. */
+    static boolean hasFloor(LivingEntity self, Vec3 at, double within) {
+        return self.level().getFluidState(BlockPos.containing(at)).isEmpty()
+                && Collision.trace(self.level(), at.add(0, 0.5, 0), at.subtract(0, within, 0))
+                        .byObjectTypes(CollisionChannels.WORLD_ID)
+                        .ignore(self)
+                        .test();
+    }
+
+    /** Whether a leap back ends on its own ground, and on a floor. */
+    private static boolean hasRoomBehind(LivingEntity self) {
+        Vec3 to = self.position().subtract(Vec3.directionFromRotation(0f, self.yBodyRot).scale(LEAP_BACK_FAR));
+        LairComponent lair = ESEntityRuntime.find(self, LairComponent.class);
+        return (lair == null || lair.within(to, 0f).equals(to)) && hasFloor(self, to, FOOTING);
+    }
+
     static GameplayAbility pounce() {
-        return new Leap(DragonMoves.POUNCE.montage(), POUNCE_COMMITS,
+        return new Leap(DragonMoves.POUNCE.montage(), null, POUNCE_COMMITS,
                 (self, prey) -> level(self, onto(
-                        self, prey, POUNCE_LANDS - POUNCE_COMMITS, POUNCE_LEAST, POUNCE_MOST)),
+                        self, prey, POUNCE_LANDS - POUNCE_COMMITS, POUNCE_LEAST, POUNCE_MOST, POUNCE_LEAST)),
                 null, POUNCE_LANDS, 0.7f);
     }
 
     static GameplayAbility leapBack() {
-        return new Leap(DragonMoves.LEAP_BACK.montage(), 0f, null, null, LEAP_BACK_LANDS, 0.35f);
+        return new Leap(DragonMoves.LEAP_BACK.montage(), DragonLeaps::hasRoomBehind, 0f, null, null, LEAP_BACK_LANDS, 0.35f);
     }
 
     static GameplayAbility takeOff() {
-        return new Leap(DragonMoves.TAKE_OFF.montage(), 0f, null, null, 0f, 0f);
+        return new Leap(DragonMoves.TAKE_OFF.montage(), null, 0f, null, null, 0f, 0f);
+    }
+
+    /** Asleep up on its perch one moment, off it the next. */
+    static GameplayAbility springUp() {
+        return new Leap(DragonMoves.SPRING_UP_MONTAGE, null, 0f, null, null, 0f, 0f);
     }
 
     static GameplayAbility dive() {
-        return new Leap(DragonMoves.DIVE.montage(), DIVE_COMMITS,
-                (self, prey) -> onto(self, prey, DIVE_LANDS - DIVE_COMMITS, DIVE_LEAST, DIVE_MOST),
+        return new Leap(DragonMoves.DIVE.montage(), null, DIVE_COMMITS,
+                (self, prey) -> onto(self, prey, DIVE_LANDS - DIVE_COMMITS, DIVE_LEAST, DIVE_MOST, 0f),
                 DIVE_CUE, DIVE_LANDS, 1.2f);
     }
 
     static GameplayAbility comeDown() {
-        return new Leap(DragonMoves.COME_DOWN_MONTAGE, 0f, DragonLeaps::home, null, COME_DOWN_LANDS, 0.35f);
+        return new Leap(DragonMoves.COME_DOWN_MONTAGE, null, 0f, DragonLeaps::home, null, COME_DOWN_LANDS, 0.35f);
     }
 
     /** Where the body is to be, and the way it is to face. */
@@ -140,10 +171,13 @@ public final class DragonLeaps {
         Spot at(LivingEntity self, @Nullable LivingEntity prey);
     }
 
-    /** Its forefeet on {@code prey}, by where they are going. */
+    /**
+     * Its forefeet on {@code prey}, by where they are going, and no further out than it roams; or than {@code further}
+     * from where it is, as it may have walked out there after them.
+     */
     @Nullable
     private static Spot onto(
-            LivingEntity self, @Nullable LivingEntity prey, float seconds, float least, float most) {
+            LivingEntity self, @Nullable LivingEntity prey, float seconds, float least, float most, float further) {
         if (prey == null) {
             return null;
         }
@@ -152,6 +186,11 @@ public final class DragonLeaps {
         double far = to.length();
         Vec3 ahead = far < 1e-3 ? Vec3.directionFromRotation(0f, self.yBodyRot) : to.scale(1 / far);
         Vec3 place = self.position().add(ahead.scale(Mth.clamp(far - FOREFEET, least, most)));
+        LairComponent lair = ESEntityRuntime.find(self, LairComponent.class);
+        if (lair != null) {
+            double out = self.position().subtract(lair.centre()).horizontalDistance();
+            place = lair.within(place, (float) Math.min(0, lair.roamRadius() - out - further));
+        }
         return new Spot(new Vec3(place.x, prey.getY(), place.z), (float) Math.toDegrees(Mth.atan2(-ahead.x, ahead.z)));
     }
 
@@ -179,6 +218,7 @@ public final class DragonLeaps {
 
     /**
      * @param montage what it plays
+     * @param room    whether there is room for it from where the body is; null for anywhere
      * @param commits seconds in: where it ends is settled then, by {@code aim}
      * @param aim     null for the take's own way
      * @param mark    played on the ground its forefeet will come down on, once that is settled; null for nothing
@@ -186,8 +226,20 @@ public final class DragonLeaps {
      * @param thud    how much its landing is felt
      */
     private record Leap(
-            String montage, float commits, @Nullable Aim aim, @Nullable GameplayTag mark, float lands, float thud)
+            String montage,
+            @Nullable Predicate<LivingEntity> room,
+            float commits,
+            @Nullable Aim aim,
+            @Nullable GameplayTag mark,
+            float lands,
+            float thud)
             implements GameplayAbility {
+
+        @Override
+        public boolean canActivateAbility(AbilityActivation source, GameplayTagContainer relevantTags) {
+            LivingEntity self = host(source);
+            return room == null || self != null && room.test(self);
+        }
 
         @Override
         public void onActivate(AbilityActivation run) {

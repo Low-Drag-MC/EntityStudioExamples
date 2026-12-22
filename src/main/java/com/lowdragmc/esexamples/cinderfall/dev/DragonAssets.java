@@ -72,7 +72,7 @@ import org.joml.Vector3f;
 /**
  * Makes the dragon Dreadmaw's files: its model imported, the blueprint that stands, walks, turns and looks, and the
  * prefab, a body of its own with its colliders, its moves ({@link DragonMoveAssets}) and its brain
- * ({@link DragonBrainAssets}).
+ * ({@link DragonBrainAssets}). The scene it is part of is made after them ({@link DragonStage}).
  *
  * <p>The model, {@value #SOURCE_FILE} in {@code es/sources}, is made from the art's own by
  * {@code tools/cinderfall/build_dreadmaw.py}: its flying takes start where the body is, nine poses of the neck are added
@@ -153,6 +153,7 @@ public final class DragonAssets {
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint(clips, skeleton)));
         DragonMoveAssets.expect(DragonMoves.BLUEPRINT, blueprint);
         DragonBrainAssets.build();
+        DragonStage.buildEntrance();
         if (!PrefabLoader.write(DragonMoves.DREADMAW, prefab(source))) {
             throw new IllegalStateException("could not write the prefab " + DragonMoves.DREADMAW);
         }
@@ -386,6 +387,7 @@ public final class DragonAssets {
         LairComponent lair = new LairComponent();
         lair.setWakeRadius(WAKE_RADIUS);
         lair.setLeashRadius(LEASH_RADIUS);
+        lair.setRoamRadius(LEASH_RADIUS);
         lair.setHeight(GROUND_HEIGHT);
         root.addComponent(lair);
         AIControllerComponent controller = new AIControllerComponent();

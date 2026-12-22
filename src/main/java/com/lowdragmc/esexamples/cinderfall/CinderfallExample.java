@@ -20,6 +20,9 @@ public final class CinderfallExample {
     /** The arena: the art's scene, solid where one stands or bumps into it, its lava falls running. */
     public static final ResourceLocation ARENA = ResourceLocation.fromNamespaceAndPath(NS, "cinderfall_arena");
 
+    /** The whole of it, a scene: the arena, and the dragon asleep on its perch over it. */
+    public static final ResourceLocation SCENE = ResourceLocation.fromNamespaceAndPath(NS, "cinderfall");
+
     private CinderfallExample() {}
 
     public static void init(IEventBus modBus) {

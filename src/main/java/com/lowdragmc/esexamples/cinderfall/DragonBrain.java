@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeMoveToTask;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -40,8 +41,8 @@ import org.joml.Vector3f;
  * The State Tree nodes a beast with a lair is run by: what it knows ({@link Senses}), a move of its own done
  * ({@link UseMove}, {@link MoveReady}) and not done twice running ({@link Unrepeated}), how long it keeps at somebody
  * ({@link Flurry}), how it carries itself in a fight ({@link Stance}, {@link Prowl}) and in the air ({@link Soar},
- * {@link FlyOver}), and turning back the way it lies ({@link FaceHome}). The dragon's tree is put together of them, and
- * of the built-in ones, by {@code dev/DragonBrainAssets}.
+ * {@link FlyOver}), its entrance ({@link MakeEntrance}), and turning back the way it lies ({@link FaceHome}). The
+ * dragon's tree is put together of them, and of the built-in ones, by {@code dev/DragonBrainAssets}.
  *
  * <p>The tasks that last as long as their state do count towards its completion, though they never complete: a state none
  * of whose tasks count can be over as it begins, by what the state before it left behind (as in Unreal's).
@@ -67,6 +68,7 @@ public final class DragonBrain {
         StateTreeNodeTypes.register(NS + ":fly_over", FlyOver.class, FlyOver::new, CATEGORY);
         StateTreeNodeTypes.register(NS + ":fly_to", FlyTo.class, FlyTo::new, CATEGORY);
         StateTreeNodeTypes.register(NS + ":face_home", FaceHome.class, FaceHome::new, CATEGORY);
+        StateTreeNodeTypes.register(NS + ":make_entrance", MakeEntrance.class, MakeEntrance::new, CATEGORY);
         StateTreeNodeTypes.register(NS + ":boss_bar_shown", BossBarShown.class, BossBarShown::new, CATEGORY);
     }
 
@@ -148,6 +150,12 @@ public final class DragonBrain {
 
             @StateTreeProperty(Usage.OUTPUT)
             public float homeDistance;
+            /** At home, on its feet, and home is up over its ground: the way down is through the air. */
+            @StateTreeProperty(Usage.OUTPUT)
+            public boolean perched;
+            /** It has an entrance to make, and has not made it. */
+            @StateTreeProperty(Usage.OUTPUT)
+            public boolean entrance;
 
             boolean roused;
             /** The attack it was in the middle of last tick. */
@@ -238,10 +246,14 @@ public final class DragonBrain {
             data.home = ground.home();
             data.overHome = data.home.add(0, OVER_HOME, 0);
             data.homeDistance = (float) data.home.distanceTo(body.position());
+            data.perched = !data.flying && data.homeDistance < ON_ITS_PERCH && ground.isHomeUp();
+            data.entrance = !ground.entrance().isEmpty();
         }
 
         /** As high as its coming down starts (the take's own way). */
         private static final double OVER_HOME = 6;
+
+        private static final float ON_ITS_PERCH = 4f;
 
         private static void attacks(AbilitySystemComponent system, Data data) {
             AbilitySpec now = null;
@@ -679,6 +691,10 @@ public final class DragonBrain {
             }
             Vec3 along = way.scale(moves.modifiedMaxSpeed());
             double up = (data.target.getY() + data.over - body.getY()) * CLIMBS;
+            if (body.horizontalCollision) {
+                // up and over whatever it has flown against
+                up = Math.max(up, moves.modifiedMaxSpeed());
+            }
             nav.requestDirectMove(new Vector3f((float) along.x, (float) up, (float) along.z));
             return StateTreeRunStatus.RUNNING;
         }
@@ -713,6 +729,9 @@ public final class DragonBrain {
             int side;
         }
 
+        /** It swings so much wide of its circle. */
+        private static final float WIDE = 2.5f;
+
         @Override
         public Class<?> getInstanceDataType() {
             return Data.class;
@@ -726,12 +745,13 @@ public final class DragonBrain {
         @Override
         Vec3 way(Aloft.Data aloft, Entity body, LairComponent ground) {
             Data data = (Data) aloft;
-            Vec3 middle = ground.within(data.target.position(), data.radius);
+            float radius = Math.max(1f, Math.min(data.radius, ground.roamRadius() - WIDE));
+            Vec3 middle = ground.within(data.target.position(), radius + WIDE);
             Vec3 out = body.position().subtract(middle).multiply(1, 0, 1);
             double far = out.length();
             out = far < 1e-3 ? Vec3.directionFromRotation(0f, facing(body)) : out.scale(1 / far);
             // off its circle it slants back onto it
-            double outward = Mth.clamp((data.radius - far) / data.radius * 2, -0.95, 0.95);
+            double outward = Mth.clamp((radius - far) / radius * 2, -0.95, 0.95);
             Vec3 round = new Vec3(-out.z, 0, out.x).scale(data.side);
             return round.scale(Math.sqrt(1 - outward * outward)).add(out.scale(outward));
         }
@@ -905,6 +925,52 @@ public final class DragonBrain {
             if (ai != null) {
                 ai.clearFocus(AIControllerComponent.FOCUS_GAMEPLAY);
             }
+        }
+    }
+
+    /** Makes the one entrance its lair has for it, and is done once that has played ({@link DragonEntrance}). */
+    public static class MakeEntrance extends StateTreeTaskBase {
+
+        public static class Data {
+            @Nullable
+            SequencePlayer playing;
+        }
+
+        private transient StateTreeLinker.Handle<LairComponent> lair;
+
+        @Override
+        public Class<?> getInstanceDataType() {
+            return Data.class;
+        }
+
+        @Override
+        public boolean link(StateTreeLinker linker) {
+            lair = linker.linkExternalData(LairComponent.class);
+            return true;
+        }
+
+        @Override
+        public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+            LairComponent ground = context.getExternalData(lair);
+            SequencePlayer playing = ground == null ? null : DragonEntrance.play(ground);
+            context.getInstanceData(this, Data.class).playing = playing;
+            return playing == null ? StateTreeRunStatus.FAILED : StateTreeRunStatus.RUNNING;
+        }
+
+        /** The sequence holds the brain while it plays: this comes round again once it is over. */
+        @Override
+        public StateTreeRunStatus tick(StateTreeExecutionContext context, float deltaTime) {
+            SequencePlayer playing = context.getInstanceData(this, Data.class).playing;
+            return playing != null && !playing.isFinished() ? StateTreeRunStatus.RUNNING : StateTreeRunStatus.SUCCEEDED;
+        }
+
+        @Override
+        public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+            Data data = context.getInstanceData(this, Data.class);
+            if (data.playing != null && !data.playing.isFinished()) {
+                data.playing.stop();
+            }
+            data.playing = null;
         }
     }
 
