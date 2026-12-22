@@ -167,15 +167,15 @@ public class ArenaAssetsScenario implements UIScenario {
             var player = ctx.mc().player;
             return player.onGround() && Math.abs(player.getY() - floor.y) < 0.05;
         });
-        // where it is, not whether the server thinks it on the ground: the server's own tick of a player falls through
-        // the bodies its client stands on (MineBox3D takes the client's word on them), so there it reads as in the air
+        s.timeoutMs(5_000).waitUntilServer("the server has heard so", sc -> sc.player().onGround());
         s.timeoutMs(10_000).waitUntilServer("watch it stand there for two seconds", sc -> {
             Vec3 floor = sc.get(FLOOR);
             var player = sc.player();
             int seen = (Integer) sc.state().merge(SEEN, 1, (a, b) -> (Integer) a + (Integer) b);
-            if (Math.abs(player.getY() - floor.y) >= 0.05) {
+            if (Math.abs(player.getY() - floor.y) >= 0.05 || !player.onGround()) {
                 sc.state().merge(OFF, 1, (a, b) -> (Integer) a + (Integer) b);
-                sc.log("tick " + seen + ": feet at " + player.getY() + ", the floor at " + floor.y);
+                sc.log("tick " + seen + ": feet at " + player.getY() + ", the floor at " + floor.y + ", on the ground "
+                        + player.onGround());
             }
             return seen >= 40;
         });
