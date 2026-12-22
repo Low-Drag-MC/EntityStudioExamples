@@ -49,7 +49,7 @@ public final class AmbientFx {
 
     /** Carried up off the lake, all round the floor. */
     private static ParticleEmitter lakeEmbers() {
-        ParticleEmitter emitter = emitter("Lake embers", 2f, 260, 0f);
+        ParticleEmitter emitter = emitter("Lake embers", 1.5f, 260, 0f);
         ParticleConfig config = emitter.config;
         config.setStartLifetime(between(110, 260));
         config.setStartSize(cube(size(0.3f, 0.75f)));
@@ -66,7 +66,7 @@ public final class AmbientFx {
 
     /** A few that have drifted in over the floor. */
     private static ParticleEmitter floorEmbers() {
-        ParticleEmitter emitter = emitter("Floor embers", 1.4f, 200, 0f);
+        ParticleEmitter emitter = emitter("Floor embers", 1f, 200, 0f);
         ParticleConfig config = emitter.config;
         config.setStartLifetime(between(90, 200));
         config.setStartSize(cube(size(0.18f, 0.45f)));
@@ -79,7 +79,7 @@ public final class AmbientFx {
 
     /** Flakes of ash coming down, turning over. */
     private static ParticleEmitter ash() {
-        ParticleEmitter emitter = emitter("Ash", 2f, 280, 0f);
+        ParticleEmitter emitter = emitter("Ash", 1.4f, 280, 0f);
         ParticleConfig config = emitter.config;
         config.setStartLifetime(between(150, 280));
         config.setStartSize(cube(size(0.13f, 0.32f)));
@@ -98,7 +98,7 @@ public final class AmbientFx {
 
     /** Thrown up out of a fire some six blocks across. */
     private static ParticleEmitter sparks() {
-        ParticleEmitter emitter = emitter("Sparks", 1f, 60, 0f);
+        ParticleEmitter emitter = emitter("Sparks", 0.75f, 60, 0f);
         ParticleConfig config = emitter.config;
         config.setStartSpeed(between(1.6f, 4.2f));
         config.setStartLifetime(between(22, 60));
