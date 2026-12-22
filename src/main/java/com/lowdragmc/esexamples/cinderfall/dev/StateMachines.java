@@ -79,6 +79,18 @@ final class StateMachines {
         });
     }
 
+    /** A state playing the blend space {@code space} at its own rate, along two axes, a variable each. */
+    static NodeModel spread(
+            AnimStateMachineGraphModel states, String name, String space, String across, String up, float x, float y) {
+        return state(states, name, x, y, inner -> {
+            NodeModel player = addNode(inner, BlendSpacePlayerEditorNode.class, new Vector2f(-260, 0));
+            setOption(player, "blendSpace", space);
+            wire(inner, read(inner, across, -560, -40), "out", player, "x");
+            wire(inner, read(inner, up, -560, 80), "out", player, "y");
+            return player;
+        });
+    }
+
     private static NodeModel state(
             AnimStateMachineGraphModel states,
             String name,

@@ -1,0 +1,456 @@
+"""The dragon's moves the art has no take for, put together out of the poses of the takes it has.
+
+build_dreadmaw.py adds them to the model: a leap back, a pounce, taking off, breathing fire as it flies over somebody,
+diving on them, coming down, being hurt, falling dead out of the air, and the nine flights a body in the air is blended
+out of.
+
+Each is a Move: the wings, the tail, the neck and the rest of the body each play stretches of takes, one faded over
+another, and on top of them come the way of the root, its pitch and roll, and bends of single bones. The art's frame is
+used throughout: +Z ahead of the dragon, +X its left, +Y up; pitch is degrees nose down, bank degrees right side down.
+The takes' standing poses all have the feet in the same prints, so a move leaves the ground from one and comes back to
+it on another.
+"""
+import bisect, math
+
+from build_zuijin import node_index, parents, qconj, qmul, qnormalize, qrot, read_accessor
+
+FPS = 30
+TOES = ('Fore_Toes.L', 'Fore_Toes.R', 'Hind_Toes.L', 'Hind_Toes.R')
+HIND = TOES[2:]
+# how high the toes' joints are with the feet flat
+SOLE = 0.35
+NECK = ('Neck_01', 'Neck_02', 'Neck_03', 'Neck_04', 'Head')
+TAIL = tuple('Tail_%02d' % i for i in range(1, 11))
+LEFT, UP, AHEAD = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
+GROUPS = ('body', 'wings', 'tail', 'neck')
+
+
+def turn(axis, degrees):
+    half = math.radians(degrees) / 2
+    return tuple(c * math.sin(half) for c in axis) + (math.cos(half),)
+
+
+def smooth(u):
+    u = min(1.0, max(0.0, u))
+    return u * u * (3 - 2 * u)
+
+
+def slerp(a, b, u):
+    dot = sum(x * y for x, y in zip(a, b))
+    if dot < 0:
+        b, dot = tuple(-c for c in b), -dot
+    if dot > 0.9995:
+        return qnormalize(tuple(x + (y - x) * u for x, y in zip(a, b)))
+    angle = math.acos(dot)
+    p, q = math.sin((1 - u) * angle), math.sin(u * angle)
+    return qnormalize(tuple(p * x + q * y for x, y in zip(a, b)))
+
+
+def curve(keys, t):
+    """The value at t of (time, value) keys: a smooth curve through them that never goes past one."""
+    if t <= keys[0][0]:
+        return keys[0][1]
+    if t >= keys[-1][0]:
+        return keys[-1][1]
+    i = bisect.bisect_right([k[0] for k in keys], t) - 1
+    slopes = [(b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(keys, keys[1:])]
+
+    def tangent(k):
+        if k == 0 or k == len(keys) - 1:
+            return 0.0 if keys[k][2:] == ('flat',) else slopes[0 if k == 0 else -1]
+        a, b = slopes[k - 1], slopes[k]
+        return 0.0 if a * b <= 0 or keys[k][2:] == ('flat',) else 2 * a * b / (a + b)
+
+    (t0, v0), (t1, v1) = keys[i][:2], keys[i + 1][:2]
+    h = t1 - t0
+    u = (t - t0) / h
+    return ((1 + 2 * u) * (1 - u) ** 2 * v0 + u * (1 - u) ** 2 * h * tangent(i)
+            + u * u * (3 - 2 * u) * v1 + u * u * (u - 1) * h * tangent(i + 1))
+
+
+class Rig:
+    """The model at rest and the takes on it."""
+
+    def __init__(self, gltf, binary):
+        self.gltf, self.binary = gltf, binary
+        self.parent = parents(gltf)
+        self.names = [node.get('name', '') for node in gltf['nodes']]
+        self.root = node_index(gltf, 'Root')
+        below = {self.root}
+        self.order = [self.root]
+        for index in self.order:
+            for child in gltf['nodes'][index].get('children', ()):
+                below.add(child)
+                self.order.append(child)
+        self.rest = {i: (tuple(gltf['nodes'][i].get('translation', (0, 0, 0))),
+                         qnormalize(gltf['nodes'][i].get('rotation', (0, 0, 0, 1)))) for i in below}
+        self.takes = {}
+
+    def index(self, name):
+        return node_index(self.gltf, name)
+
+    def group(self, index):
+        name = self.names[index]
+        if name.startswith('Wing_'):
+            return 'wings'
+        if name.startswith('Tail_'):
+            return 'tail'
+        if name.startswith('Neck_') or name in ('Head', 'Eyes', 'Jaw', 'Tongue'):
+            return 'neck'
+        return 'body'
+
+    def take(self, name):
+        if name not in self.takes:
+            animation = next(a for a in self.gltf['animations'] if a['name'] == name)
+            tracks = {}
+            for channel in animation['channels']:
+                sampler = animation['samplers'][channel['sampler']]
+                times = [t[0] for t in read_accessor(self.gltf, self.binary, sampler['input'])]
+                values = read_accessor(self.gltf, self.binary, sampler['output'])
+                tracks[channel['target']['node'], channel['target']['path']] = (
+                    times, values, sampler.get('interpolation', 'LINEAR'))
+            self.takes[name] = tracks
+        return self.takes[name]
+
+    def local(self, take, index, t):
+        tracks = self.take(take)
+        place, facing = self.rest[index]
+        track = tracks.get((index, 'translation'))
+        if track:
+            place = self.sample(track, t, lambda a, b, u: tuple(x + (y - x) * u for x, y in zip(a, b)))
+        track = tracks.get((index, 'rotation'))
+        if track:
+            facing = qnormalize(self.sample(track, t, slerp))
+        return place, facing
+
+    @staticmethod
+    def sample(track, t, mix):
+        times, values, how = track
+        if t <= times[0]:
+            return values[0]
+        if t >= times[-1]:
+            return values[-1]
+        i = bisect.bisect_right(times, t) - 1
+        if how == 'STEP':
+            return values[i]
+        return mix(values[i], values[i + 1], (t - times[i]) / (times[i + 1] - times[i]))
+
+    def frame(self, facing):
+        """(heading, pitch, bank) of the root's rotation."""
+        q = qmul(facing, qconj(self.rest[self.root][1]))
+        x, y, z = qrot(q, AHEAD)
+        heading, pitch = math.degrees(math.atan2(x, z)), -math.degrees(math.asin(max(-1.0, min(1.0, y))))
+        left = qmul(qconj(turn(LEFT, pitch)), qmul(qconj(turn(UP, heading)), q))
+        return heading, pitch, math.degrees(2 * math.atan2(left[2], left[3]))
+
+
+class Move:
+    """
+    One take in the making.
+
+    plays    stretches of takes, by group: (group, from, to, take, its start, its end, the fade), later over earlier
+    bends    (bones, axis, keys): the bones turned about the axis of the dragon's own frame, each by the keyed degrees
+    ahead    keys of the root's way ahead; up, of its height, where it is not planted
+    pitch    keys of its pitch, None for the takes' own; bank, of its bank
+    planted  (from, to): the root is as high as the lowest toes stand on the ground
+    pushing  (from, to): the hind toes, pushing off, hold it where they stand along its way as well
+    grounded whether there is a ground, which no toe goes under
+    over     how high over that ground it starts: the body is up there already, so the root's way counts from there
+    """
+
+    def __init__(self, rig, name, seconds):
+        self.rig, self.name, self.seconds = rig, name, seconds
+        self.plays, self.bends, self.planted, self.pushing, self.grounded = [], [], [], None, True
+        self.over = 0.0
+        self.ahead, self.up, self.pitch, self.bank = [(0, 0.0)], [(0, 0.0)], None, [(0, 0.0)]
+
+    def play(self, start, end, take, first, last, fade=0.0, groups=GROUPS):
+        for group in groups:
+            self.plays.append((group, start, end, take, first, last, fade))
+        return self
+
+    def bend(self, bones, axis, *keys):
+        self.bends.append((bones, axis, keys))
+        return self
+
+    def pose(self, t):
+        """Every bone's place and turn against its parent's, the root's own left for the way of it."""
+        rig, pose = self.rig, {}
+        for index in rig.order:
+            group, now = rig.group(index), None
+            for part, start, end, take, first, last, fade in self.plays:
+                if part != group or t < start:
+                    continue
+                u = 1.0 if end <= start else min(1.0, (t - start) / (end - start))
+                there = rig.local(take, index, first + (last - first) * u)
+                share = 1.0 if fade <= 0 or now is None else smooth((t - start) / fade)
+                now = there if share >= 1 else (
+                    tuple(x + (y - x) * share for x, y in zip(now[0], there[0])), slerp(now[1], there[1], share))
+            pose[index] = now
+        _, pitch, _ = rig.frame(pose[rig.root][1])
+        pitch = pitch if self.pitch is None else curve(self.pitch, t)
+        tilt = qmul(turn(LEFT, pitch), turn(AHEAD, curve(self.bank, t)))
+        pose[rig.root] = ((0.0, 0.0, 0.0), qmul(tilt, rig.rest[rig.root][1]))
+        if self.bends:
+            turned = {}
+            for index in rig.order:
+                above = turned.get(rig.parent.get(index), (0.0, 0.0, 0.0, 1.0)) if index != rig.root \
+                    else (0.0, 0.0, 0.0, 1.0)
+                whole = qmul(above, pose[index][1])
+                for bones, axis, keys in self.bends:
+                    if rig.names[index] in bones:
+                        whole = qmul(turn(qrot(tilt, axis), curve(keys, t)), whole)
+                pose[index] = (pose[index][0], qnormalize(qmul(qconj(above), whole)))
+                turned[index] = whole
+        return pose
+
+    def place(self, pose, name):
+        """A bone's place in a pose."""
+        index = self.rig.index(name)
+        at = pose[index][0]
+        while index != self.rig.root:
+            index = self.rig.parent[index]
+            at = tuple(a + b for a, b in zip(pose[index][0], qrot(pose[index][1], at)))
+        return at
+
+    def frames(self):
+        """The poses by time, the root's place in them."""
+        count = round(self.seconds * FPS)
+        out, held = [], None
+        for i in range(count + 1):
+            t = i * self.seconds / count
+            pose = self.pose(t)
+            ahead, up = curve(self.ahead, t), curve(self.up, t)
+            if self.grounded:
+                standing = SOLE - min(self.place(pose, toe)[1] for toe in TOES)
+                down = any(start - 1e-6 <= t <= end + 1e-6 for start, end in self.planted)
+                up = standing if down else max(up, standing)
+            if self.pushing and self.pushing[0] - 1e-6 <= t <= self.pushing[1] + 1e-6:
+                reach = sum(self.place(pose, toe)[2] for toe in HIND) / len(HIND)
+                if held is None:
+                    held = ahead + reach
+                ahead = held - reach
+            pose[self.rig.root] = ((0.0, up - self.over, ahead), pose[self.rig.root][1])
+            out.append((t, pose))
+        return out
+
+
+def leap_back(rig):
+    move = Move(rig, 'leap_back', 2.3)
+    move.play(0, 0.1, 'combat_idle', 0, 0.1)
+    # down on its haunches with the wings up, off them, and down again where the art lands
+    body = ('body', 'neck', 'tail')
+    move.play(0, 0.40, 'intro_land', 1.44, 1.50, 0.36, body)
+    move.play(0.40, 0.66, 'intro_launch', 0.0, 0.26, 0.16, body)
+    move.play(0.66, 1.05, 'intro_launch', 0.26, 0.42, 0.05, body)
+    move.play(0.96, 1.26, 'intro_land', 1.16, 1.40, 0.26, body)
+    move.play(1.26, 2.16, 'intro_land', 1.40, 2.30, 0, body)
+    move.play(0, 0.42, 'fly', 0.95, 1.22, 0.34, ('wings',))
+    move.play(0.42, 0.84, 'fly', 1.22, 1.96 - 1.5, 0.0, ('wings',))
+    move.play(0.42, 0.52, 'fly', 1.22, 1.5, 0, ('wings',)).play(0.52, 0.80, 'fly', 0.0, 0.42, 0, ('wings',))
+    move.play(0.80, 1.16, 'fly', 0.42, 1.0, 0, ('wings',))
+    move.play(1.10, 1.26, 'intro_land', 1.30, 1.40, 0.16, ('wings',))
+    move.play(1.26, 2.16, 'intro_land', 1.40, 2.30, 0, ('wings',))
+    move.play(1.85, 2.3, 'combat_idle', 0, 0.45, 0.42)
+    move.planted, move.pushing = [(0, 0.60), (1.26, 2.3)], (0, 0.60)
+    move.ahead = [(0, 0.0), (0.60, -0.55), (0.93, -5.2), (1.26, -9.6), (1.60, -10.4, 'flat'), (2.3, -10.4)]
+    move.up = [(0.60, 0.55), (0.93, 2.7, 'flat'), (1.26, 0.0)]
+    move.pitch = [(0, 0.0), (0.40, 2.0), (0.62, -13.0), (0.95, -15.0, 'flat'), (1.26, -3.0), (1.5, 0.0, 'flat'), (2.3, 0.0)]
+    # its eyes stay on whoever it leaps from
+    move.bend(NECK, LEFT, (0, 0.0), (0.40, 2.0), (0.80, 4.0), (1.15, 2.0), (1.5, 0.0))
+    move.bend(TAIL[:6], LEFT, (0.40, 0.0), (0.80, -4.0), (1.20, 3.0), (1.7, 0.0))
+    return move
+
+
+def pounce(rig):
+    move = Move(rig, 'pounce', 2.7)
+    move.play(0, 0.1, 'combat_idle', 0, 0.1)
+    body = ('body', 'neck', 'tail')
+    move.play(0, 0.55, 'intro_land', 1.44, 1.52, 0.42, body)
+    move.play(0.62, 0.86, 'intro_launch', 0.0, 0.28, 0.14, body)
+    move.play(0.86, 1.10, 'intro_launch', 0.28, 0.45, 0.0, body)
+    move.play(1.00, 1.42, 'intro_land', 0.92, 1.36, 0.24, body)
+    move.play(1.42, 2.40, 'intro_land', 1.40, 2.35, 0.04, body)
+    move.play(0, 0.62, 'fly', 0.98, 1.25, 0.45, ('wings',))
+    move.play(0.62, 0.74, 'fly', 1.25, 1.5, 0, ('wings',)).play(0.74, 1.02, 'fly', 0.0, 0.40, 0, ('wings',))
+    move.play(1.00, 1.42, 'intro_land', 0.92, 1.36, 0.24, ('wings',))
+    move.play(1.42, 2.40, 'intro_land', 1.40, 2.35, 0.04, ('wings',))
+    move.play(2.15, 2.7, 'combat_idle', 0, 0.55, 0.5)
+    move.planted, move.pushing = [(0, 0.80), (1.42, 2.7)], (0, 0.80)
+    move.ahead = [(0, 0.0), (0.80, 0.9), (1.12, 6.0), (1.42, 10.6), (1.72, 11.6, 'flat'), (2.7, 11.6)]
+    move.up = [(0.80, 0.9), (1.10, 3.1, 'flat'), (1.42, 0.0)]
+    move.pitch = [(0, 0.0), (0.55, 4.0), (0.84, -14.0), (1.10, -2.0), (1.34, 13.0, 'flat'), (1.46, 5.0), (1.75, 0.0, 'flat'), (2.7, 0.0)]
+    move.bend(NECK, LEFT, (0, 0.0), (0.50, -3.5), (0.84, 2.0), (1.42, -2.0), (1.8, 0.0))
+    # the haunches go once from side to side before it springs
+    move.bend(('Pelvis',), UP, (0.10, 0.0), (0.28, 5.0), (0.46, -5.0), (0.62, 0.0))
+    move.bend(TAIL[:5], UP, (0.10, 0.0), (0.34, -7.0), (0.54, 7.0), (0.80, 0.0))
+    return move
+
+
+def take_off(rig):
+    move = Move(rig, 'take_off', 2.4)
+    move.play(0, 0.1, 'combat_idle', 0, 0.1)
+    body = ('body', 'neck', 'tail')
+    move.play(0, 0.50, 'intro_land', 1.44, 1.50, 0.40, body)
+    move.play(0.50, 0.78, 'intro_launch', 0.0, 0.30, 0.16, body)
+    move.play(0.78, 1.60, 'intro_launch', 0.30, 0.95, 0, body)
+    move.play(1.30, 2.4, 'fly', 0.0, 1.1, 0.55, body)
+    # two hard beats to be up, a third to go
+    move.play(0, 0.52, 'fly', 0.95, 1.22, 0.42, ('wings',))
+    move.play(0.52, 0.64, 'fly', 1.22, 1.5, 0, ('wings',)).play(0.64, 0.92, 'fly', 0.0, 0.45, 0, ('wings',))
+    move.play(0.92, 1.30, 'fly', 0.45, 1.25, 0, ('wings',))
+    move.play(1.30, 1.42, 'fly', 1.25, 1.5, 0, ('wings',)).play(1.42, 1.72, 'fly', 0.0, 0.45, 0, ('wings',))
+    move.play(1.72, 2.4, 'fly', 0.45, 1.1, 0, ('wings',))
+    move.planted, move.pushing = [(0, 0.74)], (0, 0.74)
+    move.up = [(0.74, 0.9), (1.05, 3.3), (1.60, 6.6), (2.4, 9.6)]
+    move.ahead = [(0, 0.0), (0.74, 0.5), (1.10, 1.9), (1.60, 5.0), (2.4, 11.4)]
+    move.pitch = [(0, 0.0), (0.50, 3.0), (0.80, -17.0), (1.25, -24.0, 'flat'), (1.9, -13.0), (2.4, -8.0)]
+    move.bend(NECK, LEFT, (0, 0.0), (0.45, 3.0), (0.80, -2.0), (1.3, 2.0), (2.0, 0.0))
+    return move
+
+
+def fire_run(rig):
+    """Straight on through the air, its head hung down and its jaws open: the way itself is its mover's."""
+    move = Move(rig, 'fire_run', 3.0)
+    move.grounded = False
+    legs = ('body', 'neck', 'tail')
+    move.play(0, 1.5, 'fly', 0, 1.5, 0, legs).play(1.5, 3.0, 'fly', 0, 1.5, 0, legs)
+    move.play(0, 0.8, 'fly', 0, 0.80, 0, ('wings',)).play(0.8, 1.9, 'fly', 0.80, 0.90, 0, ('wings',))
+    move.play(1.9, 2.45, 'fly', 0.90, 0.82, 0, ('wings',)).play(2.45, 3.0, 'fly', 0.82, 1.5, 0, ('wings',))
+    move.pitch = [(0, 0.0), (0.6, 4.0), (2.4, 4.0), (3.0, 0.0)]
+    # nearly straight down at first, so it starts short of whoever it flies at and runs on over them
+    move.bend(NECK, LEFT, (0, 0.0), (0.40, -4.0), (0.82, 9.5, 'flat'), (1.10, 9.5), (2.3, 4.0), (3.0, 0.0))
+    move.bend(('Jaw',), LEFT, (0.35, 0.0), (0.75, 24.0), (2.5, 24.0), (2.85, 0.0))
+    return move
+
+
+def dive(rig):
+    """From the air onto the ground ahead: it hangs a moment, folds its wings and drops."""
+    move = Move(rig, 'dive', 3.3)
+    move.play(0, 0.05, 'fly', 0.5, 0.55)
+    body = ('body', 'neck', 'tail')
+    move.play(0, 1.0, 'fly', 0.5, 1.4, 0.0, body)
+    move.play(0, 0.62, 'fly', 0.5, 1.12, 0, ('wings',)).play(0.62, 1.0, 'fly', 1.12, 1.28, 0, ('wings',))
+    move.play(0.96, 1.30, 'intro_land', 0.12, 0.46, 0.26)
+    move.play(1.30, 1.86, 'intro_land', 0.46, 1.06, 0)
+    move.play(1.86, 2.02, 'intro_land', 1.06, 1.38, 0)
+    move.play(2.02, 3.02, 'intro_land', 1.40, 2.35, 0.03)
+    move.play(2.8, 3.3, 'combat_idle', 0, 0.5, 0.45)
+    move.planted = [(2.02, 3.3)]
+    move.over = 10.0
+    move.up = [(0, 10.0), (0.55, 11.0), (1.0, 11.4, 'flat'), (1.30, 10.0), (1.60, 6.1), (1.86, 1.9), (2.02, 0.0)]
+    # out of full flight: what is left of its speed carries it on as it brakes
+    move.ahead = [(0, 0.0), (0.2, 2.3), (0.5, 4.2), (1.0, 5.2), (1.30, 7.2), (1.60, 12.0), (1.86, 16.4), (2.02, 18.4),
+                  (2.4, 19.8, 'flat'), (3.3, 19.8)]
+    move.pitch = [(0, 0.0), (0.5, -16.0), (0.95, -18.0, 'flat'), (1.28, 26.0), (1.55, 44.0, 'flat'), (1.82, 25.0), (2.02, 2.0),
+                  (2.3, 0.0, 'flat'), (3.3, 0.0)]
+    # looking down at them as it hangs there
+    move.bend(NECK, LEFT, (0, 0.0), (0.5, 9.0), (1.0, 10.0), (1.35, 0.0))
+    move.bend(('Hind_Upper.L', 'Hind_Upper.R'), LEFT, (0, 0.0), (0.5, -14.0), (1.0, -14.0), (1.3, 0.0))
+    return move
+
+
+def come_down(rig):
+    """From six blocks up straight onto its feet, beating its wings against the fall."""
+    move = Move(rig, 'come_down', 3.0)
+    move.play(0, 0.05, 'fly', 0.5, 0.55)
+    legs = ('body', 'neck', 'tail')
+    move.play(0, 1.5, 'fly', 0.5, 1.5, 0, legs)
+    move.play(1.0, 1.72, 'intro_land', 1.02, 1.38, 0.5, legs)
+    move.play(0, 0.40, 'fly', 0.5, 1.25, 0, ('wings',))
+    for beat in (0.40, 0.98):
+        move.play(beat, beat + 0.10, 'fly', 1.25, 1.5, 0, ('wings',))
+        move.play(beat + 0.10, beat + 0.34, 'fly', 0.0, 0.45, 0, ('wings',))
+        move.play(beat + 0.34, beat + 0.58, 'fly', 0.45, 1.25, 0, ('wings',))
+    move.play(1.56, 1.72, 'intro_land', 1.30, 1.38, 0.2, ('wings',))
+    move.play(1.72, 2.72, 'intro_land', 1.40, 2.35, 0.03)
+    move.play(2.5, 3.0, 'combat_idle', 0, 0.5, 0.45)
+    move.planted = [(1.72, 3.0)]
+    move.over = 6.0
+    move.up = [(0, 6.0), (0.5, 5.5), (0.98, 4.3), (1.35, 2.7), (1.6, 1.0), (1.72, 0.0)]
+    move.ahead = [(0, 0.0), (0.5, 0.35), (1.2, 0.9), (1.72, 1.1, 'flat'), (3.0, 1.1)]
+    move.pitch = [(0, 0.0), (0.45, -20.0), (1.1, -24.0, 'flat'), (1.62, -9.0), (1.85, 0.0, 'flat'), (3.0, 0.0)]
+    move.bend(NECK, LEFT, (0, 0.0), (0.5, 7.0), (1.2, 8.0), (1.8, 0.0))
+    # its tail held up off the ground
+    move.bend(TAIL[:8], LEFT, (0, 0.0), (0.5, 3.0), (1.1, 6.5), (1.5, 5.0), (1.9, 0.0))
+    move.bend(('Hind_Upper.L', 'Hind_Upper.R'), LEFT, (0, 0.0), (0.6, -30.0), (1.2, -30.0), (1.6, 0.0))
+    return move
+
+
+def recoil(rig):
+    """Struck in the head: it is thrown up and aside, and the body after it onto its haunches."""
+    move = Move(rig, 'recoil', 1.5)
+    move.play(0, 0.05, 'combat_idle', 0, 0.05)
+    move.play(0, 0.22, 'intro_land', 1.44, 1.52, 0.18, ('body', 'wings'))
+    move.play(0.22, 0.95, 'intro_land', 1.52, 2.2, 0, ('body', 'wings'))
+    move.play(0.80, 1.5, 'combat_idle', 0, 0.7, 0.6)
+    move.planted = [(0, 1.5)]
+    move.pitch = [(0, 0.0), (0.16, -9.0, 'flat'), (0.55, -3.0), (1.1, 0.0, 'flat'), (1.5, 0.0)]
+    move.bend(NECK, LEFT, (0, 0.0), (0.12, -13.0, 'flat'), (0.34, -8.0), (0.60, 3.0, 'flat'), (1.1, 0.0))
+    move.bend(NECK, UP, (0, 0.0), (0.14, -9.0, 'flat'), (0.40, 4.0), (0.62, 5.0), (1.1, 0.0))
+    move.bend(('Jaw',), LEFT, (0, 0.0), (0.10, 24.0), (0.50, 18.0), (1.0, 0.0))
+    move.bend(TAIL[:7], UP, (0.05, 0.0), (0.30, 7.0), (0.62, -6.0), (1.1, 0.0))
+    return move
+
+
+def tumble(rig):
+    """Dead in the air, over and over until the ground."""
+    move = Move(rig, 'tumble', 1.0)
+    move.grounded = False
+    move.play(0, 1.0, 'intro_land', 0.46, 0.46)
+    move.pitch = [(0, 34.0, 'flat'), (0.5, 40.0, 'flat'), (1.0, 34.0, 'flat')]
+    move.bank = [(0, -9.0, 'flat'), (0.5, 9.0, 'flat'), (1.0, -9.0, 'flat')]
+    move.bend(TAIL, UP, (0, 3.0, 'flat'), (0.5, -3.0, 'flat'), (1.0, 3.0, 'flat'))
+    return move
+
+
+CLIMB, BANK = 24.0, 36.0
+FLIGHT_SECONDS = 3.0
+
+
+def flight(rig, name, climb, bank):
+    """
+    Three seconds of flight, over and over: beating its wings twice as it climbs, once and then gliding on the level,
+    gliding all the way down; leaned over and bent into the turn it is in.
+    """
+    move = Move(rig, name, FLIGHT_SECONDS)
+    move.grounded = False
+    legs = ('body', 'neck', 'tail')
+    if climb > 0:
+        move.play(0, 1.5, 'fly', 0, 1.5).play(1.5, 3.0, 'fly', 0, 1.5)
+    elif climb == 0:
+        move.play(0, 1.5, 'fly', 0, 1.5, 0, legs).play(1.5, 3.0, 'fly', 0, 1.5, 0, legs)
+        move.play(0, 0.8, 'fly', 0, 0.80, 0, ('wings',)).play(0.8, 1.7, 'fly', 0.80, 0.90, 0, ('wings',))
+        move.play(1.7, 2.35, 'fly', 0.90, 0.82, 0, ('wings',)).play(2.35, 3.0, 'fly', 0.82, 1.5, 0, ('wings',))
+    else:
+        move.play(0, 1.5, 'fly', 0, 1.5, 0, legs).play(1.5, 3.0, 'fly', 0, 1.5, 0, legs)
+        move.play(0, 1.5, 'fly', 0.84, 0.92, 0, ('wings',)).play(1.5, 3.0, 'fly', 0.92, 0.84, 0, ('wings',))
+    move.pitch = [(0, -climb * CLIMB if climb > 0 else -climb * CLIMB * 0.8), (3, -climb * CLIMB if climb > 0 else -climb * CLIMB * 0.8)]
+    move.bank = [(0, bank * BANK), (3, bank * BANK)]
+    # leaned right it turns right: its head leads and its tail trails round
+    move.bend(NECK, UP, (0, -bank * 4.5), (3, -bank * 4.5))
+    move.bend(TAIL[:8], UP, (0, bank * 4.0), (3, bank * 4.0))
+    move.bend(NECK, AHEAD, (0, -bank * 4.0), (3, -bank * 4.0))
+    return move
+
+
+FLIGHTS = {'fly_%s_%s' % (height, side): (climb, bank)
+           for height, climb in (('up', 1), ('level', 0), ('down', -1))
+           for side, bank in (('left', -1), ('ahead', 0), ('right', 1))}
+
+
+def moves(gltf, binary):
+    rig = Rig(gltf, binary)
+    made = [make(rig) for make in (leap_back, pounce, take_off, fire_run, dive, come_down, recoil, tumble)]
+    return made + [flight(rig, name, *way) for name, way in FLIGHTS.items()]
+
+
+def slip(move, frames):
+    """How far a foot slides over the ground it stands on, blocks."""
+    worst = 0.0
+    for start, end in move.planted:
+        for toe in TOES:
+            stood = [at for at in (move.place(pose, toe) for t, pose in frames if start <= t <= end) 
+                     if at[1] + move.over < SOLE + 0.06]
+            worst = max([worst] + [math.dist((at[0], at[2]), (stood[0][0], stood[0][2])) for at in stood])
+    return worst

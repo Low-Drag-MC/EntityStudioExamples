@@ -33,6 +33,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -82,6 +83,10 @@ public class DragonAssetsScenario implements UIScenario {
 
     private static final int HALF_WIDTH = 40;
 
+    /** Of its attacks, the ones that strike nobody. */
+    private static final Set<DragonMoves.Attack> HURT_NOBODY =
+            Set.of(DragonMoves.SNARL, DragonMoves.LEAP_BACK, DragonMoves.TAKE_OFF);
+
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("es_examples", "world", "cinderfall")
@@ -125,7 +130,7 @@ public class DragonAssetsScenario implements UIScenario {
         });
         s.timeoutMs(5_000).waitUntil("⭐ it wakes", ctx -> plays(ctx, DragonMoves.WAKE_MONTAGE));
         s.timeoutMs(30_000).waitUntil("⭐ and strikes", ctx -> DragonMoves.ATTACK_LIST.stream()
-                .anyMatch(attack -> attack != DragonMoves.SNARL && plays(ctx, attack.montage())));
+                .anyMatch(attack -> !HURT_NOBODY.contains(attack) && plays(ctx, attack.montage())));
 
         s.server("away from it, as far as the floor goes", sc -> goTo(sc, 38, 38));
         s.timeoutMs(45_000).waitUntil("⭐ home, lying down", ctx -> {

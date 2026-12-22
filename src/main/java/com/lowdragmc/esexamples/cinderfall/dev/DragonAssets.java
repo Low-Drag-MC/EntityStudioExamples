@@ -12,6 +12,8 @@ import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
+import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
@@ -47,6 +49,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.DreadmawAnimUpdate;
@@ -72,8 +75,8 @@ import org.joml.Vector3f;
  * ({@link DragonBrainAssets}).
  *
  * <p>The model, {@value #SOURCE_FILE} in {@code es/sources}, is made from the art's own by
- * {@code tools/cinderfall/build_dreadmaw.py}: its flying takes start where the body is, and nine poses of the neck are
- * added for it to look round with.
+ * {@code tools/cinderfall/build_dreadmaw.py}: its flying takes start where the body is, nine poses of the neck are added
+ * for it to look round with, and its leaps, its dive and its flights ({@code dreadmaw_moves.py}).
  *
  * <p>Places on its bones are in the bones' own space, as the art has them: +Y along the bone, and +Z up on the spine,
  * the neck, the head and the tail. Places on the body are in the prefab's, its front −Z: the import turns the art half
@@ -101,6 +104,12 @@ public final class DragonAssets {
     static final float ACCELERATION = 5f;
     static final float DECELERATION = 8f;
     static final float TURNING_RATE = 45f;
+
+    /** In the air, blocks a second; it gives in to a new way over a quarter of a second, so it sweeps round. */
+    static final float FLY_SPEED = 13f;
+
+    static final float CLIMB_SPEED = 8f;
+    static final float FLIGHT_DRAG = 4f;
 
     // ---- its ground
 
@@ -137,6 +146,7 @@ public final class DragonAssets {
                 SOURCE_FILE, SOURCE_UUID, AssetFolders.fileAt(NS + "/dreadmaw.es_source.nbt"));
         Map<String, String> clips = BladeAssets.clips(source);
         String skeleton = PrefabBuilder.skeletonRefOf(source);
+        DragonFx.build();
         DragonMoveAssets.build(clips);
         String blueprint = BladeAssets.write("anim/dreadmaw.es_abp.nbt",
                 AnimationBlueprintResource.INSTANCE.getName(),
@@ -175,8 +185,8 @@ public final class DragonAssets {
     // ---- the blueprint
 
     /**
-     * Standing, walking whichever way it goes, and turning on the spot; the neck turned after whoever it looks at over
-     * all of them; then the slot its moves play in. What each reads is {@link DreadmawAnimUpdate}'s.
+     * Standing, walking whichever way it goes, turning on the spot, and flying; the neck turned after whoever it looks
+     * at over all of them; then the slot its moves play in. What each reads is {@link DreadmawAnimUpdate}'s.
      */
     static AnimationBlueprint blueprint(Map<String, String> clips, String skeleton) {
         AnimGraph main = new AnimGraph(true);
@@ -202,7 +212,14 @@ public final class DragonAssets {
                 stepping(clips, "turn_left"), DreadmawAnimUpdate.TURN_RATE, 0, -220);
         NodeModel right = StateMachines.playing(states, "TurnRight",
                 stepping(clips, "turn_right"), DreadmawAnimUpdate.TURN_RATE, 0, 220);
+        NodeModel fly = StateMachines.spread(states, "Fly", flying(clips),
+                DreadmawAnimUpdate.BANK, DreadmawAnimUpdate.CLIMB, 420, -220);
         StateMachines.entersAt(states, stand);
+        // before anything else they do: off the ground there is no walking
+        for (NodeModel from : List.of(stand, walk, left, right)) {
+            StateMachines.when(states, from, fly, DreadmawAnimUpdate.FLYING, true, 0.35f);
+        }
+        StateMachines.when(states, fly, stand, DreadmawAnimUpdate.FLYING, false, 0.35f);
         for (NodeModel from : List.of(stand, left, right)) {
             StateMachines.when(states, from, walk, DreadmawAnimUpdate.MOVING, true, 0.25f);
         }
@@ -254,6 +271,29 @@ public final class DragonAssets {
 
     private static String stepping(Map<String, String> clips, String name) {
         return writeClip("dreadmaw_" + name, noted(load(clips, name), DragonMoveAssets.footfalls(name)));
+    }
+
+    /** The nine flights: leaning into its turn by x, climbing by y. */
+    private static String flying(Map<String, String> clips) {
+        String[] across = {"left", "ahead", "right"};
+        String[] up = {"down", "level", "up"};
+        List<BlendSpace.Sample> samples = new ArrayList<>();
+        for (int x = -1; x <= 1; x++) {
+            for (int y = -1; y <= 1; y++) {
+                String name = "fly_" + up[y + 1] + "_" + across[x + 1];
+                String ref = writeClip("dreadmaw_" + name,
+                        noted(load(clips, name), DragonMoveAssets.wingbeats(up[y + 1])));
+                samples.add(new BlendSpace.Sample(ref, x, y));
+            }
+        }
+        BlendSpace space = new BlendSpace(
+                "dreadmaw_fly",
+                new BlendSpace.Axis(DreadmawAnimUpdate.BANK, -1f, 1f),
+                new BlendSpace.Axis(DreadmawAnimUpdate.CLIMB, -1f, 1f,
+                        BlendSpace.Smoothing.of(0.4f, BlendSpace.SmoothingType.EXPONENTIAL)),
+                samples);
+        return BladeAssets.write("anim/dreadmaw_fly." + BlendSpaceResource.INSTANCE.getName() + ".nbt",
+                BlendSpaceResource.INSTANCE.getName(), BlendSpaceCodec.write(space));
     }
 
     /** The nine looks as an aim offset: turned right by x, down by y, each against the pose it stands in. */
@@ -323,7 +363,13 @@ public final class DragonAssets {
         mover.settings().characterMovement().turningRate = TURNING_RATE;
         // a move turns after its target up to where it is committed: its montage's Turn Windows say till when
         mover.settings().characterMovement().allowTurnDuringRootMotion = true;
+        FlightSettings wings = mover.settings().get(FlightSettings.TYPE);
+        wings.flySpeed = FLY_SPEED;
+        wings.verticalSpeed = CLIMB_SPEED;
+        wings.drag = FLIGHT_DRAG;
         root.addComponent(mover);
+        // where a leap or a dive ends
+        root.addComponent(new MotionWarpingComponent());
         BodyShapeComponent shape = new BodyShapeComponent();
         shape.shapes().clear();
         StanceShape box = shape.standing();
@@ -346,7 +392,9 @@ public final class DragonAssets {
         controller.setTeam(EsGameplayTags.TEAM_MONSTERS);
         root.addComponent(controller);
         root.addComponent(new PathFollowingComponent());
-        root.addComponent(new NavMoverComponent());
+        NavMoverComponent navigation = new NavMoverComponent();
+        navigation.setCapability(NavCapabilities.FLY, true);
+        root.addComponent(navigation);
         StateTreeComponent brain = new StateTreeComponent();
         brain.setStateTree(DragonMoves.BRAIN);
         root.addComponent(brain);

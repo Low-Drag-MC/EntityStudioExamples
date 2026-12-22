@@ -2,9 +2,11 @@ package com.lowdragmc.esexamples.cinderfall;
 
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeConditionBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeConsiderationBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEvaluatorBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeLinker;
@@ -20,7 +22,9 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.combat.BossBarComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeMoveToTask;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -30,12 +34,17 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * The State Tree nodes a beast with a lair is run by: what it knows ({@link Senses}), a move of its own done
- * ({@link UseMove}, {@link MoveReady}), how it carries itself in a fight ({@link Stance}, {@link Prowl}) and turning
- * back the way it lies ({@link FaceHome}). The dragon's tree is put together of them, and of the built-in ones, by
- * {@code dev/DragonBrainAssets}.
+ * ({@link UseMove}, {@link MoveReady}) and not done twice running ({@link Unrepeated}), how long it keeps at somebody
+ * ({@link Flurry}), how it carries itself in a fight ({@link Stance}, {@link Prowl}) and in the air ({@link Soar},
+ * {@link FlyOver}), and turning back the way it lies ({@link FaceHome}). The dragon's tree is put together of them, and
+ * of the built-in ones, by {@code dev/DragonBrainAssets}.
+ *
+ * <p>The tasks that last as long as their state do count towards its completion, though they never complete: a state none
+ * of whose tasks count can be over as it begins, by what the state before it left behind (as in Unreal's).
  */
 public final class DragonBrain {
 
@@ -50,8 +59,13 @@ public final class DragonBrain {
         StateTreeNodeTypes.register(NS + ":lair_senses", Senses.class, Senses::new, CATEGORY);
         StateTreeNodeTypes.register(NS + ":use_move", UseMove.class, UseMove::new, CATEGORY);
         StateTreeNodeTypes.register(NS + ":move_ready", MoveReady.class, MoveReady::new, CATEGORY);
+        StateTreeNodeTypes.register(NS + ":unrepeated", Unrepeated.class, Unrepeated::new, CATEGORY);
+        StateTreeNodeTypes.register(NS + ":flurry", Flurry.class, Flurry::new, CATEGORY);
         StateTreeNodeTypes.register(NS + ":fight_stance", Stance.class, Stance::new, CATEGORY);
         StateTreeNodeTypes.register(NS + ":prowl", Prowl.class, Prowl::new, CATEGORY);
+        StateTreeNodeTypes.register(NS + ":soar", Soar.class, Soar::new, CATEGORY);
+        StateTreeNodeTypes.register(NS + ":fly_over", FlyOver.class, FlyOver::new, CATEGORY);
+        StateTreeNodeTypes.register(NS + ":fly_to", FlyTo.class, FlyTo::new, CATEGORY);
         StateTreeNodeTypes.register(NS + ":face_home", FaceHome.class, FaceHome::new, CATEGORY);
         StateTreeNodeTypes.register(NS + ":boss_bar_shown", BossBarShown.class, BossBarShown::new, CATEGORY);
     }
@@ -101,21 +115,65 @@ public final class DragonBrain {
             /** The same, whichever side. */
             @StateTreeProperty(Usage.OUTPUT)
             public float offAhead;
+            /** How far the target is over it, blocks. */
+            @StateTreeProperty(Usage.OUTPUT)
+            public float above;
             /** Doing a move of its own. */
             @StateTreeProperty(Usage.OUTPUT)
             public boolean acting;
+            /** The last of its attacks it began. */
+            @StateTreeProperty(Usage.OUTPUT)
+            public GameplayTag last = GameplayTag.NONE;
+            /** How many it has begun. */
+            @StateTreeProperty(Usage.OUTPUT)
+            public int begun;
+            /** Up in the air, by its own wings. */
+            @StateTreeProperty(Usage.OUTPUT)
+            public boolean flying;
+            /** What is left of its health, of 1. */
+            @StateTreeProperty(Usage.OUTPUT)
+            public float health = 1f;
+            /** Its tender part struck more than it bears. */
+            @StateTreeProperty(Usage.OUTPUT)
+            public boolean stung;
+            /** Seconds it takes between one attack and the next: fewer, the more it is hurt. */
+            @StateTreeProperty(Usage.OUTPUT)
+            public float breath = CALM_BREATH;
 
             @StateTreeProperty(Usage.OUTPUT)
             public Vec3 home = Vec3.ZERO;
+            /** In the air over home, from where it comes down on it. */
+            @StateTreeProperty(Usage.OUTPUT)
+            public Vec3 overHome = Vec3.ZERO;
 
             @StateTreeProperty(Usage.OUTPUT)
             public float homeDistance;
 
             boolean roused;
+            /** The attack it was in the middle of last tick. */
+            @Nullable
+            AbilitySpec attacking;
+
+            @Nullable
+            HurtPartComponent tenderPart;
         }
+
+        /** The bone whose blows count towards {@link Data#stung}; none for no such part. */
+        @Configurable(name = "es_examples_cinderfall.state_tree.tender",
+                tips = "es_examples_cinderfall.state_tree.tender.tips")
+        public String tender = "";
+
+        @Configurable(name = "es_examples_cinderfall.state_tree.bears",
+                tips = "es_examples_cinderfall.state_tree.bears.tips")
+        @ConfigNumber(range = {0, 1000}, wheel = 1)
+        public float bears = 40f;
+
+        private static final float CALM_BREATH = 0.6f;
+        private static final float FURIOUS_BREATH = 0.25f;
 
         private transient StateTreeLinker.Handle<LairComponent> lair;
         private transient StateTreeLinker.Handle<AbilitySystemComponent> abilities;
+        private transient StateTreeLinker.Handle<MovementComponent> mover;
 
         @Override
         public Class<?> getInstanceDataType() {
@@ -126,11 +184,16 @@ public final class DragonBrain {
         public boolean link(StateTreeLinker linker) {
             lair = linker.linkExternalData(LairComponent.class);
             abilities = linker.linkExternalData(AbilitySystemComponent.class);
+            mover = linker.linkExternalData(MovementComponent.class);
             return true;
         }
 
         @Override
         public void treeStart(StateTreeExecutionContext context) {
+            LairComponent ground = context.getExternalData(lair);
+            ESObject part = ground == null || tender.isEmpty() ? null : ground.owner().findByName(tender);
+            context.getInstanceData(this, Data.class).tenderPart =
+                    part == null ? null : part.getComponentInChildren(HurtPartComponent.class);
             read(context);
         }
 
@@ -157,10 +220,41 @@ public final class DragonBrain {
                 data.distance = (float) Math.sqrt(Mth.square(at.x - body.getX()) + Mth.square(at.z - body.getZ()));
                 data.bearing = bearing(body, at);
                 data.offAhead = Math.abs(data.bearing);
+                data.above = (float) (at.y - body.getY());
             }
             data.acting = system.hasTag(EsGameplayTags.STATE_ACTING);
+            attacks(system, data);
+            MovementComponent moves = context.getExternalData(mover);
+            data.flying = moves != null && moves.hasGameplayTag(MoverTags.IS_FLYING, true);
+            data.health = body instanceof LivingEntity living ? living.getHealth() / living.getMaxHealth() : 1f;
+            data.breath = Mth.lerp(data.health, FURIOUS_BREATH, CALM_BREATH);
+            if (data.tenderPart != null) {
+                AbilitySpec recoil = granted(system, DragonMoves.RECOIL);
+                if (recoil != null && recoil.isActive()) {
+                    data.tenderPart.soothe();
+                }
+                data.stung = data.tenderPart.pain() > bears;
+            }
             data.home = ground.home();
+            data.overHome = data.home.add(0, OVER_HOME, 0);
             data.homeDistance = (float) data.home.distanceTo(body.position());
+        }
+
+        /** As high as its coming down starts (the take's own way). */
+        private static final double OVER_HOME = 6;
+
+        private static void attacks(AbilitySystemComponent system, Data data) {
+            AbilitySpec now = null;
+            for (AbilitySpec spec : system.abilities()) {
+                if (spec.isActive() && spec.def().settings().assetTags().hasTag(DragonMoves.ATTACKS)) {
+                    now = spec;
+                }
+            }
+            if (now != null && now != data.attacking) {
+                data.begun++;
+                data.last = now.def().settings().assetTags().first();
+            }
+            data.attacking = now;
         }
     }
 
@@ -235,10 +329,97 @@ public final class DragonBrain {
         }
     }
 
+    /** Nothing for the attack it began last, on whichever side, and everything for any other. */
+    public static class Unrepeated extends StateTreeConsiderationBase {
+
+        public static class Data {
+            @StateTreeProperty(Usage.INPUT)
+            public GameplayTag last = GameplayTag.NONE;
+
+            @Configurable(name = "es_examples_cinderfall.state_tree.move",
+                    tips = "es_examples_cinderfall.state_tree.move.tips")
+            public GameplayTag move = GameplayTag.NONE;
+        }
+
+        @Override
+        public Class<?> getInstanceDataType() {
+            return Data.class;
+        }
+
+        @Override
+        public float getScore(StateTreeExecutionContext context) {
+            Data data = context.getInstanceData(this, Data.class);
+            return DragonMoves.sameKind(data.last, data.move) ? 0f : 1f;
+        }
+    }
+
+    /** Counts the attacks begun while its state is on, and says when that was enough: a few, as many as it takes a mind to. */
+    public static class Flurry extends StateTreeTaskBase {
+
+        public static class Data {
+            @StateTreeProperty(Usage.INPUT)
+            public int begun;
+
+            @StateTreeProperty(Usage.INPUT)
+            public boolean acting;
+
+            @Configurable(name = "es_examples_cinderfall.state_tree.least",
+                    tips = "es_examples_cinderfall.state_tree.least.tips")
+            @ConfigNumber(range = {1, 100}, wheel = 1)
+            public int least = 2;
+
+            @Configurable(name = "es_examples_cinderfall.state_tree.most",
+                    tips = "es_examples_cinderfall.state_tree.most.tips")
+            @ConfigNumber(range = {1, 100}, wheel = 1)
+            public int most = 3;
+
+            /** That many, and the last of them over. */
+            @StateTreeProperty(Usage.OUTPUT)
+            public boolean spent;
+
+            int from;
+            int wants;
+        }
+
+        private transient StateTreeLinker.Handle<LairComponent> lair;
+
+        @Override
+        public Class<?> getInstanceDataType() {
+            return Data.class;
+        }
+
+        @Override
+        public boolean link(StateTreeLinker linker) {
+            lair = linker.linkExternalData(LairComponent.class);
+            return true;
+        }
+
+        @Override
+        public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+            Data data = context.getInstanceData(this, Data.class);
+            LairComponent ground = context.getExternalData(lair);
+            Entity body = ground == null ? null : ground.hostEntity();
+            data.from = data.begun;
+            data.spent = false;
+            data.wants = body == null || data.most <= data.least
+                    ? data.least
+                    : Mth.nextInt(body.level().getRandom(), data.least, data.most);
+            return StateTreeRunStatus.RUNNING;
+        }
+
+        @Override
+        public StateTreeRunStatus tick(StateTreeExecutionContext context, float deltaTime) {
+            Data data = context.getInstanceData(this, Data.class);
+            data.spent = !data.acting && data.begun - data.from >= data.wants;
+            return StateTreeRunStatus.RUNNING;
+        }
+    }
+
     /**
      * How it stands up to the target for as long as its state is on: its head follows them, and its body turns after
      * them in steps — only once they are {@link Data#turnsBeyond} off ahead, and then until they are
-     * {@link Data#turnsWithin} — or all the while as it walks. During a move of its own the move's montage turns it.
+     * {@link Data#turnsWithin} — or all the while as it walks. During a move of its own the move's montage turns it, and
+     * in the air ({@link Data#turns} off) the way it flies.
      */
     public static class Stance extends StateTreeTaskBase {
 
@@ -246,6 +427,10 @@ public final class DragonBrain {
             @StateTreeProperty(Usage.INPUT)
             @Nullable
             public Entity target;
+
+            @Configurable(name = "es_examples_cinderfall.state_tree.turns",
+                    tips = "es_examples_cinderfall.state_tree.turns.tips")
+            public boolean turns = true;
 
             @Configurable(name = "es_examples_cinderfall.state_tree.turn_rate",
                     tips = "es_examples_cinderfall.state_tree.turn_rate.tips")
@@ -276,10 +461,6 @@ public final class DragonBrain {
         private transient StateTreeLinker.Handle<MovementComponent> mover;
         private transient StateTreeLinker.Handle<AbilitySystemComponent> abilities;
 
-        public Stance() {
-            consideredForCompletion = false;
-        }
-
         @Override
         public Class<?> getInstanceDataType() {
             return Data.class;
@@ -295,7 +476,10 @@ public final class DragonBrain {
 
         @Override
         public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
-            hold(context.getExternalData(mover), context.getInstanceData(this, Data.class), false);
+            Data data = context.getInstanceData(this, Data.class);
+            if (data.turns) {
+                hold(context.getExternalData(mover), data, false);
+            }
             return tick(context, 0f);
         }
 
@@ -311,7 +495,7 @@ public final class DragonBrain {
             }
             ai.setFocus(data.target, AIControllerComponent.FOCUS_GAMEPLAY);
             // a move's own turn windows lie over what is held here: changed under them, it would lie over theirs
-            if (data.target == null || system.hasTag(EsGameplayTags.STATE_ACTING)) {
+            if (data.target == null || !data.turns || system.hasTag(EsGameplayTags.STATE_ACTING)) {
                 return StateTreeRunStatus.RUNNING;
             }
             float off = Math.abs(bearing(body, data.target.position()));
@@ -350,8 +534,8 @@ public final class DragonBrain {
     }
 
     /**
-     * Walks round the target at the distance it is, an arc to one side, slower than it goes elsewhere: sizing them up.
-     * Its {@link Stance} keeps it facing them, so it steps sideways.
+     * Walks round the target, an arc to one side, slower than it goes elsewhere: sizing them up. Its {@link Stance} keeps
+     * it facing them, so it steps sideways.
      */
     public static class Prowl extends StateTreeMoveToTask {
 
@@ -365,10 +549,20 @@ public final class DragonBrain {
             @ConfigNumber(range = {0, 180}, wheel = 5)
             public float arc = 35f;
 
+            /** How far off them it ends up; 0 for as far as it is. */
+            @Configurable(name = "es_examples_cinderfall.state_tree.radius",
+                    tips = "es_examples_cinderfall.state_tree.radius.tips")
+            @ConfigNumber(range = {0, 256}, wheel = 0.5)
+            public float radius;
+
             int slowed = -1;
         }
 
+        /** It keeps so far inside its ground. */
+        private static final float OFF_THE_EDGE = 4f;
+
         private transient StateTreeLinker.Handle<AbilitySystemComponent> abilities;
+        private transient StateTreeLinker.Handle<LairComponent> lair;
 
         @Override
         public Class<?> getInstanceDataType() {
@@ -378,6 +572,7 @@ public final class DragonBrain {
         @Override
         public boolean link(StateTreeLinker linker) {
             abilities = linker.linkExternalData(AbilitySystemComponent.class);
+            lair = linker.linkExternalData(LairComponent.class);
             return super.link(linker);
         }
 
@@ -390,8 +585,11 @@ public final class DragonBrain {
                 return StateTreeRunStatus.FAILED;
             }
             Vec3 middle = data.around.position();
+            Vec3 off = body.position().subtract(middle).multiply(1, 0, 1);
             float turn = (body.level().getRandom().nextBoolean() ? data.arc : -data.arc) * Mth.DEG_TO_RAD;
-            data.destination = middle.add(body.position().subtract(middle).multiply(1, 0, 1).yRot(turn));
+            Vec3 to = middle.add((data.radius > 0f ? off.normalize().scale(data.radius) : off).yRot(turn));
+            LairComponent ground = context.getExternalData(lair);
+            data.destination = ground == null ? to : ground.within(to, OFF_THE_EDGE);
             data.targetActor = null;
             data.trackMovingGoal = false;
             data.allowStrafe = true;
@@ -410,6 +608,227 @@ public final class DragonBrain {
                 system.removeActiveGameplayEffect(data.slowed);
             }
             data.slowed = -1;
+            super.exitState(context, transition);
+        }
+    }
+
+    /** On its wings for as long as its state is on, facing the way it goes; which way that is, a kind of it each. */
+    public abstract static class Aloft extends StateTreeTaskBase {
+
+        public static class Data {
+            @StateTreeProperty(Usage.INPUT)
+            @Nullable
+            public Entity target;
+
+            /** Over whoever it is about, blocks. */
+            @Configurable(name = "es_examples_cinderfall.state_tree.over",
+                    tips = "es_examples_cinderfall.state_tree.over.tips")
+            @ConfigNumber(range = {0, 256}, wheel = 0.5)
+            public float over = 10f;
+
+            @Configurable(name = "es_examples_cinderfall.state_tree.turn_rate",
+                    tips = "es_examples_cinderfall.state_tree.turn_rate.tips")
+            @ConfigNumber(range = {1, 720}, wheel = 5)
+            public float turnRate = 110f;
+
+            @Nullable
+            TurnOverride held;
+        }
+
+        /** How much of the height it is off it makes up a second. */
+        private static final double CLIMBS = 1.4;
+
+        private transient StateTreeLinker.Handle<LairComponent> lair;
+        private transient StateTreeLinker.Handle<MovementComponent> mover;
+        private transient StateTreeLinker.Handle<NavMoverComponent> wings;
+
+        @Override
+        public boolean link(StateTreeLinker linker) {
+            lair = linker.linkExternalData(LairComponent.class);
+            mover = linker.linkExternalData(MovementComponent.class);
+            wings = linker.linkExternalData(NavMoverComponent.class);
+            return true;
+        }
+
+        @Override
+        public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+            Data data = context.getInstanceData(this, Data.class);
+            MovementComponent moves = context.getExternalData(mover);
+            if (moves == null || data.target == null) {
+                return StateTreeRunStatus.FAILED;
+            }
+            data.held = TurnOverride.of(TurnMode.MOVEMENT, data.turnRate);
+            moves.pushTurnOverride(data.held);
+            begin(data, moves.hostEntity());
+            return StateTreeRunStatus.RUNNING;
+        }
+
+        @Override
+        public StateTreeRunStatus tick(StateTreeExecutionContext context, float deltaTime) {
+            Data data = context.getInstanceData(this, Data.class);
+            MovementComponent moves = context.getExternalData(mover);
+            NavMoverComponent nav = context.getExternalData(wings);
+            LairComponent ground = context.getExternalData(lair);
+            Entity body = moves == null ? null : moves.hostEntity();
+            if (body == null || nav == null || ground == null || data.target == null) {
+                return StateTreeRunStatus.FAILED;
+            }
+            Vec3 way = way(data, body, ground);
+            if (way == null) {
+                return StateTreeRunStatus.SUCCEEDED;
+            }
+            Vec3 along = way.scale(moves.modifiedMaxSpeed());
+            double up = (data.target.getY() + data.over - body.getY()) * CLIMBS;
+            nav.requestDirectMove(new Vector3f((float) along.x, (float) up, (float) along.z));
+            return StateTreeRunStatus.RUNNING;
+        }
+
+        @Override
+        public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+            Data data = context.getInstanceData(this, Data.class);
+            MovementComponent moves = context.getExternalData(mover);
+            if (moves != null && data.held != null) {
+                moves.popTurnOverride(data.held);
+            }
+            data.held = null;
+        }
+
+        void begin(Data data, Entity body) {}
+
+        /** Which way now, along the ground, one long; null once it has been where it was going. */
+        @Nullable
+        abstract Vec3 way(Data data, Entity body, LairComponent ground);
+    }
+
+    /** Round the target in the air, to the side it is already going: it looks for its moment. */
+    public static class Soar extends Aloft {
+
+        public static class Data extends Aloft.Data {
+            @Configurable(name = "es_examples_cinderfall.state_tree.radius",
+                    tips = "es_examples_cinderfall.state_tree.radius.tips")
+            @ConfigNumber(range = {1, 256}, wheel = 0.5)
+            public float radius = 14f;
+
+            /** 1 with the target on its right, −1 on its left. */
+            int side;
+        }
+
+        @Override
+        public Class<?> getInstanceDataType() {
+            return Data.class;
+        }
+
+        @Override
+        void begin(Aloft.Data data, Entity body) {
+            ((Data) data).side = bearing(body, data.target.position()) >= 0f ? 1 : -1;
+        }
+
+        @Override
+        Vec3 way(Aloft.Data aloft, Entity body, LairComponent ground) {
+            Data data = (Data) aloft;
+            Vec3 middle = ground.within(data.target.position(), data.radius);
+            Vec3 out = body.position().subtract(middle).multiply(1, 0, 1);
+            double far = out.length();
+            out = far < 1e-3 ? Vec3.directionFromRotation(0f, facing(body)) : out.scale(1 / far);
+            // off its circle it slants back onto it
+            double outward = Mth.clamp((data.radius - far) / data.radius * 2, -0.95, 0.95);
+            Vec3 round = new Vec3(-out.z, 0, out.x).scale(data.side);
+            return round.scale(Math.sqrt(1 - outward * outward)).add(out.scale(outward));
+        }
+    }
+
+    /** Straight over the target and on, and is done once it is well past them. */
+    public static class FlyOver extends Aloft {
+
+        public static class Data extends Aloft.Data {
+            /** How far past them it goes on, blocks. */
+            @Configurable(name = "es_examples_cinderfall.state_tree.beyond",
+                    tips = "es_examples_cinderfall.state_tree.beyond.tips")
+            @ConfigNumber(range = {0, 256}, wheel = 0.5)
+            public float beyond = 12f;
+
+            /** The way it goes on, once they are under it. */
+            @Nullable
+            Vec3 past;
+        }
+
+        /** They are under it from here. */
+        private static final double OVERHEAD = 5;
+
+        @Override
+        public Class<?> getInstanceDataType() {
+            return Data.class;
+        }
+
+        @Override
+        void begin(Aloft.Data data, Entity body) {
+            ((Data) data).past = null;
+        }
+
+        @Override
+        @Nullable
+        Vec3 way(Aloft.Data aloft, Entity body, LairComponent ground) {
+            Data data = (Data) aloft;
+            Vec3 to = data.target.position().subtract(body.position()).multiply(1, 0, 1);
+            double far = to.length();
+            if (data.past == null) {
+                if (far > OVERHEAD) {
+                    return to.scale(1 / far);
+                }
+                data.past = Vec3.directionFromRotation(0f, facing(body));
+            }
+            return far > data.beyond && to.dot(data.past) < 0 || !ground.within(body.position(), 0f).equals(body.position())
+                    ? null
+                    : data.past;
+        }
+    }
+
+    /** Flies somewhere, facing the way it goes as in all its flight. */
+    public static class FlyTo extends StateTreeMoveToTask {
+
+        public static class Data extends StateTreeMoveToTask.Data {
+            @Configurable(name = "es_examples_cinderfall.state_tree.turn_rate",
+                    tips = "es_examples_cinderfall.state_tree.turn_rate.tips")
+            @ConfigNumber(range = {1, 720}, wheel = 5)
+            public float turnRate = 110f;
+
+            @Nullable
+            TurnOverride held;
+        }
+
+        private transient StateTreeLinker.Handle<MovementComponent> mover;
+
+        @Override
+        public Class<?> getInstanceDataType() {
+            return Data.class;
+        }
+
+        @Override
+        public boolean link(StateTreeLinker linker) {
+            mover = linker.linkExternalData(MovementComponent.class);
+            return super.link(linker);
+        }
+
+        @Override
+        public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+            Data data = context.getInstanceData(this, Data.class);
+            MovementComponent moves = context.getExternalData(mover);
+            if (moves == null) {
+                return StateTreeRunStatus.FAILED;
+            }
+            data.held = TurnOverride.of(TurnMode.MOVEMENT, data.turnRate);
+            moves.pushTurnOverride(data.held);
+            return super.enterState(context, transition);
+        }
+
+        @Override
+        public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+            Data data = context.getInstanceData(this, Data.class);
+            MovementComponent moves = context.getExternalData(mover);
+            if (moves != null && data.held != null) {
+                moves.popTurnOverride(data.held);
+            }
+            data.held = null;
             super.exitState(context, transition);
         }
     }
@@ -502,7 +921,6 @@ public final class DragonBrain {
 
         public BossBarShown() {
             shouldCallTick = false;
-            consideredForCompletion = false;
         }
 
         @Override

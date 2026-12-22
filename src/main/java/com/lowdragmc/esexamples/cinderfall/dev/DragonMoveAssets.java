@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
 import com.lowdragmc.entitystudio.core.notify.InstantNotify;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.StateNotify;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
@@ -34,10 +35,15 @@ import com.lowdragmc.entitystudio.runtime.asset.AbilitySetCodec;
 import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
 import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
 import com.lowdragmc.entitystudio.runtime.asset.MontageCodec;
+import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyCodec;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
+import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
 import com.lowdragmc.entitystudio.runtime.notify.TurnWindowNotify;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
+import com.lowdragmc.esexamples.cinderfall.DragonLeaps;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves.Attack;
 import java.util.ArrayList;
@@ -80,8 +86,13 @@ final class DragonMoveAssets {
     private DragonMoveAssets() {}
 
     static void build(Map<String, String> clips) {
-        effect(DragonMoves.DAMAGE, "dreadmaw_damage", damage(false));
-        effect(DragonMoves.FIRE_DAMAGE, "dreadmaw_fire", damage(true));
+        effect(DragonMoves.DAMAGE, "dreadmaw_damage", damage(EsGameplayTags.EFFECT_DAMAGE_PHYSICAL));
+        effect(DragonMoves.CRUSH_DAMAGE, "dreadmaw_crush",
+                damage(EsGameplayTags.EFFECT_DAMAGE_PHYSICAL, EsGameplayTags.EFFECT_DAMAGE_UNBLOCKABLE));
+        effect(DragonMoves.FIRE_DAMAGE, "dreadmaw_fire",
+                damage(EsGameplayTags.EFFECT_DAMAGE_FIRE, EsGameplayTags.EFFECT_DAMAGE_UNBLOCKABLE));
+        effect(DragonMoves.FIRST_FURY_EFFECT, "dreadmaw_first_fury", fury(DragonMoves.FIRST_FURIOUS));
+        effect(DragonMoves.LAST_FURY_EFFECT, "dreadmaw_last_fury", fury(DragonMoves.LAST_FURIOUS));
         effect(DragonMoves.REST_HEALING, "dreadmaw_rest", EffectDef.builder("")
                 .infinite()
                 .every(1f, false)
@@ -108,8 +119,7 @@ final class DragonMoveAssets {
         for (Attack attack : DragonMoves.ATTACK_LIST) {
             granted.add(new AbilitySetDef.Entry(attack.id()));
         }
-        for (String id : List.of(DragonMoves.LIE_DOWN_ID, DragonMoves.SLEEP_ID, DragonMoves.WAKE_ID,
-                DragonMoves.DEATH_ID)) {
+        for (String id : DragonMoves.OTHER_IDS) {
             granted.add(new AbilitySetDef.Entry(id));
         }
         expect(DragonMoves.ABILITIES, BladeAssets.write("ability/dreadmaw.es_ability_set.nbt", AbilitySetCodec.TYPE,
@@ -125,25 +135,46 @@ final class DragonMoveAssets {
         }
         wings(clips);
         snarl(clips);
+        pounce(clips);
+        leapBack(clips);
+        takeOff(clips);
+        fireRun(clips);
+        dive(clips);
+        comeDown(clips);
+        recoil(clips);
+        firstFury(clips);
+        lastFury(clips);
         rest(clips);
         wake(clips);
         death(clips);
+        BladeAssets.write("cue/dreadmaw_dive.es_gameplay_cue.nbt", GameplayCueNotifyCodec.TYPE,
+                GameplayCueNotifyCodec.write(GameplayCueNotifyDef.burst(DragonLeaps.DIVE_CUE, List.of(new CueParticle(
+                        fx(DragonFx.DIVE_MARK), "", false, null, null, null, null)))));
     }
 
     /** Sizing somebody up it goes at half its pace. */
     private static final float PROWLING_SPEED = 0.55f;
+    /** Each of its furies makes it so much quicker on its feet. */
+    private static final float FURIOUS_SPEED = 1.12f;
+
+    /** What stays on it from a fury on, and says it has had it. */
+    private static EffectDef fury(GameplayTag leaves) {
+        return EffectDef.builder("")
+                .infinite()
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(leaves)))
+                .modifier(EffectModifier.of(AttributeSets.MOVE_SPEED, ModOp.MULTIPLY_COMPOUND, FURIOUS_SPEED))
+                .build();
+    }
 
     // ---- damage
 
-    /** The number its window hands over ({@code data.damage}); the fire's goes through a guard. */
-    private static EffectDef damage(boolean fire) {
-        GameplayTagContainer tags = fire
-                ? GameplayTagContainer.of(EsGameplayTags.EFFECT_DAMAGE_FIRE, EsGameplayTags.EFFECT_DAMAGE_UNBLOCKABLE)
-                : GameplayTagContainer.of(EsGameplayTags.EFFECT_DAMAGE_PHYSICAL);
+    /** The number its window hands over ({@code data.damage}). */
+    private static EffectDef damage(GameplayTag... kinds) {
+        GameplayTagContainer tags = GameplayTagContainer.of(kinds);
         EffectDef.Builder builder = EffectDef.builder("")
                 .execution(DamageExecution.ID)
                 .component(new EffectComponents.AssetTags(tags));
-        if (fire) {
+        if (tags.hasTag(EsGameplayTags.EFFECT_DAMAGE_FIRE)) {
             builder.component(new EffectComponents.DamageType(StandardEffects.BURNING_DAMAGE_TYPE));
         }
         return builder.build();
@@ -217,7 +248,19 @@ final class DragonMoveAssets {
     private static void breath(Map<String, String> clips, boolean left) {
         Timeline line = new Timeline(clips, left ? "breath_sweep_LR" : "breath_sweep_RL", 6.5f);
         line.aims(1.10f);
-        AttackNotify fire = line.attack(1.80f, 4.30f, "dreadmaw_breath", DragonAssets.BREATH_VOLUME,
+        line.instant(0.20f, SOUNDS, sound(GROWL, 1.8f, 0.7f, "Head"));
+        fire(line, 1.80f, 4.30f, "dreadmaw_breath");
+        line.instant(1.80f - DRAWN_IN, FX, ground(left ? "surge_lr" : "surge_rl"));
+        line.write(left ? DragonMoves.BREATH_LEFT : DragonMoves.BREATH_RIGHT);
+    }
+
+    private static final float BURNS_FOR = 3f;
+    /** The fire's FX starts so long before the fire: it is drawn in first, then out. */
+    private static final float DRAWN_IN = 0.8f;
+
+    /** Fire out of its mouth, the mouth's own way, between the two times: burning whoever is in it, again and again. */
+    private static void fire(Timeline line, float from, float to, String name) {
+        AttackNotify fire = line.attack(from, to, name, DragonAssets.BREATH_VOLUME,
                 DragonMoves.FIRE_DAMAGE, DragonMoves.BREATH_DAMAGE);
         fire.rules().reHitSeconds(DragonMoves.BREATH_PERIOD);
         fire.actions().effect(StandardEffects.BURNING).setByCaller(EsGameplayTags.DATA_DURATION, BURNS_FOR);
@@ -225,18 +268,12 @@ final class DragonMoveAssets {
         jet.setBone("Head");
         jet.setLocationOffset(new Vector3f(DragonAssets.MOUTH));
         jet.setRotationOffset(new Vector3f(DragonAssets.MOUTH_PITCH, 0f, 0f));
-        // drawn in first, then out: one FX, from before the fire to its end, the mouth's own way
-        line.state(1.00f, 4.30f, FX, jet);
-        line.instant(1.00f, FX, ground(left ? "surge_lr" : "surge_rl"));
-        line.instant(0.20f, SOUNDS, sound(GROWL, 1.8f, 0.7f, "Head"));
-        line.instant(1.80f, SOUNDS, sound(BLAST, 2f, 0.5f, "Head"));
-        for (float at = 1.80f; at < 4.2f; at += 0.45f) {
+        line.state(from - DRAWN_IN, to, FX, jet);
+        line.instant(from, SOUNDS, sound(BLAST, 2f, 0.5f, "Head"));
+        for (float at = from; at < to - 0.1f; at += 0.45f) {
             line.instant(at, SOUNDS, sound(FIRE, 1.6f, 0.6f, "Head"));
         }
-        line.write(left ? DragonMoves.BREATH_LEFT : DragonMoves.BREATH_RIGHT);
     }
-
-    private static final float BURNS_FOR = 3f;
 
     /** The wings thrown open once: whoever is under or beside it is flung away. */
     private static void wings(Map<String, String> clips) {
@@ -270,6 +307,128 @@ final class DragonMoveAssets {
         line.write(DragonMoves.SNARL);
     }
 
+    // ---- off the ground and back ({@link DragonLeaps} says when each is in the air, and where it ends)
+
+    /** Crouched, then through the air onto them, its forefeet first. */
+    private static void pounce(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "pounce", 2.7f);
+        line.aims(DragonLeaps.POUNCE_COMMITS, LEAPING_AIM);
+        line.endsOnThem(DragonLeaps.POUNCE_LEAVES, DragonLeaps.POUNCE_LANDS);
+        line.landsOn(DragonLeaps.POUNCE_LANDS, "dreadmaw_pounce", DragonLeaps.POUNCE_REACH, DragonMoves.DAMAGE,
+                DragonMoves.POUNCE_DAMAGE, 0.9f);
+        line.instant(0.15f, SOUNDS, sound(GROWL, 1.8f, 1.15f, "Head"));
+        line.instant(DragonLeaps.POUNCE_LEAVES, FX, ground("wingdraft"));
+        line.instant(DragonLeaps.POUNCE_LEAVES, SOUNDS, sound(FLAP, 2.4f, 0.6f, "Chest"));
+        line.instant(DragonLeaps.POUNCE_LANDS, FX, landing(0.7f));
+        line.instant(DragonLeaps.POUNCE_LANDS, SOUNDS, sound(STRIKE, 2f, 0.5f, ""));
+        line.write(DragonMoves.POUNCE);
+    }
+
+    /** Degrees a second it turns after them as it gathers itself for a leap, and hanging in the air for its dive. */
+    private static final float LEAPING_AIM = 90f;
+
+    private static final float DIVING_AIM = 150f;
+
+    /** Off its hind legs and back, its eyes on them. */
+    private static void leapBack(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "leap_back", 2.3f);
+        line.aims(0.45f);
+        line.instant(0.10f, SOUNDS, sound(GROWL, 1.2f, 1.2f, "Head"));
+        line.instant(0.52f, FX, ground("wingdraft"));
+        line.instant(0.52f, SOUNDS, sound(FLAP, 2.4f, 0.6f, "Chest"));
+        line.instant(DragonLeaps.LEAP_BACK_LANDS, FX, ground("landing", 0.55f));
+        line.instant(DragonLeaps.LEAP_BACK_LANDS, SOUNDS, sound(STEP, 2f, 0.45f, ""));
+        line.write(DragonMoves.LEAP_BACK);
+    }
+
+    /** Two beats of its wings and up. Short to let go of: the flight under it is on the way already. */
+    private static void takeOff(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "take_off", 2.4f);
+        line.aims(0f);
+        line.blendOut = 0.25f;
+        line.instant(0.10f, SOUNDS, sound(GROWL, 1.8f, 0.9f, "Head"));
+        line.instant(0.62f, FX, ground("wingdraft"));
+        for (float beat : new float[] {0.62f, 1.40f}) {
+            line.instant(beat, SOUNDS, sound(FLAP, 3f, 0.5f, "Chest"));
+        }
+        line.write(DragonMoves.TAKE_OFF);
+    }
+
+    /** Fire down onto the ground ahead of it, on its way over: its mover's own way, which this leaves alone. */
+    private static void fireRun(Map<String, String> clips) {
+        Timeline line = Timeline.onItsWay(clips, "fire_run", 3f);
+        line.instant(0.05f, SOUNDS, sound(GROWL, 2f, 0.8f, "Head"));
+        fire(line, 0.85f, 2.50f, "dreadmaw_fire_run");
+        line.write(DragonMoves.FIRE_RUN);
+    }
+
+    /** It hangs there a moment, folds its wings and drops on them with all its weight. */
+    private static void dive(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "dive", 3.3f);
+        line.aims(DragonLeaps.DIVE_COMMITS, DIVING_AIM);
+        line.endsOnThem(DragonLeaps.DIVE_COMMITS + 0.05f, DragonLeaps.DIVE_LANDS);
+        line.landsOn(DragonLeaps.DIVE_LANDS, "dreadmaw_dive", DragonLeaps.DIVE_REACH, DragonMoves.CRUSH_DAMAGE,
+                DragonMoves.DIVE_DAMAGE, 1.6f);
+        line.instant(0.10f, SOUNDS, sound(FLAP, 3f, 0.55f, "Chest"));
+        line.instant(0.35f, SOUNDS, sound(GROWL, 3f, 0.7f, "Head"));
+        line.instant(1.30f, SOUNDS, sound("minecraft:item.elytra.flying", 0.7f, 1.6f, "Chest"));
+        line.instant(DragonLeaps.DIVE_LANDS, FX, landing(1.2f));
+        line.instant(DragonLeaps.DIVE_LANDS, SOUNDS, sound("minecraft:entity.generic.explode", 2.2f, 0.6f, ""));
+        line.instant(DragonLeaps.DIVE_LANDS, SOUNDS, sound(STRIKE, 2.4f, 0.4f, ""));
+        line.write(DragonMoves.DIVE);
+    }
+
+    /** Down onto the place it lives, beating its wings against the fall. */
+    private static void comeDown(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "come_down", 3f);
+        line.aims(0f);
+        line.endsOnThem(0.40f, DragonLeaps.COME_DOWN_LANDS);
+        for (float beat : new float[] {0.45f, 1.02f}) {
+            line.instant(beat, SOUNDS, sound(FLAP, 2.6f, 0.55f, "Chest"));
+        }
+        line.instant(DragonLeaps.COME_DOWN_LANDS, FX, ground("landing", 0.6f));
+        line.instant(DragonLeaps.COME_DOWN_LANDS, SOUNDS, sound(STEP, 2f, 0.45f, ""));
+        line.write(DragonMoves.COME_DOWN_MONTAGE, "dreadmaw_come_down");
+    }
+
+    // ---- hurt
+
+    private static void recoil(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "recoil", 1.5f);
+        line.aims(0f);
+        line.blendIn = 0.1f;
+        line.instant(0f, SOUNDS, sound("minecraft:entity.ender_dragon.hurt", 2.2f, 0.75f, "Head"));
+        line.instant(0.50f, SOUNDS, sound(STEP, 1.8f, 0.5f, ""));
+        line.write(DragonMoves.RECOIL_MONTAGE, "dreadmaw_recoil");
+    }
+
+    /** Its wings thrown open over it, and a roar. */
+    private static void firstFury(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "idle_mantle", 4f, 3.2f);
+        line.aims(0.8f);
+        line.instant(DragonMoves.ROARS_AT, FX, ground("wingdraft"));
+        line.instant(DragonMoves.ROARS_AT - 0.1f, SOUNDS, sound(FLAP, 3f, 0.5f, "Chest"));
+        line.instant(DragonMoves.ROARS_AT, SOUNDS, sound(GROWL, 4f, 0.6f, "Head"));
+        line.write(DragonMoves.FIRST_FURY_MONTAGE, "dreadmaw_first_fury");
+    }
+
+    /** Fire at the sky. */
+    private static void lastFury(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "intro_breath", 4.3f);
+        line.aims(0f);
+        TimedPhotonFxNotify jet = new TimedPhotonFxNotify(fx("ascent"));
+        jet.setBone("Head");
+        jet.setLocationOffset(new Vector3f(DragonAssets.MOUTH));
+        jet.setRotationOffset(new Vector3f(DragonAssets.MOUTH_PITCH, 0f, 0f));
+        line.state(0.15f, 2.95f, FX, jet);
+        line.instant(0.15f, SOUNDS, sound(GROWL, 3f, 0.7f, "Head"));
+        line.instant(0.95f, SOUNDS, sound(BLAST, 3f, 0.45f, "Head"));
+        for (float at = 0.95f; at < 2.8f; at += 0.45f) {
+            line.instant(at, SOUNDS, sound(FIRE, 2.4f, 0.55f, "Head"));
+        }
+        line.write(DragonMoves.LAST_FURY_MONTAGE, "dreadmaw_last_fury");
+    }
+
     // ---- resting, waking, dying
 
     /** Down from standing, then asleep, over and over. */
@@ -297,14 +456,18 @@ final class DragonMoveAssets {
         line.write(DragonMoves.WAKE_MONTAGE, "dreadmaw_wake");
     }
 
-    /** Held at its last pose until the body is gone. */
+    /** Killed in the air, over and over first; then held at its last pose until the body is gone. */
     private static void death(Map<String, String> clips) {
-        Timeline line = new Timeline(clips, "death", DragonMoves.DEATH_SECONDS);
+        Timeline line = new Timeline(clips, "tumble", 1f);
+        float dies = line.then("death", DragonMoves.DEATH_SECONDS);
+        line.sections.clear();
+        line.sections.add(new MontageSection(DragonMoves.SECTION_FALL, 0f, DragonMoves.SECTION_FALL));
+        line.sections.add(new MontageSection(DragonMoves.SECTION_DIE, dies));
         line.aims(0f);
         line.endsByItself = false;
-        line.instant(0.05f, SOUNDS, sound("minecraft:entity.ender_dragon.death", 1.2f, 1.1f, "Head"));
-        line.instant(1.7f, SOUNDS, sound(STEP, 2f, 0.4f, "Chest"));
-        line.instant(1.7f, FX, ground("landing"));
+        line.instant(dies + 0.05f, SOUNDS, sound("minecraft:entity.ender_dragon.death", 1.2f, 1.1f, "Head"));
+        line.instant(dies + 1.7f, SOUNDS, sound(STEP, 2f, 0.4f, "Chest"));
+        line.instant(dies + 1.7f, FX, ground("landing"));
         line.write(DragonMoves.DEATH_MONTAGE, "dreadmaw_death");
     }
 
@@ -356,6 +519,21 @@ final class DragonMoveAssets {
         return notifies.events;
     }
 
+    /** Each beat of its wings in the flight that climbs so: twice as it climbs, once on the level, none on its way down. */
+    static List<NotifyEvent> wingbeats(String climb) {
+        Notifies notifies = new Notifies();
+        float[] beats = switch (climb) {
+            case "up" -> new float[] {1.40f, 2.90f};
+            case "level" -> new float[] {2.85f};
+            default -> new float[0];
+        };
+        for (float beat : beats) {
+            notifies.instant(beat, SOUNDS, sound(FLAP, 2.4f, 0.6f, "Chest"));
+        }
+        // several of the flights make up one pose: only the one or two it is mostly made of are heard
+        return notifies.events.stream().map(beat -> beat.withTriggerWeightThreshold(0.34f)).toList();
+    }
+
     // ---- FX and sounds
 
     static String fx(String name) {
@@ -367,6 +545,19 @@ final class DragonMoveAssets {
         PlayPhotonFxNotify notify = new PlayPhotonFxNotify(fx(name));
         notify.setRotationOffset(new Vector3f(FACING_FRONT));
         notify.setAttached(false);
+        return notify;
+    }
+
+    private static PlayPhotonFxNotify ground(String name, float size) {
+        PlayPhotonFxNotify notify = ground(name);
+        notify.setScale(new Vector3f(size));
+        return notify;
+    }
+
+    /** The ground broken under its forefeet. */
+    private static PlayPhotonFxNotify landing(float size) {
+        PlayPhotonFxNotify notify = ground("landing", size);
+        notify.setLocationOffset(new Vector3f(0f, 0f, -DragonLeaps.FOREFEET));
         return notify;
     }
 
@@ -394,6 +585,7 @@ final class DragonMoveAssets {
     private static final int TURNS = 1;
     private static final int FX = 2;
     private static final int SOUNDS = 3;
+    private static final int WARPS = 4;
 
     private static class Notifies {
         final List<NotifyEvent> events = new ArrayList<>();
@@ -412,7 +604,12 @@ final class DragonMoveAssets {
         final Map<String, String> clips;
         final List<MontageSegment> segments = new ArrayList<>();
         final List<MontageSection> sections = new ArrayList<>();
+        /** Whether the body's way is the takes'. */
+        final boolean leads;
+
         boolean endsByItself = true;
+        float blendIn = BLEND_IN;
+        float blendOut = BLEND_OUT;
         float length;
 
         Timeline(Map<String, String> clips, String take, float takeLength) {
@@ -421,9 +618,19 @@ final class DragonMoveAssets {
 
         /** Only the take's first {@code used} seconds. */
         Timeline(Map<String, String> clips, String take, float takeLength, float used) {
+            this(clips, take, takeLength, used, true);
+        }
+
+        private Timeline(Map<String, String> clips, String take, float takeLength, float used, boolean leads) {
             this.clips = clips;
+            this.leads = leads;
             segment(take, takeLength, used);
             sections.add(new MontageSection(Montage.DEFAULT_SECTION, 0f));
+        }
+
+        /** One played while the body goes where its mover takes it, turned as that turns it. */
+        static Timeline onItsWay(Map<String, String> clips, String take, float takeLength) {
+            return new Timeline(clips, take, takeLength, takeLength, false);
         }
 
         /** {@code take} after what is there; when it starts. */
@@ -439,16 +646,40 @@ final class DragonMoveAssets {
                 throw new IllegalStateException(
                         "the take " + take + " lasts " + clip.duration() + " s, not " + takeLength);
             }
-            segments.add(new MontageSegment(rooted(take, clip), length, 0f, used, 1f, 1));
+            segments.add(new MontageSegment(file(take, clip, leads), length, 0f, used, 1f, 1));
             length += used;
         }
 
         /** After its target at {@link #AIMING_RATE} until {@code lock}, then as it stands. */
         void aims(float lock) {
+            aims(lock, AIMING_RATE);
+        }
+
+        void aims(float lock, float rate) {
             if (lock > 0f) {
-                state(0f, lock, TURNS, new TurnWindowNotify(TurnMode.CONTROL_ROTATION, AIMING_RATE));
+                state(0f, lock, TURNS, new TurnWindowNotify(TurnMode.CONTROL_ROTATION, rate));
             }
             state(lock, length, TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
+        }
+
+        /** Its way between the two times bent to end at {@link DragonLeaps#STRIKE}, up and down as well. */
+        void endsOnThem(float from, float to) {
+            state(from, to, WARPS, new MotionWarpNotify(DragonLeaps.STRIKE).setIgnoreVertical(false));
+        }
+
+        /** Whoever is within {@code reach} of its forefeet as they come down is struck and thrown off. */
+        void landsOn(float at, String name, float reach, String effect, float damage, float knockback) {
+            AttackNotify attack = new AttackNotify(name);
+            attack.setSourceMode(AttackNotify.SourceMode.SHAPE);
+            attack.shape().shape.kind = EsShape.Kind.SPHERE;
+            attack.shape().shape.radius = reach;
+            attack.shape().offset = new Vector3f(0f, 0.5f, -DragonLeaps.FOREFEET);
+            attack.actions()
+                    .effect(effect)
+                    .setByCaller(EsGameplayTags.DATA_DAMAGE, damage)
+                    .effect(StandardEffects.KNOCKBACK)
+                    .setByCaller(EsGameplayTags.DATA_KNOCKBACK, knockback);
+            state(at - 0.03f, at + 0.09f, ATTACKS, attack);
         }
 
         /** What the colliders under the object {@code under} sweep through between the two times is struck. */
@@ -474,8 +705,8 @@ final class DragonMoveAssets {
                     Montage.DEFAULT_GROUP,
                     List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                     sections,
-                    new MontageBlend(BLEND_IN, AlphaBlendOption.CUBIC, ""),
-                    new MontageBlend(BLEND_OUT, AlphaBlendOption.CUBIC, ""),
+                    new MontageBlend(blendIn, AlphaBlendOption.CUBIC, ""),
+                    new MontageBlend(blendOut, AlphaBlendOption.CUBIC, ""),
                     -1f,
                     endsByItself,
                     "",
@@ -492,11 +723,11 @@ final class DragonMoveAssets {
     }
 
     /**
-     * The take as a clip of its own that offers its travel as movement: none of these goes anywhere, so a move holds the
+     * The take as a clip of its own. One that {@code leads} offers its travel as movement: those that go nowhere hold the
      * body where it is, whatever it was walking to.
      */
-    private static String rooted(String take, Clip clip) {
-        return DragonAssets.writeClip("dreadmaw_" + take, clip.withRootMotionEnabled(true));
+    private static String file(String take, Clip clip, boolean leads) {
+        return DragonAssets.writeClip("dreadmaw_" + take, clip.withRootMotionEnabled(leads));
     }
 
     /** The reference written, checked against the one the runtime reads it by. */

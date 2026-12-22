@@ -2,7 +2,7 @@
 
 python tools/cinderfall/build_dreadmaw.py <Dreadmaw_Weight.glb> <out.glb>
 
-Two things are changed, everything else is copied as it is:
+Three things are changed, everything else is copied as it is:
 
 - The takes that travel (the intro and its parts, asleep on the perch) are authored where they happen in the arena, the
   root starting twenty-odd blocks up on the perch. Played as root motion only what the root does after its first key
@@ -12,10 +12,12 @@ Two things are changed, everything else is copied as it is:
 - The neck has no look poses. Nine are added (look_<side>_<height>), each the rest pose with the neck and the head
   turned: the samples of an aim offset, blended on top of whatever the body plays. Each bone takes the share of the
   turn the art's own neck tracking gives it.
+- The moves the fight needs and the art has no take for are added, made of the poses it has (dreadmaw_moves.py).
 """
 import math, struct, sys
 
 from build_zuijin import node_index, parents, qconj, qmul, qnormalize, qrot, read_accessor, read_glb, write_glb
+from dreadmaw_moves import moves, slip, turn
 
 ROOT = 'Root'
 TRAVELLING = ('intro', 'intro_launch', 'intro_orbit', 'intro_land')
@@ -32,11 +34,6 @@ LOOK_SECONDS = 0.1
 def rest_turn(node):
     assert 'matrix' not in node and all(abs(s - 1) < 1e-4 for s in node.get('scale', ())), node['name']
     return qnormalize(node.get('rotation', (0, 0, 0, 1)))
-
-
-def turn(axis, degrees):
-    half = math.radians(degrees) / 2
-    return tuple(c * math.sin(half) for c in axis) + (math.cos(half),)
 
 
 def heading(q):
@@ -105,6 +102,38 @@ def looks(gltf, binary):
             gltf['animations'].append(animation)
 
 
+def add_moves(gltf, binary):
+    """The takes put together in dreadmaw_moves.py, every bone keyed at each frame; places only where they change."""
+    for move in moves(gltf, binary):
+        frames = move.frames()
+        times = append(gltf, binary, [(t,) for t, _ in frames], 'SCALAR')
+        animation = {'name': move.name, 'channels': [], 'samplers': []}
+
+        def channel(index, path, rows, kind):
+            animation['channels'].append({
+                'sampler': len(animation['samplers']), 'target': {'node': index, 'path': path}})
+            animation['samplers'].append(
+                {'input': times, 'output': append(gltf, binary, rows, kind), 'interpolation': 'LINEAR'})
+
+        for index in move.rig.order:
+            places = [pose[index][0] for _, pose in frames]
+            if any(math.dist(place, move.rig.rest[index][0]) > 1e-4 for place in places):
+                channel(index, 'translation', places, 'VEC3')
+            channel(index, 'rotation', [pose[index][1] for _, pose in frames], 'VEC4')
+        gltf['animations'].append(animation)
+        print('%-16s %.2f s, a foot slides at most %.2f' % (move.name, move.seconds, slip(move, frames)))
+
+
+def starts_at_rest(gltf, binary, animation, root):
+    """Whether the take starts with the root where the body is: anything else stays in the pose as it is played."""
+    places = [c['sampler'] for c in animation['channels']
+              if c['target']['node'] == root and c['target']['path'] == 'translation']
+    if not places:
+        return True
+    first = read_accessor(gltf, binary, animation['samplers'][places[0]]['output'])[0]
+    return math.hypot(*first) < 0.1
+
+
 def build(source, out):
     gltf, binary = read_glb(source)
     binary = bytearray(binary)
@@ -117,6 +146,9 @@ def build(source, out):
         print('%-12s root was at (%.2f, %.2f, %.2f), %.1f degrees off; ends (%.2f, %.2f, %.2f) from its start'
               % ((name,) + tuple(start) + (off,) + tuple(end)))
     looks(gltf, binary)
+    add_moves(gltf, binary)
+    astray = [a['name'] for a in gltf['animations'] if not starts_at_rest(gltf, binary, a, root)]
+    assert not astray, astray
     gltf['buffers'][0]['byteLength'] = len(binary)
     gltf['asset']['generator'] = 'EntityStudioExamples tools/cinderfall/build_dreadmaw.py'
     write_glb(out, gltf, binary)

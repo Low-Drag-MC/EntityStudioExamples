@@ -265,8 +265,11 @@ public final class DreadmawGameTest {
         });
     }
 
-    /** Somebody out of its reach it goes after for a while and then leaves be, asleep under them, until they are down. */
-    @GameTest(template = "empty", batch = "dreadmaw_pillar", timeoutTicks = 1500)
+    /**
+     * Somebody out of its reach it goes after for a while, on its wings too, and then leaves be, asleep under them, until
+     * they are down.
+     */
+    @GameTest(template = "empty", batch = "dreadmaw_pillar", timeoutTicks = 2400)
     @PrefixGameTestTemplate(false)
     public static void itGivesUpOnWhoeverItCannotReach(GameTestHelper helper) {
         Vec3 middle = floor(helper, Blocks.STONE.defaultBlockState());
@@ -285,8 +288,8 @@ public final class DreadmawGameTest {
                 return false;
             }
             if (slept[0] < 0) {
-                assertTrue(helper, "⭐ it lies down again inside 45 seconds: "
-                        + brain(dragon).getActiveStateNames(), t < 900);
+                assertTrue(helper, "⭐ it lies down again inside 90 seconds: "
+                        + brain(dragon).getActiveStateNames(), t < 1800);
                 if (lies(dragon)) {
                     assertTrue(helper, "after them for a while first, not " + t, t > 290);
                     slept[0] = t;
@@ -324,7 +327,7 @@ public final class DreadmawGameTest {
         });
     }
 
-    private static boolean lies(StudioLivingEntity dragon) {
+    static boolean lies(StudioLivingEntity dragon) {
         return AbilitySystems.of(dragon).hasTag(DragonMoves.ASLEEP);
     }
 
@@ -546,7 +549,7 @@ public final class DreadmawGameTest {
         assertTrue(helper, "the whole neck: " + turned, turned == 5);
     }
 
-    private static Villager striker(GameTestHelper helper, Vec3 middle) {
+    static Villager striker(GameTestHelper helper, Vec3 middle) {
         Villager striker = EntityType.VILLAGER.create(helper.getLevel());
         put(striker, middle, 0, 20);
         striker.setNoAi(true);
@@ -555,13 +558,13 @@ public final class DreadmawGameTest {
     }
 
     /** On its feet, and nothing of its own done from here on. */
-    private static void standsStill(StudioLivingEntity dragon) {
+    static void standsStill(StudioLivingEntity dragon) {
         brain(dragon).stopLogic("a test has it");
         AbilitySystems.of(dragon).cancelAbilitiesWithTags(GameplayTagContainer.of(DragonMoves.RESTS));
     }
 
     /** The middle of its head's collider. */
-    private static Vec3 headOf(Entity dragon) {
+    static Vec3 headOf(Entity dragon) {
         Vector3d at = collider(dragon, "Head", "hurt").owner().transform().levelPosition();
         return new Vec3(at.x, at.y, at.z);
     }
@@ -601,7 +604,7 @@ public final class DreadmawGameTest {
     // ---- the dragon and its floor
 
     /** A player who is what their game mode says: the helper's own says creative whatever it is set to. */
-    private static ServerPlayer player(GameTestHelper helper) {
+    static ServerPlayer player(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         CommonListenerCookie cookie =
                 CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), "dreadmaw-visitor"), false);
@@ -618,35 +621,35 @@ public final class DreadmawGameTest {
     }
 
     /** Somebody it fights, who can take a good deal of it. */
-    private static void canBeFought(ServerPlayer player) {
+    static void canBeFought(ServerPlayer player) {
         player.setGameMode(GameType.SURVIVAL);
         player.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
         player.setHealth(1000);
     }
 
-    private static StudioLivingEntity dragon(GameTestHelper helper, Vec3 middle) {
+    static StudioLivingEntity dragon(GameTestHelper helper, Vec3 middle) {
         StudioLivingEntity dragon = StudioEntities.spawnLiving(helper.getLevel(), DragonMoves.DREADMAW, middle,
                 new Quaternionf(), StudioEntities.Options.DEFAULT, null);
         assertTrue(helper, "the dragon, its prefab read", dragon != null);
         return dragon;
     }
 
-    private static StateTreeComponent brain(Entity dragon) {
+    static StateTreeComponent brain(Entity dragon) {
         return ESEntityRuntime.find(dragon, StateTreeComponent.class);
     }
 
     /** The montages on the body, one fading out among them, for a failure to tell. */
-    private static List<String> playing(Entity dragon) {
+    static List<String> playing(Entity dragon) {
         return ESEntityRuntime.find(dragon, AnimationBlueprintComponent.class).montages().instances().stream()
                 .map(each -> each.montage().name() + (each.isActive() ? "" : " (fading)")).toList();
     }
 
     /** The point {@code right} and {@code ahead} of the middle, {@code up} over the floor: the dragon faces north. */
-    private static Vec3 place(Vec3 middle, double right, double ahead, double up) {
+    static Vec3 place(Vec3 middle, double right, double ahead, double up) {
         return middle.add(right, up, -ahead);
     }
 
-    private static void put(Entity body, Vec3 middle, double right, double ahead) {
+    static void put(Entity body, Vec3 middle, double right, double ahead) {
         Vec3 at = place(middle, right, ahead, 0);
         body.moveTo(at.x, at.y, at.z, 0f, 0f);
     }
@@ -659,7 +662,7 @@ public final class DreadmawGameTest {
     }
 
     /** A blow of ten at a point, as a ball the size of a fist; what it cost the dragon. */
-    private static float struck(LivingEntity from, LivingEntity dragon, Vec3 at) {
+    static float struck(LivingEntity from, LivingEntity dragon, Vec3 at) {
         float before = dragon.getHealth();
         dragon.invulnerableTime = 0;
         List<Hit> hits = Attacks.by(from)
@@ -698,7 +701,7 @@ public final class DreadmawGameTest {
     private static final List<ChunkPos> KEPT = new ArrayList<>();
 
     /** A wide floor over the test's area, with every chunk of it ticking what stands there; its middle. */
-    private static Vec3 floor(GameTestHelper helper, BlockState with) {
+    static Vec3 floor(GameTestHelper helper, BlockState with) {
         CinderfallTypes.register();
         BlockPos middle = helper.absolutePos(new BlockPos(2, UP, 2));
         fill(helper, middle, with);
@@ -740,7 +743,7 @@ public final class DreadmawGameTest {
      * then takes the dragon, the {@code others} and the floor away and passes. A failed assertion takes them away too: a
      * player left behind would wake the dragon of the next test.
      */
-    private static void everyTick(
+    static void everyTick(
             GameTestHelper helper, Entity dragon, List<? extends Entity> others, Vec3 middle, IntPredicate each) {
         int[] first = {-1};
         boolean[] done = {false};

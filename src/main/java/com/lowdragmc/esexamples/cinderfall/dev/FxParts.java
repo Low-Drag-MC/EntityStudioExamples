@@ -335,7 +335,7 @@ final class FxParts {
         return top * (1 - fy) + bottom * fy;
     }
 
-    private static void white(NativeImage image, int x, int y, float alpha) {
+    static void white(NativeImage image, int x, int y, float alpha) {
         image.setPixelRGBA(x, y, Math.round(Math.clamp(alpha, 0f, 1f) * 255) << 24 | 0xFFFFFF);
     }
 }

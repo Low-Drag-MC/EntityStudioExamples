@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -36,10 +38,10 @@ public class LairComponent extends ESComponent {
     private static final int HURT_FOR = 100;
 
     /** Further from it than this, or higher or lower, nothing it does reaches them, blocks. */
-    private static final float REACH = 16f;
+    private static final float REACH = 18f;
 
     private static final float REACH_UP = 6f;
-    /** How long it goes on after somebody it cannot reach, ticks. */
+    /** How long it goes on after somebody it cannot reach, ticks; it does not give up in the air. */
     private static final int GIVES_UP_AFTER = 300;
 
     /** So much further than its ground it does not go by itself: it was put there. Blocks. */
@@ -173,6 +175,17 @@ public class LairComponent extends ESComponent {
         return x * x + z * z <= radius * radius && Math.abs(body.getY() - middle.y) <= height;
     }
 
+    /** {@code point}, or the nearest to it that is {@code margin} inside its leash, along the ground. */
+    public Vec3 within(Vec3 point, float margin) {
+        home();
+        Vec3 middle = middle();
+        Vec3 off = point.subtract(middle).multiply(1, 0, 1);
+        double most = Math.max(0f, leashRadius - margin);
+        double far = off.length();
+        return far <= most ? point : new Vec3(
+                middle.x + off.x * most / far, point.y, middle.z + off.z * most / far);
+    }
+
     /**
      * Who it fights now, on the server: a player it can hurt within its wake radius — its leash radius once it is
      * {@code awake} — or whoever hurt it last within its leash. The nearest, but it stays with the one it fights until
@@ -206,12 +219,23 @@ public class LairComponent extends ESComponent {
         }
         if (best != target || best != null && reaches(self, best)) {
             reached = self.tickCount;
-        } else if (best != null && self.tickCount - reached > GIVES_UP_AFTER) {
+        } else if (best != null && self.tickCount - reached > GIVES_UP_AFTER && !flies(self)) {
             givenUp.add(best.getUUID());
             best = null;
         }
         target = best;
         return best;
+    }
+
+    /** Whom {@link #choose} said last. */
+    @Nullable
+    public LivingEntity target() {
+        return target;
+    }
+
+    private static boolean flies(LivingEntity self) {
+        CharacterMovementComponent mover = ESEntityRuntime.find(self, CharacterMovementComponent.class);
+        return mover != null && mover.isFlying();
     }
 
     private static boolean reaches(LivingEntity self, LivingEntity other) {
