@@ -1,0 +1,244 @@
+package com.lowdragmc.esexamples.cinderfall;
+
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySelector;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+/**
+ * Where a body lives and how far it defends it: its home is where it first stood in the world, the way it first faced,
+ * kept with it in the save, and where it is put when it is carried off; its ground is a circle about {@link #centre}. It
+ * says who on that ground to fight
+ * ({@link #choose}); what the body does about them, and going home, are its State Tree's ({@link DragonBrain}).
+ */
+public class LairComponent extends ESComponent {
+
+    public static final String TYPE = CinderfallExample.NS + ":lair";
+
+    /** How much nearer another has to be than the one it fights before it turns to them, blocks. */
+    private static final float STAYS_WITH = 5f;
+    /** How much nearer somebody who has just hurt it counts as, blocks, and for how long, ticks. */
+    private static final float HURT_COUNTS = 8f;
+
+    private static final int HURT_FOR = 100;
+
+    /** Further from it than this, or higher or lower, nothing it does reaches them, blocks. */
+    private static final float REACH = 16f;
+
+    private static final float REACH_UP = 6f;
+    /** How long it goes on after somebody it cannot reach, ticks. */
+    private static final int GIVES_UP_AFTER = 300;
+
+    /** So much further than its ground it does not go by itself: it was put there. Blocks. */
+    private static final float STRAYS = 16f;
+
+    @Configurable(name = "es_examples_cinderfall.lair.centre", tips = "es_examples_cinderfall.lair.centre.tips")
+    @ConfigNumber(range = {-512, 512}, wheel = 0.5)
+    private final Vector3f centre = new Vector3f();
+
+    @Configurable(name = "es_examples_cinderfall.lair.wake_radius",
+            tips = "es_examples_cinderfall.lair.wake_radius.tips")
+    @ConfigNumber(range = {0, 256}, wheel = 1)
+    private float wakeRadius = 16f;
+
+    @Configurable(name = "es_examples_cinderfall.lair.leash_radius",
+            tips = "es_examples_cinderfall.lair.leash_radius.tips")
+    @ConfigNumber(range = {0, 256}, wheel = 1)
+    private float leashRadius = 40f;
+
+    @Configurable(name = "es_examples_cinderfall.lair.height", tips = "es_examples_cinderfall.lair.height.tips")
+    @ConfigNumber(range = {0, 256}, wheel = 1)
+    private float height = 24f;
+
+    /** Null until it has stood somewhere. */
+    @Nullable
+    private transient Vec3 home;
+
+    private transient float homeYaw;
+    /** The dimension its home is in, by id. */
+    private transient String homeIn = "";
+
+    @Nullable
+    private transient LivingEntity target;
+    /** The last tick {@link #target} was within its reach. */
+    private transient int reached;
+    /** Whom it gave up on, each until they are within its reach again. */
+    private final transient Set<UUID> givenUp = new HashSet<>();
+
+    @Override
+    public String type() {
+        return TYPE;
+    }
+
+    @Override
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
+        super.defineState(builder);
+        builder.as(LairComponent.class)
+                .custom("home", ESStateField.SAVE, LairComponent::writeHome, LairComponent::readHome);
+    }
+
+    private void writeHome(ESStateOut out) {
+        out.bool(home != null);
+        if (home != null) {
+            out.f64(home.x);
+            out.f64(home.y);
+            out.f64(home.z);
+            out.f32(homeYaw);
+            out.utf(homeIn);
+        }
+    }
+
+    private void readHome(ESStateIn in) {
+        home = in.bool() ? new Vec3(in.f64(), in.f64(), in.f64()) : null;
+        homeYaw = home == null ? 0f : in.f32();
+        homeIn = home == null ? "" : in.utf();
+    }
+
+    @Override
+    public void onDisable() {
+        target = null;
+        givenUp.clear();
+    }
+
+    /**
+     * Where it lives: where it stands now, when it lives nowhere yet, or somewhere it has been carried off from — another
+     * dimension, or further than it strays by itself. A saved one is read back a tick after its tree starts, so what
+     * this says on a body's first tick may not hold on its second.
+     */
+    public Vec3 home() {
+        Entity host = hostEntity();
+        if (host != null && (home == null || !homeIn.equals(dimension(host))
+                || !holds(host, leashRadius + STRAYS, height + STRAYS))) {
+            settle(host.position(), host.getYRot());
+        }
+        return home == null ? Vec3.ZERO : home;
+    }
+
+    private static String dimension(Entity body) {
+        return body.level().dimension().location().toString();
+    }
+
+    /** The way it faces at home, degrees. */
+    public float homeYaw() {
+        home();
+        return homeYaw;
+    }
+
+    private void settle(Vec3 place, float yaw) {
+        home = place;
+        homeYaw = yaw;
+        homeIn = dimension(hostEntity());
+        markStateDirty();
+    }
+
+    /** The middle of the ground about {@link #home}, in the level. */
+    private Vec3 middle() {
+        // the centre is in its home's own space, its front −Z
+        double yaw = Math.toRadians(homeYaw);
+        double cos = Math.cos(yaw);
+        double sin = Math.sin(yaw);
+        return home.add(-centre.x * cos + centre.z * sin, centre.y, -centre.x * sin - centre.z * cos);
+    }
+
+    public void setWakeRadius(float wakeRadius) {
+        this.wakeRadius = Math.max(0f, wakeRadius);
+    }
+
+    public void setLeashRadius(float leashRadius) {
+        this.leashRadius = Math.max(0f, leashRadius);
+    }
+
+    public void setHeight(float height) {
+        this.height = Math.max(0f, height);
+    }
+
+    /** Whether {@code body} is so near the middle of the ground, along it and over or under it. */
+    private boolean holds(Entity body, float radius, float height) {
+        Vec3 middle = middle();
+        double x = body.getX() - middle.x;
+        double z = body.getZ() - middle.z;
+        return x * x + z * z <= radius * radius && Math.abs(body.getY() - middle.y) <= height;
+    }
+
+    /**
+     * Who it fights now, on the server: a player it can hurt within its wake radius — its leash radius once it is
+     * {@code awake} — or whoever hurt it last within its leash. The nearest, but it stays with the one it fights until
+     * another is a good deal nearer, and somebody who has just hurt it counts as nearer than they are. Somebody it has
+     * not been able to reach for a while it gives up on, until it could.
+     */
+    @Nullable
+    public LivingEntity choose(boolean awake) {
+        if (!(hostEntity() instanceof LivingEntity self) || self.level().isClientSide()) {
+            return null;
+        }
+        home();
+        LivingEntity hurtBy = self.getLastHurtByMob();
+        boolean recently = hurtBy != null && self.tickCount - self.getLastHurtByMobTimestamp() <= HURT_FOR;
+        LivingEntity best = null;
+        double least = Double.MAX_VALUE;
+        for (Player player : self.level().players()) {
+            boolean follows = awake || recently && player == hurtBy;
+            if (!fights(self, player) || !holds(player, follows ? leashRadius : wakeRadius, height)) {
+                continue;
+            }
+            double far = distance(self, player, recently ? hurtBy : null);
+            if (far < least) {
+                least = far;
+                best = player;
+            }
+        }
+        if (recently && !(hurtBy instanceof Player) && fights(self, hurtBy) && holds(hurtBy, leashRadius, height)
+                && distance(self, hurtBy, hurtBy) < least) {
+            best = hurtBy;
+        }
+        if (best != target || best != null && reaches(self, best)) {
+            reached = self.tickCount;
+        } else if (best != null && self.tickCount - reached > GIVES_UP_AFTER) {
+            givenUp.add(best.getUUID());
+            best = null;
+        }
+        target = best;
+        return best;
+    }
+
+    private static boolean reaches(LivingEntity self, LivingEntity other) {
+        double x = other.getX() - self.getX();
+        double z = other.getZ() - self.getZ();
+        return x * x + z * z <= REACH * REACH && Math.abs(other.getY() - self.getY()) <= REACH_UP;
+    }
+
+    private double distance(LivingEntity self, LivingEntity other, @Nullable LivingEntity hurtBy) {
+        double far = self.distanceTo(other);
+        if (other == target) {
+            far -= STAYS_WITH;
+        }
+        return other == hurtBy ? far - HURT_COUNTS : far;
+    }
+
+    private boolean fights(LivingEntity self, @Nullable LivingEntity other) {
+        if (other == null
+                || other == self
+                || !other.isAlive()
+                || other.level() != self.level()
+                || !EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(other)) {
+            return false;
+        }
+        if (reaches(self, other)) {
+            givenUp.remove(other.getUUID());
+        }
+        return !givenUp.contains(other.getUUID());
+    }
+}

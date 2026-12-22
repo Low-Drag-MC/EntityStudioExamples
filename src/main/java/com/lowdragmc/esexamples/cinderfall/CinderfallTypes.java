@@ -12,9 +12,15 @@ public final class CinderfallTypes {
     /** The Add Component library's group for the example's weapons. */
     public static final String WEAPON_CATEGORY = CinderfallExample.NS + ".category.weapon";
 
+    /** And for what its beasts are made of. */
+    public static final String BEAST_CATEGORY = CinderfallExample.NS + ".category.beast";
+
     public static ESComponentType wielderFacing;
     public static ESComponentType groundTrail;
     public static ESComponentType groundRift;
+    public static ESComponentType lair;
+    public static ESComponentType hurtPart;
+    public static ESComponentType dreadmawNeck;
 
     private CinderfallTypes() {}
 
@@ -27,7 +33,18 @@ public final class CinderfallTypes {
                 .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
         groundRift = ESComponents.register(
                 ESComponentType.of(GroundRiftComponent.TYPE, GroundRiftComponent::new).category(WEAPON_CATEGORY));
+        lair = ESComponents.register(ESComponentType.of(LairComponent.TYPE, LairComponent::new).category(BEAST_CATEGORY));
+        hurtPart = ESComponents.register(
+                ESComponentType.of(HurtPartComponent.TYPE, HurtPartComponent::new).category(BEAST_CATEGORY));
+        // after the montages have posed it or not, before the colliders on it are put in their places
+        dreadmawNeck = ESComponents.register(
+                ESComponentType.of(DreadmawNeckComponent.TYPE, DreadmawNeckComponent::new)
+                        .category(BEAST_CATEGORY)
+                        .tickOrder((ESComponentType.TickOrder.ANIMATION + ESComponentType.TickOrder.COLLISION) / 2));
+        DragonBrain.register();
+        DreadmawAnimUpdate.register();
         // abilities are looked up by id as they are granted and started: a second registration replaces the first
         BladeMoves.register();
+        DragonMoves.register();
     }
 }

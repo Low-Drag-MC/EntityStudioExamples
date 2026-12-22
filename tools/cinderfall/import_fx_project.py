@@ -5,10 +5,10 @@ python tools/cinderfall/import_fx_project.py <project.fxproj> <assets/es_example
 The project's effect is written as fx/zuijin/<name>.fx (es_examples_cinderfall:zuijin/<name>): the project's "fx" with
 the format version it was saved at stamped on as "version", gzipped, as Export FX writes it. Each shader graph given is
 copied to shader_graph/zuijin/, and the effect's references to it are pointed there, spelled
-"file(./ldlib2/assets/es_examples_cinderfall/shader_graph/zuijin/X)" (see import_zuijin_fx.py). Any other file
+"file(./ldlib2/assets/es_examples_cinderfall/shader_graph/zuijin/X)" (see import_fxpack.py). Any other file
 reference, or a location in a namespace the example does not ship, stops the script.
 
-Run it after import_zuijin_fx.py, which writes the pack's own effects of the same names:
+Run it after import_fxpack.py, which writes the pack's own effects of the same names:
 
     python tools/cinderfall/import_fx_project.py run/ldlib2/assets/soul_ink_wrap13_gpu.fxproj \\
         src/main/resources/assets/es_examples_cinderfall soul_ink \\
@@ -17,7 +17,7 @@ Run it after import_zuijin_fx.py, which writes the pack's own effects of the sam
 import gzip, io, re, struct, sys
 from pathlib import Path
 
-from import_zuijin_fx import NS, read_exact, read_name, read_payload, write_payload, strings
+from import_fxpack import NS, read_exact, read_name, read_payload, write_payload, strings
 
 FILE_REFERENCE = re.compile(r'^file\(\./ldlib2/assets/[^/]+/shader_graph/(?:.*/)?([^/)]+)\)$')
 LOCATION = re.compile(r'^([a-z0-9_.-]+):([a-z0-9_./-]+)$')
