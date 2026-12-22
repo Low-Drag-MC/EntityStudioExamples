@@ -318,7 +318,23 @@ public class ArenaAssetsScenario implements UIScenario {
             for (ArenaAssets.Fall fall : ArenaAssets.FALLS) {
                 right &= plays(ctx, fall.name(), fall.kind().parts());
                 right &= spans(ctx, fall);
-                right &= drawnByItsShaders(ctx, fall);
+                right &= drawnByItsShaders(
+                        ctx, fall.name(), List.of("Sheet", "Veil", "Pool"), MaterialContext.PARTICLE_MODEL_INSTANCE);
+            }
+            return right;
+        });
+        s.check("every flame burns, drawn by its shader", ctx -> {
+            boolean right = true;
+            for (int i = 0; i < ArenaAssets.FLAMES.size(); i++) {
+                String flame = ArenaAssets.flameName(i);
+                PhotonFxInstance playing = playing(ctx, flame);
+                if (playing == null
+                        || !(playing.object(FlameFx.PART) instanceof ParticleEmitter emitter)
+                        || emitter.getParticleAmount() != FlameFx.TONGUES) {
+                    ctx.log(flame + ": not all of its tongues");
+                    right = false;
+                }
+                right &= drawnByItsShaders(ctx, flame, List.of(FlameFx.PART), MaterialContext.PARTICLE_INSTANCE);
             }
             return right;
         });
@@ -426,12 +442,12 @@ public class ArenaAssetsScenario implements UIScenario {
         return Math.abs(spring) < 1 && bottom < 0.1 && bottom > -3;
     }
 
-    /** Whether the shaders of a fall's meshes compile as they are drawn: one that does not is quietly drawn as another. */
-    private static boolean drawnByItsShaders(TestContext ctx, ArenaAssets.Fall fall) {
-        PhotonFxInstance playing = playing(ctx, fall.name());
-        MaterialContext instanced = MaterialContext.PARTICLE_MODEL_INSTANCE;
+    /** Whether the shaders of an effect's {@code parts} compile as they are drawn: one that does not is quietly drawn as another. */
+    private static boolean drawnByItsShaders(
+            TestContext ctx, String name, List<String> parts, MaterialContext instanced) {
+        PhotonFxInstance playing = playing(ctx, name);
         boolean all = true;
-        for (String part : List.of("Sheet", "Veil", "Pool")) {
+        for (String part : parts) {
             if (playing == null
                     || !(playing.object(part) instanceof ParticleEmitter emitter)
                     || !(emitter.config.renderer.getMaterials().getFirst().getMaterial()
@@ -439,7 +455,7 @@ public class ArenaAssetsScenario implements UIScenario {
                     || !(material.getShader(instanced) instanceof LDShaderInstance shader)
                     || !shader.defines.containsAll(instanced.getShaderDefines())
                     || material.isCompiledError()) {
-                ctx.log(fall.name() + ": the shader of " + part);
+                ctx.log(name + ": the shader of " + part);
                 all = false;
             }
         }

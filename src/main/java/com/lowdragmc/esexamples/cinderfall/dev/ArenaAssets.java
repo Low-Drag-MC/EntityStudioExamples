@@ -65,9 +65,9 @@ import org.joml.Vector3f;
  * its lava running and its plants in the wind.
  *
  * <p>The model, {@value #SOURCE_FILE} in {@code es/sources}, is the art's {@code Cinderfall_Grand.glb}, the one with
- * the dragon's perch on the great head, without its lava falls ({@code tools/cinderfall/strip_falls.py}) and without the
- * sparks that hung still in its air ({@code strip_sparks.py}): the battle floor's centre at the origin, a mesh per
- * material. The import is at its defaults, the art's own materials and all.
+ * the dragon's perch on the great head, without its lava falls ({@code tools/cinderfall/strip_falls.py}), the sparks that
+ * hung still in its air ({@code strip_sparks.py}) and its flames ({@code strip_flames.py}): the battle floor's centre at
+ * the origin, a mesh per material. The import is at its defaults, the art's own materials and all.
  *
  * <p>Colliders are what the collider generator tool makes, on its usual settings, for every mesh but the ones
  * {@link #NOT_SOLID} names, which are what one walks through: plants, banners, the leaves strewn about, flames and the
@@ -76,7 +76,7 @@ import org.joml.Vector3f;
  * solid, so that someone who leaves the floor lands rather than falling out of the world.
  *
  * <p>The lava falls are Photon effects ({@link LavaFx}), one where each of the art's was ({@link #FALLS}), and so are
- * the embers, ash and sparks in the air ({@link AmbientFx}).
+ * the flames ({@link FlameFx}, {@link #FLAMES}) and the embers, ash and sparks in the air ({@link AmbientFx}).
  *
  * <p>Two shader graphs replace the art's materials where something moves:
  *
@@ -199,6 +199,31 @@ public final class ArenaAssets {
             new Vector3f(8.4f, 7.8f, -23.4f), new Vector3f(-8.8f, 7f, -23.4f), new Vector3f(-20.9f, 7.2f, 46.3f),
             new Vector3f(20.9f, 10.7f, 46.3f));
 
+    /** A flame in place of a heap of the art's cubes, the middle of its foot at {@code x, y, z}. */
+    public record Flame(FlameFx.Kind kind, float x, float y, float z) {}
+
+    /** Where the art had its flames, in its own space: what {@code tools/cinderfall/strip_flames.py} printed. */
+    public static final List<Flame> FLAMES = List.of(
+            // the bowls beside the dragon's mouth
+            new Flame(FlameFx.MIDDLE, -10.93f, 4.34f, -23.99f), new Flame(FlameFx.MIDDLE, -8.33f, 3.73f, -23.13f),
+            new Flame(FlameFx.SMALL, -6.26f, 3.11f, -22.49f), new Flame(FlameFx.SMALL, 6.07f, 3.11f, -22.63f),
+            new Flame(FlameFx.MIDDLE, 8.6f, 3.73f, -22.85f), new Flame(FlameFx.MIDDLE, 10.88f, 4.34f, -23.83f),
+            // the braziers before the gate
+            new Flame(FlameFx.SMALL, -6.44f, 2.84f, 65.72f), new Flame(FlameFx.SMALL, 6.49f, 2.84f, 65.51f),
+            // on the lake
+            burning(FlameFx.GREAT, -43.01f, -45.66f), burning(FlameFx.MIDDLE, -42.58f, 1.87f),
+            burning(FlameFx.MIDDLE, -40.2f, -36.84f), burning(FlameFx.SMALL, -37.28f, -6.62f),
+            burning(FlameFx.GREAT, -31.77f, 32.95f), burning(FlameFx.SMALL, -27.9f, 42.41f),
+            burning(FlameFx.MIDDLE, -25.07f, -51.2f), burning(FlameFx.MIDDLE, -20.07f, -51.05f),
+            burning(FlameFx.SMALL, -15.2f, -34.65f), burning(FlameFx.MIDDLE, 17.18f, -42.93f),
+            burning(FlameFx.SMALL, 19.31f, -49.59f), burning(FlameFx.SMALL, 26.89f, 32.39f),
+            burning(FlameFx.SMALL, 29.7f, 44.72f), burning(FlameFx.MIDDLE, 43.64f, 1.17f),
+            burning(FlameFx.GREAT, 43.87f, 8.14f), burning(FlameFx.SMALL, 50.86f, -1.45f));
+
+    private static Flame burning(FlameFx.Kind kind, float x, float z) {
+        return new Flame(kind, x, LAKE, z);
+    }
+
     /** Builds every file. On the client thread. */
     public static Built build() {
         SourceModel source = BladeAssets.importModel(SOURCE_FILE, SOURCE_UUID, sourceEntry());
@@ -253,6 +278,15 @@ public final class ArenaAssets {
         falls.transform().localRotation(new Quaternionf().rotationY((float) Math.PI));
         FALLS.forEach(fall -> falls.addChild(fall(fall)));
         root.addChild(falls);
+        FlameFx.build();
+        ESObject flames = new ESObject("Flames");
+        flames.transform().localRotation(new Quaternionf().rotationY((float) Math.PI));
+        for (int i = 0; i < FLAMES.size(); i++) {
+            Flame flame = FLAMES.get(i);
+            flames.addChild(effect(flameName(i), flame.kind.id(), flame.kind.reach(),
+                    new Vector3f(flame.x, flame.y, flame.z)));
+        }
+        root.addChild(flames);
         AmbientFx.build();
         ESObject ambience = new ESObject(AMBIENCE);
         ambience.transform().localRotation(new Quaternionf().rotationY((float) Math.PI));
@@ -276,12 +310,20 @@ public final class ArenaAssets {
         return object;
     }
 
-    /** The object that plays an effect of the air, at its place in the art. */
+    /** The object that plays the flame {@code index} of {@link #FLAMES}. */
+    static String flameName(int index) {
+        return "Flame " + (index + 1);
+    }
+
     private static ESObject ambient(String name, AmbientFx.Effect effect, Vector3f at) {
+        return effect(name, effect.id(), effect.reach(), at);
+    }
+
+    /** The object that plays an effect that keeps within {@code reach}, at its place in the art. */
+    private static ESObject effect(String name, String fx, AABB reach, Vector3f at) {
         ESObject object = new ESObject(name);
         object.transform().setLocalPosition(at, false);
-        AABB reach = effect.reach();
-        object.addComponent(playing(effect.id(), reach.getCenter().toVector3f(),
+        object.addComponent(playing(fx, reach.getCenter().toVector3f(),
                 new Vector3f((float) reach.getXsize(), (float) reach.getYsize(), (float) reach.getZsize())));
         return object;
     }

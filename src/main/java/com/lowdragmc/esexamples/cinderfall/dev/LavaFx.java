@@ -3,10 +3,7 @@ package com.lowdragmc.esexamples.cinderfall.dev;
 import static com.lowdragmc.esexamples.cinderfall.dev.FxParts.*;
 
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
-import com.lowdragmc.photon.client.gameobject.emitter.data.EmissionSetting;
-import com.lowdragmc.photon.client.gameobject.emitter.data.MaterialSetting;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.BlendMode;
-import com.lowdragmc.photon.client.gameobject.emitter.data.material.CustomShaderMaterial;
 import com.lowdragmc.photon.client.gameobject.emitter.data.model.ObjModelSource;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction3;
@@ -22,10 +19,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import net.minecraft.client.Minecraft;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.FloatTag;
-import net.minecraft.nbt.ListTag;
+import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import org.joml.Vector3f;
@@ -48,8 +42,6 @@ public final class LavaFx {
     private static final float SPRING_SPEED = 2.6f;
     private static final float TOP_SPEED = 13f;
 
-    /** Ticks a mesh lies there before it is put down anew: a loop of its emitter, so there is never none. */
-    private static final int FOR_GOOD = 1_000_000;
     /** Cells across a sheet's mesh. */
     private static final int ACROSS = 20;
 
@@ -258,15 +250,10 @@ public final class LavaFx {
 
     /** An emitter of one mesh that lies where the effect is, as it was made. */
     private static ParticleEmitter lying(String name, String mesh) {
-        ParticleEmitter emitter = emitter(name, 0f, FOR_GOOD, 0f);
+        ParticleEmitter emitter = lasting(name, 1);
         ParticleConfig config = emitter.config;
-        config.setAutoPrewarm(false);
-        config.setMaxParticles(1);
         config.shape.setShape(new Dot());
         config.setStartSize(cube(NumberFunction.constant(1f)));
-        EmissionSetting.Burst once = new EmissionSetting.Burst();
-        once.setCount(NumberFunction.constant(1));
-        config.emission.getBursts().add(once);
         ParticleRendererSetting renderer = config.renderer;
         renderer.setRenderMode(ParticleRendererSetting.Mode.Model);
         ObjModelSource source = new ObjModelSource(modelId(mesh));
@@ -278,32 +265,7 @@ public final class LavaFx {
 
     private static void shader(
             ParticleConfig config, String shader, BlendMode.Preset blend, float[] fall, float[] sheet) {
-        CompoundTag uniforms = new CompoundTag();
-        uniforms.put("Fall", floats(fall));
-        uniforms.put("Sheet", floats(sheet));
-        CompoundTag data = new CompoundTag();
-        data.put("uniforms", uniforms);
-        data.put("hdrUniforms", new CompoundTag());
-        CompoundTag tag = new CompoundTag();
-        tag.put("shaderData", data);
-        CustomShaderMaterial material = new CustomShaderMaterial(id(shader));
-        material.deserializeAdditionalNBT(tag, Minecraft.getInstance().level.registryAccess());
-        if (material.isCompiledError()) {
-            throw new IllegalStateException(shader + ": " + material.getCompiledErrorMessage());
-        }
-        MaterialSetting slot = new MaterialSetting(material);
-        slot.setBlend(blend.create());
-        slot.setDepthMask(blend == BlendMode.Preset.OPAQUE);
-        slot.setCull(false);
-        only(config, slot);
-    }
-
-    private static ListTag floats(float[] values) {
-        ListTag list = new ListTag();
-        for (float value : values) {
-            list.add(FloatTag.valueOf(value));
-        }
-        return list;
+        FxParts.shader(config, shader, blend, Map.of("Fall", fall, "Sheet", sheet));
     }
 
     /** Where the lava is a tick later than the row before, from its spring to the lake. */

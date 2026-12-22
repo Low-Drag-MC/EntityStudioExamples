@@ -4,8 +4,10 @@ import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.lowdraglib2.math.GradientColor;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.photon.client.fx.FX;
+import com.lowdragmc.photon.client.gameobject.emitter.data.EmissionSetting;
 import com.lowdragmc.photon.client.gameobject.emitter.data.MaterialSetting;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.BlendMode;
+import com.lowdragmc.photon.client.gameobject.emitter.data.material.CustomShaderMaterial;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.TextureMaterial;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction3;
@@ -24,10 +26,13 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.function.BiConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
@@ -104,6 +109,22 @@ final class FxParts {
         return emitter;
     }
 
+    /** Ticks what lasts is there before it is put down anew: a loop of its emitter. */
+    private static final int FOR_GOOD = 1_000_000;
+
+    /** One of {@code count} particles that stay as they are put down. */
+    static ParticleEmitter lasting(String name, int count) {
+        ParticleEmitter emitter = emitter(name, 0f, FOR_GOOD, 0f);
+        ParticleConfig config = emitter.config;
+        config.setAutoPrewarm(false);
+        // the ones going still count as the new ones come
+        config.setMaxParticles(2 * count);
+        EmissionSetting.Burst once = new EmissionSetting.Burst();
+        once.setCount(NumberFunction.constant(count));
+        config.emission.getBursts().add(once);
+        return emitter;
+    }
+
     static void box(ParticleConfig config, Vector3f at, Vector3f size) {
         config.shape.setShape(new Box());
         config.shape.setPosition(new NumberFunction3(at.x, at.y, at.z));
@@ -166,6 +187,34 @@ final class FxParts {
         }
         MaterialSetting slot = new MaterialSetting(material);
         slot.setBlend(blend.create());
+        slot.setCull(false);
+        only(config, slot);
+    }
+
+    /** Drawn by the namespace's shader {@code name}. What is OPAQUE writes depth. On the client thread. */
+    static void shader(
+            ParticleConfig config, String name, BlendMode.Preset blend, Map<String, float[]> uniforms) {
+        CompoundTag values = new CompoundTag();
+        uniforms.forEach((uniform, value) -> {
+            ListTag list = new ListTag();
+            for (float part : value) {
+                list.add(FloatTag.valueOf(part));
+            }
+            values.put(uniform, list);
+        });
+        CompoundTag data = new CompoundTag();
+        data.put("uniforms", values);
+        data.put("hdrUniforms", new CompoundTag());
+        CompoundTag tag = new CompoundTag();
+        tag.put("shaderData", data);
+        CustomShaderMaterial material = new CustomShaderMaterial(id(name));
+        material.deserializeAdditionalNBT(tag, Minecraft.getInstance().level.registryAccess());
+        if (material.isCompiledError()) {
+            throw new IllegalStateException(name + ": " + material.getCompiledErrorMessage());
+        }
+        MaterialSetting slot = new MaterialSetting(material);
+        slot.setBlend(blend.create());
+        slot.setDepthMask(blend == BlendMode.Preset.OPAQUE);
         slot.setCull(false);
         only(config, slot);
     }
