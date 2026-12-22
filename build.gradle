@@ -37,6 +37,9 @@ neoForge {
     runs {
         client {
             client()
+            // Collects garbage while the game runs. The collector a JVM picks by itself stops it for 5 to 17 ms every
+            // few seconds, a frame or two long: a hitch.
+            jvmArguments.addAll '-XX:+UseZGC', '-XX:+ZGenerational'
         }
 
         server {
