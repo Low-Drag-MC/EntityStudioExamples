@@ -13,8 +13,9 @@ example's namespace, which later holds the dragon's effects too:
 The effects name the other files by location ("zuijin:textures/fx/X.png", "zuijin:models/X.obj") or by path
 ("file(assets/zuijin/shader_graph/X)"); those strings are rewritten to the new places, the path as
 "file(./ldlib2/assets/es_examples_cinderfall/shader_graph/zuijin/X)". An effect is gzipped NBT and a
-string's length is written before it, so the file is read and written again as NBT rather than patched in place. Every
-other byte is kept as it was. Anything that still names zuijin afterwards stops the script.
+string's length is written before it, so the file is read and written again as NBT rather than patched in place. The
+only other change is GPU instancing, turned on for the graphs in OBJECT_SPACE_GRAPHS. Anything that still names zuijin
+afterwards stops the script.
 """
 import gzip, io, struct, sys, zipfile
 from pathlib import Path
@@ -34,6 +35,10 @@ REFERENCES = [
     # texture is bound, the block atlas
     ('file(assets/zuijin/shader_graph/', 'file(./ldlib2/assets/' + NS + '/shader_graph/zuijin/'),
 ]
+
+# Graphs that read a mesh's own coordinates. Photon only has those when the mesh is drawn instanced; otherwise the graph
+# is given the position relative to the camera, and the dash's shade is dissolved or not depending on where one looks from.
+OBJECT_SPACE_GRAPHS = [b'dash_ghost.shader_graph']
 
 
 # ---- NBT, kept as read: names and strings as their bytes, numbers as their bytes
@@ -117,6 +122,25 @@ def rewrite(kind, value, changed):
     return value
 
 
+def draw_instanced(kind, value, graph):
+    """The payload with GPU instancing on wherever a renderer draws with the graph, and how many it was turned on for."""
+    if kind == 9:
+        element, items = value
+        done = [draw_instanced(element, item, graph) for item in items]
+        return (element, [item for item, _ in done]), sum(n for _, n in done)
+    if kind != 10:
+        return value, 0
+    names = [name for _, name, _ in value]
+    if b'useGPUInstance' in names and any(graph in s for s in strings(kind, value)):
+        return [(child, name, b'\1' if name == b'useGPUInstance' else payload) for child, name, payload in value], 1
+    entries, total = [], 0
+    for child, name, payload in value:
+        payload, n = draw_instanced(child, payload, graph)
+        entries.append((child, name, payload))
+        total += n
+    return entries, total
+
+
 def strings(kind, value):
     if kind == 8:
         yield value
@@ -141,6 +165,8 @@ def rewrite_fx(data):
     left = [s for s in strings(kind, root) if b'zuijin' in s and NS.encode() not in s]
     if left:
         raise ValueError('still names zuijin: %s' % left[:5])
+    for graph in OBJECT_SPACE_GRAPHS:
+        root, _ = draw_instanced(kind, root, graph)
     out = io.BytesIO()
     out.write(bytes([kind]) + struct.pack('>H', len(root_name)) + root_name)
     write_payload(out, kind, root)

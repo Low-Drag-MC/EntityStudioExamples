@@ -33,6 +33,10 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.photon.client.fx.FX;
+import com.lowdragmc.photon.client.fx.FXHelper;
+import com.lowdragmc.photon.client.gameobject.emitter.data.material.ShaderGraphMaterial;
+import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -40,6 +44,7 @@ import java.util.function.Consumer;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
@@ -880,6 +885,27 @@ public class BladeMovesScenario implements UIScenario {
             ctx.log(String.format(Locale.ROOT, "dashed %.2f to the right, %.2f ahead; the body turned %.1f°", right,
                     ahead, facing));
             return right > 1.5 && Math.abs(ahead) < 0.5 * right && Math.abs(facing - 90f) < 15f;
+        });
+        // their graph reads the mesh's own coordinates, which only a mesh drawn instanced has: not so, the shade is there
+        // or not by which way one looks
+        s.check("⭐ the shade it leaves is drawn instanced", ctx -> {
+            int shades = 0;
+            for (String name : List.of("dash_ghost", "dash_echo")) {
+                FX fx = FXHelper.getFX(ResourceLocation.fromNamespaceAndPath(CinderfallExample.NS, "zuijin/" + name));
+                for (Object part : fx.getFxData().objects()) {
+                    if (part instanceof ParticleEmitter emitter
+                            && emitter.config.renderer.getMaterials().stream()
+                                    .anyMatch(slot -> slot.getMaterial() instanceof ShaderGraphMaterial graph
+                                            && graph.getGraphPath().getPath().contains("dash_ghost"))) {
+                        shades++;
+                        if (!emitter.config.renderer.isUseGPUInstance()) {
+                            ctx.log(name + ": " + emitter.getName() + " is not");
+                            return false;
+                        }
+                    }
+                }
+            }
+            return shades >= 2;
         });
         s.check("⭐ the dash's FX", ctx -> {
             FxSeen fx = ctx.get(FX);
