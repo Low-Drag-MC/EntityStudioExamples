@@ -2,7 +2,7 @@
   "item.es_examples_cinderfall.zuijin": "罪烬",
   "es_examples_cinderfall.category.weapon": "武器",
   "es.material.param.Crust": "结壳",
-  "es.material.param.Crust.tip": "熔岩上漂着多少暗色硬壳，0 为没有：熔岩湖上是结壳板块的比例（1 为全部），瀑布上是可能出现凝块的位置里有凝块的比例。",
+  "es.material.param.Crust.tip": "熔岩上漂着多少暗色硬壳：0 为没有，1 为全部结壳。",
   "es.material.param.Heat": "热度",
   "es.material.param.Heat.tip": "整体加在熔岩热度上：大于 0 更亮更黄，小于 0 更暗更红。",
   "es.material.param.Sway": "摆幅",

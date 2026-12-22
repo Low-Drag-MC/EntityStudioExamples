@@ -1,5 +1,7 @@
 package com.lowdragmc.esexamples.cinderfall.dev;
 
+import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.material.shadergraph.GraphShader;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
@@ -33,6 +35,8 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
+import com.lowdragmc.photon.client.gameobject.particle.TileParticle;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -42,6 +46,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -49,6 +54,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * Makes the arena's files ({@link ArenaAssets}) and tries them as a player would: the prefab put down with
@@ -112,14 +118,13 @@ public class ArenaAssetsScenario implements UIScenario {
         });
         s.check("every other mesh has one, the great head and its perch among them", ctx -> {
             ArenaAssets.Built built = ctx.get(BUILT);
-            return built.colliders().size() == 35 - ArenaAssets.NOT_SOLID.size()
+            return built.colliders().size() == 34 - ArenaAssets.NOT_SOLID.size()
                     && built.colliders().values().stream().allMatch(count -> count > 0)
                     && built.colliders().keySet().stream().anyMatch(name -> name.contains("Crown of the Sleeper"));
         });
-        s.check("the falls, the lake and every plant that sways have a graph's material on the art's texture", ctx -> {
+        s.check("the lake and every plant that sways have a graph's material on the art's texture", ctx -> {
             ArenaAssets.Built built = ctx.get(BUILT);
             Set<String> kinds = new HashSet<>(ArenaAssets.WINDS.keySet());
-            kinds.add(ArenaAssets.FLOW);
             kinds.add(ArenaAssets.MAGMA);
             if (!built.materials().keySet().equals(kinds)) {
                 ctx.log("materials made for " + built.materials().keySet());
@@ -287,6 +292,28 @@ public class ArenaAssetsScenario implements UIScenario {
             sc.player().connection.teleport(floor.x, floor.y, floor.z, 180f, -8f);
         });
         s.ticks(20);
+        s.check("every lava fall pours, each part of it, from its lip down into the lake", ctx -> {
+            PrefabInstance arena = arena(ctx);
+            int wrong = 0;
+            for (ArenaAssets.Fall fall : ArenaAssets.FALLS) {
+                ESObject object = arena == null ? null : arena.root().findByName(fall.name());
+                PhotonFxPlayerComponent player =
+                        object == null ? null : object.getComponent(PhotonFxPlayerComponent.class);
+                PhotonFxInstance playing = player == null ? null : player.fxInstance();
+                for (String part : fall.kind().parts()) {
+                    if (playing == null
+                            || !playing.isAlive()
+                            || !(playing.object(part) instanceof ParticleEmitter emitter)
+                            || emitter.getParticleAmount() == 0) {
+                        ctx.log(fall.name() + ": no " + part);
+                        wrong++;
+                    } else if (part.equals("Body") && !spans(ctx, fall, object, emitter, ctx.get(FLOOR))) {
+                        wrong++;
+                    }
+                }
+            }
+            return wrong == 0;
+        });
         // a graph's program is otherwise built by its first draw, and until then has no error to report: each is
         // built here, the ways the scene's meshes are drawn, one by one or many at once
         s.timeoutMs(10_000).waitUntil("the lava's and the plants' graphs compile and link", ctx -> {
@@ -332,6 +359,27 @@ public class ArenaAssetsScenario implements UIScenario {
         return fx == null ? null : fx.getComponent(GroundTrailComponent.class);
     }
 
+    /** Whether a fall's strands run from its spring down into the lake where {@code object}, which plays it, is. */
+    private static boolean spans(
+            TestContext ctx, ArenaAssets.Fall fall, ESObject object, ParticleEmitter strands, Vec3 floor) {
+        Vector3f top = null;
+        Vector3f bottom = null;
+        for (var queue : strands.getParticles().values()) {
+            for (var particle : queue) {
+                Vector3f at = ((TileParticle) particle).getWorldPos();
+                top = top == null || at.y > top.y ? at : top;
+                bottom = bottom == null || at.y < bottom.y ? at : bottom;
+            }
+        }
+        Vec3 lands = object.levelPosition();
+        double aside = Math.hypot(bottom.x - lands.x, bottom.z - lands.z);
+        double spring = top.y - (floor.y + fall.y() + fall.kind().path().getFirst().y());
+        double landing = bottom.y - (floor.y + fall.y());
+        ctx.log(String.format(Locale.ROOT, "%s: %.2f off its spring, down to %.2f over the lake, %.2f aside",
+                fall.name(), spring, landing, aside));
+        return Math.abs(spring) < 1 && landing < 0 && landing > -3 && aside < fall.kind().width() / 2 + 1.5;
+    }
+
     /** The arena the command put down. */
     @Nullable
     private static StudioEntity arena(ServerContext sc) {
@@ -340,6 +388,17 @@ public class ArenaAssetsScenario implements UIScenario {
                 .getEntities(ESEntities.STUDIO_ENTITY.get(), new AABB(site).inflate(16), entity -> CinderfallExample.ARENA
                         .equals(entity.prefabRef()));
         return found.isEmpty() ? null : found.getFirst();
+    }
+
+    /** The same on this client; null while it has not come. */
+    @Nullable
+    private static PrefabInstance arena(TestContext ctx) {
+        for (Entity entity : ctx.mc().level.entitiesForRendering()) {
+            if (entity instanceof StudioEntity studio && CinderfallExample.ARENA.equals(studio.prefabRef())) {
+                return ESEntityRuntime.bodyTree(studio);
+            }
+        }
+        return null;
     }
 
     /** Turns the player where they stand to look at {@code target}. */

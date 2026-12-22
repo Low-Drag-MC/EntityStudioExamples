@@ -1,5 +1,6 @@
 package com.lowdragmc.esexamples.cinderfall.dev;
 
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphBuilder;
 import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
@@ -55,33 +56,35 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * Makes the arena's files: the art's scene imported, a solid collider on everything one would stand on or bump into,
  * its lava running and its plants in the wind.
  *
- * <p>The model, {@value #SOURCE_FILE} in {@code es/sources}, is the art's {@code Cinderfall_Grand.glb} as it is, the
- * one with the dragon's perch on the great head: the battle floor's centre at the origin, a mesh per material. The
- * import is at its defaults, the art's own materials and all.
+ * <p>The model, {@value #SOURCE_FILE} in {@code es/sources}, is the art's {@code Cinderfall_Grand.glb}, the one with
+ * the dragon's perch on the great head, without its lava falls ({@code tools/cinderfall/strip_falls.py}): the battle
+ * floor's centre at the origin, a mesh per material. The import is at its defaults, the art's own materials and all.
  *
  * <p>Colliders are what the collider generator tool makes, on its usual settings, for every mesh but the ones
- * {@link #NOT_SOLID} names, which are what one walks through: plants, banners, the leaves strewn about, flames, the
- * glowing bits and the falling lava. Most come out as the mesh's own triangles, as scenery that never moves can afford.
+ * {@link #NOT_SOLID} names, which are what one walks through: plants, banners, the leaves strewn about, flames and the
+ * glowing bits. Most come out as the mesh's own triangles, as scenery that never moves can afford.
  * They are Solid and Buildable: they stop what a block stops, and blocks are placed against them. The lava lake is
  * solid, so that someone who leaves the floor lands rather than falling out of the world.
  *
- * <p>Three shader graphs replace the art's materials where something moves:
+ * <p>The lava falls are Photon effects ({@link LavaFx}), one where each of the art's was ({@link #FALLS}).
+ *
+ * <p>Two shader graphs replace the art's materials where something moves:
  *
  * <ul>
- *   <li>{@link #LAVA_FALL} on the lava falls ({@value #FLOW}),
  *   <li>{@link #LAVA_LAKE} on the lava lake and pools ({@value #MAGMA}),
  *   <li>{@link #WIND} on the plants and leaves {@link #WINDS} names, a material a kind with how far it sways.
  * </ul>
  *
- * <p>Both lava graphs read the art's own texture for where it is hotter and draw that heat in one palette, dark crust
+ * <p>The lake's graph reads the art's own texture for where it is hotter and draws that heat in one palette, dark crust
  * to white-hot, a few steps of it so it stays pixel art; the glowing lava lights itself and the crust is lit as rock.
- * Everything but a fall's glow where it meets the lake is worked out once a texel of the art's, so nothing moves by less
- * than a pixel.
+ * It is worked out once a texel of the art's, so nothing moves by less than a pixel.
  */
 public final class ArenaAssets {
 
@@ -90,21 +93,17 @@ public final class ArenaAssets {
     /** Fixed, so the import's cache folder keeps its name from one build to the next. */
     public static final String SOURCE_UUID = "8fe43ae8-d745-4b12-9417-4c89246bdda6";
 
-    /** The material of the lava falls, and the end of their mesh's name. */
-    public static final String FLOW = "flow";
     /** The material of the lava lake round the floor, the lava beyond the cliffs and the small pools. */
     public static final String MAGMA = "magma";
 
     /**
      * The meshes given no collider, by their material: plants, the hanging banners ({@code standard}), the leaves
-     * strewn on the trees and the floor ({@code red}, {@code maroon}: cubes a fifth of a block across), flames,
-     * the small glowing pieces ({@code hot}) and the falling lava.
+     * strewn on the trees and the floor ({@code red}, {@code maroon}: cubes a fifth of a block across), flames and
+     * the small glowing pieces ({@code hot}).
      */
     public static final Set<String> NOT_SOLID = Set.of(
-            "ivy", "bracken", "maple", "garnet", "shrub", "moss", "standard", "red", "maroon", "fire", "hot", FLOW);
+            "ivy", "bracken", "maple", "garnet", "shrub", "moss", "standard", "red", "maroon", "fire", "hot");
 
-    /** The shader graph of the lava falls: the art's streaks running down in bands, surges, clots of crust, sparks. */
-    public static final String LAVA_FALL = "lava_fall";
     /** The shader graph of the lava lake: carried round the arena, plates of crust riding on it with glowing seams. */
     public static final String LAVA_LAKE = "lava_lake";
     /** The shader graph of the plants: the art's cut-out texture, the vertices moved by a wind that comes in gusts. */
@@ -119,10 +118,6 @@ public final class ArenaAssets {
     public static final String ANCHOR = "Anchor";
     public static final String STILL_BELOW = "StillBelow";
 
-    /** Texture lengths a second the falls run down: about four blocks a second down the dragon's mouth's fall. */
-    static final float FALL_SPEED = 0.3f;
-    /** How many of the places a clot of crust may run down the falls have one. */
-    static final float FALL_CRUST = 0.22f;
     /** Blocks a second the lake is carried round the arena, forty blocks out, before it is rounded to whole turns. */
     static final float LAKE_SPEED = 0.35f;
     /** How many of the lake's plates are crust. */
@@ -152,6 +147,37 @@ public final class ArenaAssets {
             "red", new Wind(0.055f, 0f, 1.5f),
             "maroon", new Wind(0.055f, 0f, 1.5f));
 
+    /**
+     * A lava fall in place of one of the art's: lands at {@code x, y, z}, pours towards {@code outX, outZ}.
+     */
+    public record Fall(String name, LavaFx.Kind kind, float x, float y, float z, float outX, float outZ) {}
+
+    /** The lava lake's surface. */
+    private static final float LAKE = -8.99f;
+
+    /** Where the art has its falls, in its own space. */
+    public static final List<Fall> FALLS = List.of(
+            new Fall("Mouth Fall", LavaFx.MOUTH, 0f, 0.05f, -21.4f, 0f, 1f),
+            new Fall("Terrace Fall West", LavaFx.TERRACE, -14.6f, LAKE, -30f, 0f, 1f),
+            new Fall("Terrace Fall East", LavaFx.TERRACE, 14.6f, LAKE, -30f, 0f, 1f),
+            cliff(1, LavaFx.HIGH_CLIFF, 19.2f, -39.6f, 29.5f, -38.3f, 28.5f),
+            cliff(2, LavaFx.LOW_CLIFF, 10f, -46.8f, 15.1f, -45.2f, 14.6f),
+            cliff(3, LavaFx.LOW_CLIFF, 9.4f, -44.9f, -9.6f, -43.3f, -9.2f),
+            cliff(4, LavaFx.HIGH_CLIFF, 17.1f, -40.5f, -20.5f, -39f, -19.8f),
+            cliff(5, LavaFx.HIGH_CLIFF, 18f, -28.5f, -38.2f, -27.5f, -36.9f),
+            cliff(6, LavaFx.LOW_CLIFF, 7.5f, 36.7f, 27.3f, 35.4f, 26.4f),
+            cliff(7, LavaFx.LOW_CLIFF, 7.4f, 45.6f, 14.6f, 44f, 14.1f),
+            cliff(8, LavaFx.HIGH_CLIFF, 20.4f, 46.6f, -9.9f, 45f, -9.6f),
+            cliff(9, LavaFx.LOW_CLIFF, 6.4f, 42f, -21.3f, 40.5f, -20.6f),
+            cliff(10, LavaFx.LOW_CLIFF, 8.9f, 27.3f, -36.6f, 26.3f, -35.3f));
+
+    /** Off a cliff: over its lip at {@code lipX, lipY, lipZ} and into the lake at {@code x, z}. */
+    private static Fall cliff(
+            int number, List<LavaFx.Step> shape, float lipY, float lipX, float lipZ, float x, float z) {
+        LavaFx.Kind kind = LavaFx.cliff("cliff_fall_" + number, shape, lipY - LAKE);
+        return new Fall("Cliff Fall " + number, kind, x, LAKE, z, x - lipX, z - lipZ);
+    }
+
     private ArenaAssets() {}
 
     /** What {@link #build} made: the prefab's graphs, the materials put on it by the art's, the colliders by mesh. */
@@ -170,7 +196,7 @@ public final class ArenaAssets {
         if (model == null) {
             throw new IllegalStateException("the import of " + SOURCE_FILE + " is empty");
         }
-        String fall = graph(LAVA_FALL, lavaFall());
+        LavaFx.build(FALLS.stream().map(Fall::kind).distinct().toList());
         String lake = graph(LAVA_LAKE, lavaLake());
         String wind = graph(WIND, wind());
         Map<String, String> materials = new LinkedHashMap<>();
@@ -178,9 +204,7 @@ public final class ArenaAssets {
             String kind = material(part);
             String made = materials.get(kind);
             if (made == null) {
-                if (FLOW.equals(kind)) {
-                    made = lava(part, LAVA_FALL, fall, FALL_SPEED, FALL_CRUST);
-                } else if (MAGMA.equals(kind)) {
+                if (MAGMA.equals(kind)) {
                     made = lava(part, LAVA_LAKE, lake, LAKE_SPEED, LAKE_CRUST);
                 } else if (WINDS.containsKey(kind)) {
                     made = windy(part, kind, wind, WINDS.get(kind));
@@ -196,10 +220,8 @@ public final class ArenaAssets {
             }
             renderer.setMaterials(slots);
         }
-        for (String kind : List.of(FLOW, MAGMA)) {
-            if (!materials.containsKey(kind)) {
-                throw new IllegalStateException(SOURCE_FILE + " has no mesh of the material " + kind);
-            }
+        if (!materials.containsKey(MAGMA)) {
+            throw new IllegalStateException(SOURCE_FILE + " has no mesh of the material " + MAGMA);
         }
 
         Map<String, Integer> colliders = new LinkedHashMap<>();
@@ -215,10 +237,30 @@ public final class ArenaAssets {
             colliders.put(part.name(), made[0]);
             meshColliders += made[1];
         }
+        // the import turns the art half round
+        ESObject falls = new ESObject("Lava Falls");
+        falls.transform().localRotation(new Quaternionf().rotationY((float) Math.PI));
+        FALLS.forEach(fall -> falls.addChild(fall(fall)));
+        root.addChild(falls);
         if (!PrefabLoader.write(CinderfallExample.ARENA, root)) {
             throw new IllegalStateException("could not write the prefab " + CinderfallExample.ARENA);
         }
-        return new Built(List.of(fall, lake, wind), materials, colliders, leftOut, meshColliders);
+        return new Built(List.of(lake, wind), materials, colliders, leftOut, meshColliders);
+    }
+
+    /** The object that plays a fall: where it lands, facing the way it pours. */
+    private static ESObject fall(Fall fall) {
+        ESObject object = new ESObject(fall.name);
+        object.transform().setLocalPosition(new Vector3f(fall.x, fall.y, fall.z), false);
+        object.transform().localRotation(new Quaternionf().rotationY((float) Math.atan2(fall.outX, fall.outZ)));
+        PhotonFxPlayerComponent player = new PhotonFxPlayerComponent();
+        player.setFx(fall.kind.id());
+        player.setLoop(true);
+        player.boundsSettings().useCustomBounds = true;
+        player.boundsSettings().customCenter.set(fall.kind.boundsCenter());
+        player.boundsSettings().customSize.set(fall.kind.boundsSize());
+        object.addComponent(player);
+        return object;
     }
 
     /** The library's entry for the model, in the namespace's folder. */
@@ -333,77 +375,6 @@ public final class ArenaAssets {
     }
 
     // ---- the lava
-
-    /**
-     * The lava falls' graph.
-     *
-     * <ul>
-     *   <li>The art's texture runs down the fall ({@code Speed} texture lengths a second; down the art's falls is the
-     *       way the texture's v grows), each band of four texel columns at a pace of its own, so the fall streams
-     *       rather than sliding down whole; a second sheet, stretched longer, runs over it nearly three times as fast;
-     *   <li>surges of hotter lava run down it, and clots of crust a little slower than the lava round them, in
-     *       {@code Crust} of the places one may run down;
-     *   <li>where it meets the lake it glows, and now and then a spark runs down it, a texel across.
-     * </ul>
-     *
-     * <p>When a graph's time starts over, once a Minecraft day, the pattern is a different one from the next frame on:
-     * too busy a pattern to see it.
-     */
-    static ESShaderGraph lavaFall() {
-        Graph g = new Graph();
-        String body = String.join(
-                "\n",
-                "const float TEXELS = 64.0;",
-                "vec2 cell = floor(uv * TEXELS);",
-                "vec2 p = (cell + 0.5) / TEXELS;",
-                "float run = t * speed;",
-                // a band's pace, eased into its neighbour's
-                "float band = cell.x / 4.0;",
-                "float bi = floor(band);",
-                "float pace = mix(" + hash("vec2(bi, 3.0)") + ", " + hash("vec2(bi + 1.0, 3.0)")
-                        + ", smoothstep(0.0, 1.0, fract(band)));",
-                "float a = texture(art, vec2(p.x, p.y - run * (0.8 + 0.45 * pace))).g;",
-                "float b = texture(art, vec2(p.x + 0.5, p.y * 0.55 - run * 1.5)).g;",
-                "float h = 0.3 + 0.75 * clamp((max(a, b * 0.95) - 0.1) / 0.75, 0.0, 1.0);",
-                "float surge = 0.5 + 0.5 * sin((p.y - run * 1.2) * 12.566 + " + hash("vec2(bi, 9.0)") + " * 6.283);",
-                "h += 0.18 * surge * surge * surge;",
-                // a clot in some of the cells of a grid running down slower, an upright blob in the middle of its cell
-                "vec2 cg = vec2(p.x * 16.0, (p.y - run * 0.7) * 5.0);",
-                "vec2 ci = floor(cg);",
-                "vec2 cf = fract(cg) - 0.5;",
-                "float clot = step(1.0 - crust, " + hash("ci") + ") * step(length(cf * vec2(1.0, 1.4)), 0.2 + 0.12 * "
-                        + hash("ci + 7.0") + ");",
-                "h = mix(h, 0.2 + 0.12 * a, clot * 0.8);",
-                "h += 0.12 * (1.0 - smoothstep(-8.9, -7.4, pos.y));",
-                "h = max(h, step(0.996, " + hash("vec2(cell.x, floor((p.y - run * 2.2) * TEXELS))") + "));",
-                "h = clamp(h + warmth, 0.0, 1.0);",
-                PALETTE,
-                "color = vec4(col * mix(light.rgb, vec3(1.0), smoothstep(0.2, 0.5, h)), 1.0);");
-        NodeModel lava = g.expression(
-                List.of(
-                        port("uv", "VEC2"),
-                        port("pos", "VEC3"),
-                        port("t", "FLOAT"),
-                        port("art", "SAMPLER2D"),
-                        port("speed", "FLOAT"),
-                        port("crust", "FLOAT"),
-                        port("warmth", "FLOAT"),
-                        port("light", "VEC4")),
-                List.of(port("color", "VEC4")),
-                body,
-                -600,
-                -300);
-        g.wire(lava, "uv", g.out(g.node(UVNode.class, -1000, -420)));
-        g.wire(lava, "pos", g.out(g.objectPosition(-1000, -300)));
-        g.wire(lava, "t", g.out(g.node(TimeNode.class, -1000, -180), "time"));
-        g.wire(lava, "art", g.var(BuiltinShaders.BASE_COLOR, RenderTypeGraphTypes.SAMPLER2D, g.sampler(true), -1000, -60));
-        g.wire(lava, "speed", g.var(SPEED, TypeHandles.FLOAT, FALL_SPEED, -1000, 60));
-        g.wire(lava, "crust", g.var(CRUST, TypeHandles.FLOAT, FALL_CRUST, -1000, 180));
-        g.wire(lava, "warmth", g.var(HEAT, TypeHandles.FLOAT, 0f, -1000, 300));
-        g.wire(lava, "light", g.out(g.light(false, -1800, 500), "light"));
-        g.fragment(FragmentBaseColorBlock.class, "color", g.out(g.fogged(g.out(lava, "color"), 400, -300)));
-        return g.done(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true);
-    }
 
     /**
      * The lava lake's graph.

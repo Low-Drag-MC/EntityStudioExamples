@@ -2,7 +2,7 @@
   "item.es_examples_cinderfall.zuijin": "ZuiJin",
   "es_examples_cinderfall.category.weapon": "Weapon",
   "es.material.param.Crust": "Crust",
-  "es.material.param.Crust.tip": "How much dark crust rides on the lava, 0 for none: on a lake how many of its plates are crust (1 all of them), on a fall how many of the places a clot may run down have one.",
+  "es.material.param.Crust.tip": "How much dark crust rides on the lava: 0 none, 1 all of it.",
   "es.material.param.Heat": "Heat",
   "es.material.param.Heat.tip": "Added to how hot the lava is everywhere: above 0 brighter and yellower, below 0 darker and redder.",
   "es.material.param.Sway": "Sway",
