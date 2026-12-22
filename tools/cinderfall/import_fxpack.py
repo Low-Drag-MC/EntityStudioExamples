@@ -17,8 +17,8 @@ The effects name the other files by location ("<pack>:textures/fx/X.png", "<pack
 ("file(assets/<pack>/shader_graph/X)"); those strings are rewritten to the new places, the path as
 "file(./ldlib2/assets/es_examples_cinderfall/shader_graph/<pack>/X)". An effect is gzipped NBT and a
 string's length is written before it, so the file is read and written again as NBT rather than patched in place. The
-only other change is GPU instancing, turned on for the graphs in OBJECT_SPACE_GRAPHS. Anything that still names the pack
-afterwards stops the script.
+only other changes are GPU instancing, turned on for the graphs in OBJECT_SPACE_GRAPHS, and the depth test, off for the
+parts in DRAWN_OVER. Anything that still names the pack afterwards stops the script.
 
 An effect the art has for one side only is made for the other too, mirrored left to right with its meshes (MIRRORED).
 """
@@ -54,6 +54,16 @@ OBJECT_SPACE_GRAPHS = [b'dash_ghost.shader_graph']
 
 # By pack: the effect to make, and the one it is the mirror image of.
 MIRRORED = {'dreadmaw': {'claw_r': 'claw_l'}}
+
+# By pack and effect: the parts drawn over whatever stands before them. A hit's flash faces the camera with its middle
+# on the skin it struck, so half of it is inside the body and the body hid that half. Not its debris, which falls on
+# behind legs and below the ground.
+DRAWN_OVER = {'zuijin': {
+    'hit': ('Incision / black lacquer', 'Contact light', 'Hot point', 'Anamorphic', 'Leading needles', 'Backscatter',
+            'Crown'),
+    'heavy_hit': ('01 / Inrush and pressure', '02 / Ember fault', '03 / Ink fan', 'Ivory flash', 'Hot sliver',
+                  'Pressure spray', 'Kickback', 'Shear', 'Afterburn 0', 'Afterburn 1'),
+}}
 
 
 # ---- NBT, kept as read: names and strings as their bytes, numbers as their bytes
@@ -154,6 +164,43 @@ def draw_instanced(kind, value, graph):
         entries.append((child, name, payload))
         total += n
     return entries, total
+
+
+def without_depth_test(kind, value):
+    """A renderer's settings with the depth test of each material off."""
+    if kind == 9:
+        return value[0], [without_depth_test(value[0], item) for item in value[1]]
+    if kind != 10:
+        return value
+    settings = children(value)
+    if b'depthTest' in settings:
+        if settings[b'renderStateSource'][1] != b'CUSTOM':
+            raise ValueError('the depth test is the material\'s own')
+        return [(child, name, b'\0' if name == b'depthTest' else payload) for child, name, payload in value]
+    return [(child, name, without_depth_test(child, payload)) for child, name, payload in value]
+
+
+def draw_over(root, emitters):
+    """The effect with the emitters of these names drawn over everything."""
+    left = {name.encode() for name in emitters}
+
+    def walk(kind, value):
+        if kind == 9:
+            return value[0], [walk(value[0], item) for item in value[1]]
+        if kind != 10:
+            return value
+        parts = children(value)
+        if b'config' in parts and parts.get(b'name', (8, b''))[1] in left:
+            left.discard(parts[b'name'][1])
+            return [(child, name, payload if name != b'config' else
+                     [(c, n, without_depth_test(c, v) if n == b'renderer' else v) for c, n, v in payload])
+                    for child, name, payload in value]
+        return [(child, name, walk(child, payload)) for child, name, payload in value]
+
+    root = walk(10, root)
+    if left:
+        raise ValueError('no emitters named %s' % sorted(left))
+    return root
 
 
 def strings(kind, value):
@@ -340,6 +387,7 @@ def main(file, target):
             data = zf.read(info)
             if dest.endswith('.fx'):
                 name, root = read_fx(data)
+                root = draw_over(root, DRAWN_OVER.get(pack, {}).get(Path(dest).stem, ()))
                 data = write_fx(name, rewrite_fx(root, pack, changed))
             elif pack.encode() in data:
                 raise ValueError('%s names %s and is not an effect' % (info.filename, pack))
