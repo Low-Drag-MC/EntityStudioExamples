@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
@@ -41,6 +42,7 @@ import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -169,6 +171,28 @@ public final class BladeMoves {
     public static final float GUARD_HALF_ANGLE = 90f;
     /** Seconds after raising the guard in which a blow is parried: four ticks. */
     public static final float PARRY_SECONDS = 0.2f;
+
+    /**
+     * Seconds each blow staggers whoever it lands on: until the string's next blow lands, so nothing struck by it hits
+     * back. A body in super armour is not staggered ({@code es:stagger}).
+     */
+    public static final float CLEAVE_STAGGER = 1f;
+
+    public static final float REVERSE_STAGGER = 2f;
+    public static final float CRASH_STAGGER = 1.5f;
+    public static final float RELEASE_STAGGER = 1.5f;
+    public static final float RIFT_STAGGER = 0.6f;
+
+    /** What each blow wears of a body's poise ({@code es:poise_damage}); a body with none has none to wear. */
+    public static final float CLEAVE_POISE = 8f;
+
+    public static final float REVERSE_POISE = 8f;
+    public static final float CRASH_POISE = 16f;
+    public static final float RELEASE_POISE = 14f;
+    public static final float FULL_RELEASE_POISE = 30f;
+    public static final float RIFT_POISE = 2f;
+    /** A blow parried wears that much of whoever struck it. */
+    public static final float PARRY_POISE = 20f;
 
     /** Of each body standing in the crack, on coming in and every {@link #RIFT_PERIOD} after. */
     public static final float RIFT_DAMAGE = 3f;
@@ -316,6 +340,7 @@ public final class BladeMoves {
     private static final class Charge implements GameplayAbility {
         private boolean released;
         private float damage;
+        private float poise;
 
         @Override
         public void onActivate(AbilityActivation run) {
@@ -370,6 +395,7 @@ public final class BladeMoves {
         private void release(AbilityActivation run, float held) {
             released = true;
             damage = damageFor(held);
+            poise = poiseFor(held);
             boolean full = isFull(held);
             if (run.hasAuthority()) {
                 WaitGameplayEventTask struck =
@@ -394,14 +420,19 @@ public final class BladeMoves {
         }
 
         private void land(AbilityActivation run, GameplayEventData struck) {
-            EffectDef blow = GameplayAssets.get(ESAssetKinds.EFFECT, run.system(), HEAVY_DAMAGE);
-            if (blow == null) {
-                return;
+            put(run, struck, HEAVY_DAMAGE, EsGameplayTags.DATA_DAMAGE, damage);
+            put(run, struck, StandardEffects.STAGGER, EsGameplayTags.DATA_DURATION, RELEASE_STAGGER);
+            put(run, struck, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, poise);
+        }
+
+        private static void put(
+                AbilityActivation run, GameplayEventData struck, String effect, GameplayTag value, float much) {
+            EffectDef def = GameplayAssets.get(ESAssetKinds.EFFECT, run.system(), effect);
+            if (def != null) {
+                // the event's context carries the hit, as a swing's window hands its effect one
+                EffectSpec spec = run.makeOutgoingGameplayEffectSpec(def, 1, struck.context()).setByCaller(value, much);
+                run.applyGameplayEffectSpecToTarget(spec, struck.targetData());
             }
-            // the event's context carries the hit, as a swing's window hands its effect one
-            EffectSpec spec = run.makeOutgoingGameplayEffectSpec(blow, 1, struck.context())
-                    .setByCaller(EsGameplayTags.DATA_DAMAGE, damage);
-            run.applyGameplayEffectSpecToTarget(spec, struck.targetData());
         }
 
         /**
@@ -435,8 +466,16 @@ public final class BladeMoves {
 
     /** The moon drop's damage for a charge held {@code seconds}, from its start. */
     public static float damageFor(float seconds) {
-        float charged = Math.clamp(seconds / FULL_CHARGE_SECONDS, 0f, 1f);
-        return RELEASE_DAMAGE + (FULL_RELEASE_DAMAGE - RELEASE_DAMAGE) * charged;
+        return Mth.lerp(charged(seconds), RELEASE_DAMAGE, FULL_RELEASE_DAMAGE);
+    }
+
+    /** And what it wears of a body's poise. */
+    public static float poiseFor(float seconds) {
+        return Mth.lerp(charged(seconds), RELEASE_POISE, FULL_RELEASE_POISE);
+    }
+
+    private static float charged(float seconds) {
+        return Math.clamp(seconds / FULL_CHARGE_SECONDS, 0f, 1f);
     }
 
     /**
@@ -480,9 +519,9 @@ public final class BladeMoves {
 
     /**
      * A blow the raised guard may take, on the server: from in front of the body, and of a kind a shield stops. Just
-     * after raising it, parried — none of it lands; after, blocked — {@link #GUARD_TAKES} of it lands. Either is shown
-     * at the blade and told to the body as the standard events, the block's playing the guard's hit
-     * ({@link GuardHit}).
+     * after raising it, parried — none of it lands, and it wears the poise of whoever struck; after, blocked —
+     * {@link #GUARD_TAKES} of it lands. Either is shown at the blade and told to the body as the standard events, the
+     * block's playing the guard's hit ({@link GuardHit}).
      */
     static void blow(AbilitySystemComponent system, DamageEvents.Incoming incoming) {
         boolean parrying = system.hasTag(EsGameplayTags.STATE_GUARD_PARRY_WINDOW);
@@ -496,6 +535,13 @@ public final class BladeMoves {
             incoming.cancel();
             system.executeGameplayCue(PARRIED_CUE, GameplayCueParameters.NONE);
             system.handleGameplayEvent(GameplayEventData.of(EsGameplayTags.EVENT_GUARD_PARRIED));
+            AbilitySystemComponent striker = AbilitySystems.of(incoming.info().source().getEntity());
+            EffectDef worn = GameplayAssets.get(ESAssetKinds.EFFECT, system, StandardEffects.POISE_DAMAGE);
+            if (striker != null && worn != null) {
+                striker.applyEffect(
+                        system.makeOutgoingSpec(worn, 1, null).setByCaller(EsGameplayTags.DATA_POISE_DAMAGE, PARRY_POISE),
+                        system.hostEntity().getId());
+            }
         } else {
             incoming.setAmount(incoming.amount() * GUARD_TAKES);
             system.executeGameplayCue(BLOCKED_CUE, GameplayCueParameters.NONE);

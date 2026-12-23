@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
+import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
@@ -42,6 +44,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec;
@@ -182,6 +185,14 @@ public final class BladeMoveAssets {
             float slashFrom,
             float slashTo) {}
 
+    /**
+     * What a blow does to whoever it lands on.
+     *
+     * @param stagger seconds
+     * @param poise   how much of theirs it wears
+     */
+    private record Blow(String effect, float damage, float stagger, float poise, GameplayTag cue) {}
+
     static final Swing CLEAVE = new Swing("zj_light_1", 2.55f, 0.08f, 0.76f, 1.04f, 1.16f, 1.45f, 0.60f, 1.12f);
     /** Its stroke goes on past the cut, the blade brought down from over the head to the ground. */
     static final Swing REVERSE = new Swing("zj_light_2", 1.85f, 0.25f, 0.46f, 0.70f, 0.95f, 1.20f, 0.34f, 1.15f);
@@ -207,6 +218,9 @@ public final class BladeMoveAssets {
      * montage's, the take's moments over this.
      */
     public static final float DASH_RATE = 1.3f;
+
+    /** How many times as far as the take the dash goes: it has a dragon's blows to get clear of. */
+    public static final float DASH_STRIDE = 2.2f;
 
     static final float DASH_BLEND_IN = 0.05f;
     static final float DASH_BLEND_OUT = 0.2f;
@@ -274,12 +288,13 @@ public final class BladeMoveAssets {
         expect(BladeMoves.STAMINA_SET, write("ability/stamina.es_attribute_set.nbt", AttributeSetCodec.TYPE,
                 AttributeSetCodec.write(stamina())));
 
-        montage(BladeMoves.CLEAVE_MONTAGE, "zuijin_cleave", swing(clips, blade, "zuijin_cleave", CLEAVE, damage,
-                BladeMoves.CLEAVE_DAMAGE, BladeMoves.HIT_CUE));
-        montage(BladeMoves.REVERSE_MONTAGE, "zuijin_reverse", swing(clips, blade, "zuijin_reverse", REVERSE, damage,
-                BladeMoves.REVERSE_DAMAGE, BladeMoves.HIT_CUE));
-        montage(BladeMoves.CRASH_MONTAGE, "zuijin_crash", swing(clips, blade, "zuijin_crash", CRASH, heavy,
-                BladeMoves.CRASH_DAMAGE, BladeMoves.HEAVY_HIT_CUE));
+        montage(BladeMoves.CLEAVE_MONTAGE, "zuijin_cleave", swing(clips, blade, "zuijin_cleave", CLEAVE, new Blow(damage,
+                BladeMoves.CLEAVE_DAMAGE, BladeMoves.CLEAVE_STAGGER, BladeMoves.CLEAVE_POISE, BladeMoves.HIT_CUE)));
+        montage(BladeMoves.REVERSE_MONTAGE, "zuijin_reverse", swing(clips, blade, "zuijin_reverse", REVERSE,
+                new Blow(damage, BladeMoves.REVERSE_DAMAGE, BladeMoves.REVERSE_STAGGER, BladeMoves.REVERSE_POISE,
+                        BladeMoves.HIT_CUE)));
+        montage(BladeMoves.CRASH_MONTAGE, "zuijin_crash", swing(clips, blade, "zuijin_crash", CRASH, new Blow(heavy,
+                BladeMoves.CRASH_DAMAGE, BladeMoves.CRASH_STAGGER, BladeMoves.CRASH_POISE, BladeMoves.HEAVY_HIT_CUE)));
         montage(BladeMoves.CHARGE_MONTAGE, "zuijin_charge", charge(clips, blade));
         montage(BladeMoves.RELEASE_MONTAGE, "zuijin_release", release(clips, blade, false));
         montage(BladeMoves.FULL_RELEASE_MONTAGE, "zuijin_release_full", release(clips, blade, true));
@@ -382,18 +397,17 @@ public final class BladeMoveAssets {
     }
 
     /** A swing of the string, or the crash that ends it: one take, played once. */
-    private static Timeline swing(
-            Map<String, String> clips,
-            Matrix4f blade,
-            String name,
-            Swing swing,
-            String effect,
-            float damage,
-            GameplayTag hitCue) {
+    private static Timeline swing(Map<String, String> clips, Matrix4f blade, String name, Swing swing, Blow blow) {
         Notifies notifies = new Notifies();
         AttackNotify cut = attack(blade, name);
-        cut.actions().effect(effect).setByCaller(EsGameplayTags.DATA_DAMAGE, damage);
-        cut.actions().cue(hitCue);
+        cut.actions()
+                .effect(blow.effect())
+                .setByCaller(EsGameplayTags.DATA_DAMAGE, blow.damage())
+                .effect(StandardEffects.STAGGER)
+                .setByCaller(EsGameplayTags.DATA_DURATION, blow.stagger())
+                .effect(StandardEffects.POISE_DAMAGE)
+                .setByCaller(EsGameplayTags.DATA_POISE_DAMAGE, blow.poise())
+                .cue(blow.cue());
         notifies.state(swing.cutFrom(), swing.cutTo(), ATTACKS, cut);
         boolean finisher = swing.nextTo() <= 0f;
         if (!finisher) {
@@ -442,9 +456,38 @@ public final class BladeMoveAssets {
      * on every import), hence the copy.
      */
     private static String rooted(Map<String, String> clips, String name, float length) {
+        return rooted(clips, name, length, 1f);
+    }
+
+    /** {@code stride} times as far as the take goes along the ground. */
+    private static String rooted(Map<String, String> clips, String name, float length, float stride) {
         Clip take = AssetLookup.findByRef(ClipResource.INSTANCE, clip(clips, name, length));
+        if (stride != 1f) {
+            Track[] tracks = new Track[take.trackCount()];
+            for (int i = 0; i < tracks.length; i++) {
+                tracks[i] = take.track(i);
+            }
+            take = take.withTracks(tracks, take.duration(), lengthened(take.rootMotion(), stride));
+        }
         return write("anim/clips/" + name + "." + ClipResource.INSTANCE.getName() + ".nbt",
                 ClipResource.INSTANCE.getName(), ClipCodec.write(take.withRootMotionEnabled(true)));
+    }
+
+    private static RootMotionTrack lengthened(RootMotionTrack way, float stride) {
+        Track place = way.position();
+        if (place.interp() == Interpolation.CUBIC) {
+            throw new IllegalStateException("a take's way with tangents: they would have to be lengthened too");
+        }
+        float[] xyz = place.copyValues();
+        for (int i = 3; i < xyz.length; i++) {
+            if (i % 3 != 1) {
+                xyz[i] = xyz[i % 3] + (xyz[i] - xyz[i % 3]) * stride;
+            }
+        }
+        return new RootMotionTrack(
+                new Track(place.jointName(), place.path(), place.interp(), place.copyTimes(), xyz),
+                way.rotation(),
+                way.duration());
     }
 
     /** The combo window every link of the string opens in. */
@@ -577,6 +620,8 @@ public final class BladeMoveAssets {
         GroundRiftComponent rift = new GroundRiftComponent();
         rift.setEffect(damage);
         rift.setDamage(BladeMoves.RIFT_DAMAGE);
+        rift.setStagger(BladeMoves.RIFT_STAGGER);
+        rift.setPoiseDamage(BladeMoves.RIFT_POISE);
         rift.setPeriod(BladeMoves.RIFT_PERIOD);
         rift.setStep(RIFT_STEP);
         rift.setLife(RIFT_LIFE);
@@ -660,7 +705,7 @@ public final class BladeMoveAssets {
         return new Timeline(
                 PlayerAnimLayers.SLOT_FULL_BODY,
                 List.of(new MontageSegment(
-                        rooted(clips, DASH_CLIP, DASH_LENGTH), 0f, 0f, DASH_LENGTH, DASH_RATE, 1)),
+                        rooted(clips, DASH_CLIP, DASH_LENGTH, DASH_STRIDE), 0f, 0f, DASH_LENGTH, DASH_RATE, 1)),
                 List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
                 DASH_BLEND_IN,
                 DASH_BLEND_OUT,

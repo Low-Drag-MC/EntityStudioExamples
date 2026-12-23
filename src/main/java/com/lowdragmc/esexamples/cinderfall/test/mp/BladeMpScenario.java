@@ -230,7 +230,7 @@ public final class BladeMpScenario implements MPScenario {
                         ctx -> BladeMpClient.stopWatching(ctx, WATCH))
                 .check("the cleave, the reverse cut, the crash, nothing else",
                         ctx -> BladeMpClient.montages(ctx, WATCH).equals(string))
-                .check("carried on south each tick, never back", ctx -> carriedOn(ctx, 0, 1, 1.0))
+                .check("carried on south each tick, never back", ctx -> carriedOn(ctx, 0, 1, 1.0, 1.0))
                 .check("the body facing south all along", ctx -> facing(ctx, 0f))
                 .check("where the server has A", ctx -> atTheServers(ctx, BladeMpClient.self(ctx)))
                 .check("the blade's FX here: a cleave each swing, no crack", ctx -> sawTheString(ctx)));
@@ -244,7 +244,7 @@ public final class BladeMpScenario implements MPScenario {
                     ctx.log("seen " + seen.size() + " montage(s) on A: " + seen);
                     return seen.equals(string);
                 })
-                .check("A carried on south, never back", ctx -> carriedOn(ctx, 0, 1, 1.0))
+                .check("A carried on south, never back", ctx -> carriedOn(ctx, 0, 1, 1.0, 1.0))
                 .check("A's body facing south all along", ctx -> facing(ctx, 0f))
                 .check("the blade's FX on A, and each blow where it met B", ctx -> sawTheString(ctx)));
     }
@@ -286,7 +286,7 @@ public final class BladeMpScenario implements MPScenario {
                         ctx -> BladeMpClient.stopWatching(ctx, WATCH))
                 .check("the dash, nothing else", ctx -> BladeMpClient.montages(ctx, WATCH)
                         .equals(List.of(BladeMoves.DASH_MONTAGE)))
-                .check("carried on west each tick, never back", ctx -> carriedOn(ctx, -1, 0, 1.5))
+                .check("carried on west each tick, never back", ctx -> carriedOn(ctx, -1, 0, 4.5, DASH_TICK))
                 .check("turning west, not at once", ctx -> turning(ctx, 90f))
                 .check("the body facing west from the turn's end on", ctx -> facing(ctx, 90f, TURNED))
                 .check("where the server has A", ctx -> atTheServers(ctx, BladeMpClient.self(ctx)))
@@ -297,13 +297,16 @@ public final class BladeMpScenario implements MPScenario {
                         < 0.05)
                 .step("stop watching", ctx -> BladeMpClient.stopWatching(ctx, WATCH))
                 .check("the dash", ctx -> BladeMpClient.montages(ctx, WATCH).equals(List.of(BladeMoves.DASH_MONTAGE)))
-                .check("A carried on west, never back", ctx -> carriedOn(ctx, -1, 0, 1.5))
+                .check("A carried on west, never back", ctx -> carriedOn(ctx, -1, 0, 4.5, DASH_TICK))
                 .check("A's body turning west, not at once", ctx -> turning(ctx, 90f))
                 .check("A's body facing west from the turn's end on", ctx -> facing(ctx, 90f, TURNED))
                 .check("the dash's FX on A", BladeMpScenario::sawTheDash));
     }
 
     // ---- the pieces
+
+    /** The dash's fastest tick is one and a quarter blocks. */
+    private static final double DASH_TICK = 1.4;
 
     private static void tap(ScenarioBuilder b, KeySpec key) {
         b.step("press", ctx -> BladeMpClient.press(key, true));
@@ -321,15 +324,15 @@ public final class BladeMpScenario implements MPScenario {
 
     /**
      * Whether, over the watch, A went more than {@code least} blocks along {@code (x, z)}, no tick taking it back by
-     * more than a hundredth of a block, and no tick by more than a block at all — what a correction from the server
-     * would show as.
+     * more than a hundredth of a block, and no tick by more than {@code fastest} at all — what a correction from the
+     * server would show as.
      */
-    private static boolean carriedOn(TestContext ctx, double x, double z, double least) {
+    private static boolean carriedOn(TestContext ctx, double x, double z, double least, double fastest) {
         double[] went = BladeMpClient.went(ctx, WATCH, x, z);
         ctx.log(String.format(Locale.ROOT,
                 "over %d tick(s) A went %.2f, at most %.3f back in a tick, at most %.3f in one", (int) went[3], went[0],
                 went[1], went[2]));
-        return went[0] > least && went[1] < 0.01 && went[2] < 1.0;
+        return went[0] > least && went[1] < 0.01 && went[2] < fastest;
     }
 
     /**

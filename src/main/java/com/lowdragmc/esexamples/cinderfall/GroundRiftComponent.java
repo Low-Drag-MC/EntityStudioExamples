@@ -1,10 +1,11 @@
 package com.lowdragmc.esexamples.cinderfall;
 
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.combat.AttackExclusion;
@@ -51,6 +52,18 @@ public class GroundRiftComponent extends ESComponent {
     @ConfigNumber(range = {0f, 1000f}, wheel = 1f)
     private float damage = 3f;
 
+    /** Seconds each hurt staggers a body; 0 for not at all. */
+    @Configurable(name = "es_examples_cinderfall.ground_rift.stagger",
+            tips = "es_examples_cinderfall.ground_rift.stagger.tips")
+    @ConfigNumber(range = {0f, 60f}, wheel = 0.1f)
+    private float stagger;
+
+    /** What each hurt wears of a body's poise. */
+    @Configurable(name = "es_examples_cinderfall.ground_rift.poise_damage",
+            tips = "es_examples_cinderfall.ground_rift.poise_damage.tips")
+    @ConfigNumber(range = {0f, 1000f}, wheel = 1f)
+    private float poiseDamage;
+
     @Configurable(name = "es_examples_cinderfall.ground_rift.period",
             tips = "es_examples_cinderfall.ground_rift.period.tips")
     @ConfigNumber(range = {0.05f, 10f}, wheel = 0.05f)
@@ -96,6 +109,14 @@ public class GroundRiftComponent extends ESComponent {
 
     public void setDamage(float damage) {
         this.damage = Math.max(0f, damage);
+    }
+
+    public void setStagger(float stagger) {
+        this.stagger = Math.max(0f, stagger);
+    }
+
+    public void setPoiseDamage(float poiseDamage) {
+        this.poiseDamage = Math.max(0f, poiseDamage);
     }
 
     public float period() {
@@ -198,17 +219,27 @@ public class GroundRiftComponent extends ESComponent {
         }
     }
 
-    /** {@link #effect} on each of {@code bodies}, from {@code instigator}'s ability system; none without one. */
+    /** What it does to each of {@code bodies}, from {@code instigator}'s ability system; nothing without one. */
     private void hurt(@Nullable Entity instigator, List<Entity> bodies) {
         AbilitySystemComponent from = AbilitySystems.of(instigator);
-        if (from == null || effect.isEmpty()) {
+        if (from == null) {
             return;
         }
-        EffectDef def = GameplayAssets.get(ESAssetKinds.EFFECT, from, effect.ref());
-        if (def == null) {
-            return;
+        TargetDataHandle hurt = TargetDataHandle.fromActors(bodies, false);
+        put(from, hurt, effect.ref(), EsGameplayTags.DATA_DAMAGE, damage);
+        if (stagger > 0f) {
+            put(from, hurt, StandardEffects.STAGGER, EsGameplayTags.DATA_DURATION, stagger);
         }
-        EffectSpec spec = from.makeOutgoingSpec(def, 1, null).setByCaller(EsGameplayTags.DATA_DAMAGE, damage);
-        from.applySpecToTargets(TargetDataHandle.fromActors(bodies, false), spec, null);
+        if (poiseDamage > 0f) {
+            put(from, hurt, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, poiseDamage);
+        }
+    }
+
+    private static void put(
+            AbilitySystemComponent from, TargetDataHandle bodies, String effect, GameplayTag value, float much) {
+        EffectDef def = effect.isEmpty() ? null : GameplayAssets.get(ESAssetKinds.EFFECT, from, effect);
+        if (def != null) {
+            from.applySpecToTargets(bodies, from.makeOutgoingSpec(def, 1, null).setByCaller(value, much), null);
+        }
     }
 }

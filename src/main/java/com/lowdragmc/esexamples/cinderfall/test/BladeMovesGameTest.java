@@ -3,12 +3,14 @@ package com.lowdragmc.esexamples.cinderfall.test;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+import com.lowdragmc.entitystudio.runtime.combat.BodyTags;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -32,18 +34,26 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntPredicate;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.ConnectionProtocol;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
@@ -288,6 +298,59 @@ public final class BladeMovesGameTest {
                 return true;
             }
             return false;
+        });
+    }
+
+    /** A zombie at arm's length strikes; from the string's first blow to the end of what its last leaves, it does not. */
+    @GameTest(template = "empty", batch = "zuijin_stagger", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void whatTheStringStrikesDoesNotStrikeBack(GameTestHelper helper) {
+        Difficulty before = helper.getLevel().getDifficulty();
+        helper.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        Pig body = wearer(helper);
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        Zombie zombie = helper.spawn(EntityType.ZOMBIE, STAND.add(0, 0, 1.6));
+        zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+        zombie.setHealth(100);
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        zombie.setTarget(body);
+        Blows dealt = new Blows(zombie);
+        int begins = 60;
+        int reverseAt = begins + ticks(1.16f);
+        int crashAt = reverseAt + ticks(0.95f);
+        int[] at = {-1, -1};
+        int[] taken = {0, 0, 0};
+        everyTick(helper, body, t -> {
+            dealt.look();
+            if (dealt.seen.isEmpty()) {
+                // it walks about them otherwise, and out of the blade's way
+                zombie.moveTo(body.getX(), body.getY(), body.getZ() + 1.4, 180f, 0f);
+            }
+            if (body.getHealth() < body.getMaxHealth()) {
+                body.setHealth(body.getMaxHealth());
+                boolean staggered = at[1] < 0 || BodyTags.has(zombie, EsGameplayTags.STATE_CC_STAGGERED);
+                taken[at[0] < 0 ? 0 : staggered ? 1 : 2]++;
+            }
+
+            if (t == begins || t == begins + 18 || t == reverseAt + 10) {
+                tap(system, BladeMoves.ATTACK_INPUT);
+            }
+            if (!dealt.seen.isEmpty() && at[0] < 0) {
+                at[0] = t;
+            }
+            if (dealt.seen.size() == 3 && at[1] < 0) {
+                at[1] = t;
+            }
+            if (t < crashAt + 160) {
+                return false;
+            }
+            zombie.discard();
+            helper.getLevel().getServer().setDifficulty(before, true);
+            assertEq(helper, "the string lands: " + dealt.seen, 3, dealt.seen.size());
+            assertTrue(helper, "it strikes, left alone: " + taken[0], taken[0] > 0);
+            assertEq(helper, "⭐ struck, it does not", 0, taken[1]);
+            assertTrue(helper, "⭐ and then does again: " + taken[2], taken[2] > 0);
+            return true;
         });
     }
 
@@ -816,7 +879,85 @@ public final class BladeMovesGameTest {
         });
     }
 
+    /** Fire comes past the raised guard, from in front and just raised. */
+    @GameTest(template = "empty", batch = "zuijin_guard_fire", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void noGuardStopsFire(GameTestHelper helper) {
+        Pig body = wearer(helper);
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        Pig front = attacker(helper, 3.5);
+        DamageSource fire = body.damageSources().source(ResourceKey.create(
+                Registries.DAMAGE_TYPE, ResourceLocation.parse(StandardEffects.BURNING_DAMAGE_TYPE)), front);
+        everyTick(helper, body, t -> {
+            if (t == 0) {
+                hold(system, BladeMoves.GUARD_INPUT);
+            }
+            if (t == 2 || t == 20) {
+                assertTrue(helper, "the guard is up", system.hasTag(EsGameplayTags.STATE_GUARD_BLOCKING));
+                assertEq(helper, "⭐ all of it at " + t, BLOW, blow(body, fire), 1e-3);
+            }
+            return t == 20;
+        });
+    }
+
+    /** A blow parried wears the poise of whoever struck; one blocked does not. */
+    @GameTest(template = "empty", batch = "zuijin_parry_poise", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aParryWearsTheStrikersPoise(GameTestHelper helper) {
+        Pig body = wearer(helper);
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        Pig front = attacker(helper, 3.5);
+        IESEntity.of(front).addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+        settle(front);
+        AttributeContainer poise = AbilitySystems.of(front).attributes();
+        poise.grant(AttributeSets.get(AttributeSets.POISE_SET));
+        poise.setBase(AttributeSets.MAX_POISE, 50f);
+        poise.setBase(AttributeSets.POISE, 50f);
+
+        everyTick(helper, body, t -> {
+            if (t == 0) {
+                hold(system, BladeMoves.GUARD_INPUT);
+            }
+
+            if (t == 2) {
+                assertEq(helper, "parried", 0f, blow(body, front), 1e-4);
+                assertEq(helper, "⭐ and worn for it", 50f - BladeMoves.PARRY_POISE,
+                        poise.current(AttributeSets.POISE), 1e-3);
+                poise.setBase(AttributeSets.POISE, 50f);
+            }
+            if (t == 12) {
+                assertEq(helper, "blocked", BLOW * BladeMoves.GUARD_TAKES, blow(body, front), 1e-3);
+                assertEq(helper, "⭐ and not worn for that", 50f, poise.current(AttributeSets.POISE), 1e-3);
+                leave(helper, front);
+                return true;
+            }
+            return false;
+        });
+    }
+
     // ---- the dash
+
+    /** How far it goes: well out of a claw's way. */
+    @GameTest(template = "empty", batch = "zuijin_dash_far", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void theDashGoesFar(GameTestHelper helper) {
+        Pig body = wearer(helper);
+        floorAlongTheCrack(helper);
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        Vec3 from = body.position();
+        everyTick(helper, body, t -> {
+            if (t == 0) {
+                tap(system, BladeMoves.DODGE_INPUT);
+            }
+            if (t < 3 || system.isAbilityActive(BladeMoves.DODGE)) {
+                return false;
+            }
+            Vec3 went = body.position().subtract(from);
+            ESExamples.LOGGER.info("[zuijin] a dash goes {} in {} ticks", went, t);
+            assertTrue(helper, "⭐ ahead, " + went, went.z > 4.5 && Math.abs(went.x) < 0.2);
+            return true;
+        });
+    }
 
     /**
      * A dash costs its stamina as it starts; its start is out of reach of blows, ticks 2 to 5, and nothing else of it.
@@ -1067,10 +1208,14 @@ public final class BladeMovesGameTest {
 
     /** A blow of {@link #BLOW} from {@code from}; how much of it {@code body} lost. */
     private static float blow(LivingEntity body, LivingEntity from) {
+        return blow(body, body.damageSources().mobAttack(from));
+    }
+
+    private static float blow(LivingEntity body, DamageSource source) {
         body.setHealth(body.getMaxHealth());
         body.invulnerableTime = 0;
         float before = body.getHealth();
-        body.hurt(body.damageSources().mobAttack(from), BLOW);
+        body.hurt(source, BLOW);
         float lost = before - body.getHealth();
         body.setHealth(body.getMaxHealth());
         body.invulnerableTime = 0;
