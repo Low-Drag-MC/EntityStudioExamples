@@ -492,6 +492,13 @@ public final class DreadmawTacticsGameTest {
         }
     }
 
+    /** What it does without leaving the ground, where alone it recoils. */
+    private static final List<Attack> ON_ITS_FEET = DragonMoves.ATTACK_LIST.stream()
+            .filter(attack -> !List.of(DragonMoves.POUNCE, DragonMoves.LEAP_BACK, DragonMoves.TAKE_OFF,
+                            DragonMoves.FIRE_RUN, DragonMoves.DIVE)
+                    .contains(attack))
+            .toList();
+
     /** Its head struck again and again it recoils, out of whatever it was doing, and not again at once. */
     @GameTest(template = "empty", batch = "dreadmaw_recoil", timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
@@ -510,13 +517,11 @@ public final class DreadmawTacticsGameTest {
             boolean recoils = system.abilityNamed(DragonMoves.RECOIL_ID).isActive();
             if (at[0] < 0) {
                 Attack doing = null;
-                for (Attack attack : List.of(DragonMoves.BITE, DragonMoves.CLAW_LEFT, DragonMoves.CLAW_RIGHT,
-                        DragonMoves.CLAWS_LEFT, DragonMoves.CLAWS_RIGHT, DragonMoves.BREATH_LEFT,
-                        DragonMoves.BREATH_RIGHT)) {
+                for (Attack attack : ON_ITS_FEET) {
                     doing = system.abilityNamed(attack.id()).isActive() ? attack : doing;
                 }
-                // it may well begin with a leap and a flight
-                assertTrue(helper, "it attacks inside 40 seconds", t < 800);
+                // it may well begin with a leap
+                assertTrue(helper, "it attacks on its feet inside 40 seconds", t < 800);
                 assertTrue(helper, "and does not recoil before it is struck", !recoils);
                 if (doing != null) {
                     // struck() heals it: what counts here is only where
