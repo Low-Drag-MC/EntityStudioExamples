@@ -30,6 +30,8 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeMoveToTask;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -156,6 +158,12 @@ public final class DragonBrain {
             /** It has an entrance to make, and has not made it. */
             @StateTreeProperty(Usage.OUTPUT)
             public boolean entrance;
+            /** It lies there with its poise broken. */
+            @StateTreeProperty(Usage.OUTPUT)
+            public boolean down;
+            /** It has gone down just now: this once. */
+            @StateTreeProperty(Usage.OUTPUT)
+            public boolean felled;
 
             boolean roused;
             /** The attack it was in the middle of last tick. */
@@ -232,6 +240,10 @@ public final class DragonBrain {
             }
             data.acting = system.hasTag(EsGameplayTags.STATE_ACTING);
             attacks(system, data);
+            AbilitySpec collapse = granted(system, DragonMoves.COLLAPSE);
+            boolean down = collapse != null && collapse.isActive();
+            data.felled = down && !data.down;
+            data.down = down;
             MovementComponent moves = context.getExternalData(mover);
             data.flying = moves != null && moves.hasGameplayTag(MoverTags.IS_FLYING, true);
             data.health = body instanceof LivingEntity living ? living.getHealth() / living.getMaxHealth() : 1f;
@@ -270,7 +282,10 @@ public final class DragonBrain {
         }
     }
 
-    /** One of its own moves, by what the ability is, from its start until it is over; failed when it cannot start. */
+    /**
+     * One of its own moves, by what the ability is, from its start until it is over; failed when it cannot start. One it
+     * is already doing, as something else started it, this waits for.
+     */
     public static class UseMove extends StateTreeTaskBase {
 
         public static class Data {
@@ -296,7 +311,7 @@ public final class DragonBrain {
         public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
             AbilitySystemComponent system = context.getExternalData(abilities);
             AbilitySpec spec = granted(system, context.getInstanceData(this, Data.class).move);
-            if (spec == null || !system.tryActivateAbility(spec.handle())) {
+            if (spec == null || !spec.isActive() && !system.tryActivateAbility(spec.handle())) {
                 return StateTreeRunStatus.FAILED;
             }
             return spec.isActive() ? StateTreeRunStatus.RUNNING : StateTreeRunStatus.SUCCEEDED;
@@ -928,7 +943,10 @@ public final class DragonBrain {
         }
     }
 
-    /** Makes the one entrance its lair has for it, and is done once that has played ({@link DragonEntrance}). */
+    /**
+     * Makes the one entrance its lair has for it, and is done once that has played ({@link DragonEntrance}). Nothing
+     * done to it meanwhile tells, by those who are not held to watch either: its poise broken would cut it short.
+     */
     public static class MakeEntrance extends StateTreeTaskBase {
 
         public static class Data {
@@ -937,6 +955,67 @@ public final class DragonBrain {
         }
 
         private transient StateTreeLinker.Handle<LairComponent> lair;
+        private transient StateTreeLinker.Handle<AbilitySystemComponent> abilities;
+
+        @Override
+        public Class<?> getInstanceDataType() {
+            return Data.class;
+        }
+
+        @Override
+        public boolean link(StateTreeLinker linker) {
+            lair = linker.linkExternalData(LairComponent.class);
+            abilities = linker.linkExternalData(AbilitySystemComponent.class);
+            return true;
+        }
+
+        @Override
+        public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+            LairComponent ground = context.getExternalData(lair);
+            SequencePlayer playing = ground == null ? null : DragonEntrance.play(ground);
+            context.getInstanceData(this, Data.class).playing = playing;
+            if (playing == null) {
+                return StateTreeRunStatus.FAILED;
+            }
+            context.getExternalData(abilities).addLooseTag(EsGameplayTags.STATE_INVULNERABLE);
+            return StateTreeRunStatus.RUNNING;
+        }
+
+        /** The sequence holds the brain while it plays: this comes round again once it is over. */
+        @Override
+        public StateTreeRunStatus tick(StateTreeExecutionContext context, float deltaTime) {
+            SequencePlayer playing = context.getInstanceData(this, Data.class).playing;
+            return playing != null && !playing.isFinished() ? StateTreeRunStatus.RUNNING : StateTreeRunStatus.SUCCEEDED;
+        }
+
+        @Override
+        public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+            Data data = context.getInstanceData(this, Data.class);
+            if (data.playing == null) {
+                return;
+            }
+            if (!data.playing.isFinished()) {
+                data.playing.stop();
+            }
+            data.playing = null;
+            context.getExternalData(abilities).removeLooseTag(EsGameplayTags.STATE_INVULNERABLE);
+        }
+    }
+
+    /** Shows its boss bars, or takes them away, as its state is entered. */
+    public static class BossBarShown extends StateTreeTaskBase {
+
+        public static class Data {
+            @Configurable(name = "es_examples_cinderfall.state_tree.shown",
+                    tips = "es_examples_cinderfall.state_tree.shown.tips")
+            public boolean shown = true;
+        }
+
+        private transient StateTreeLinker.Handle<LairComponent> lair;
+
+        public BossBarShown() {
+            shouldCallTick = false;
+        }
 
         @Override
         public Class<?> getInstanceDataType() {
@@ -951,60 +1030,12 @@ public final class DragonBrain {
 
         @Override
         public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
-            LairComponent ground = context.getExternalData(lair);
-            SequencePlayer playing = ground == null ? null : DragonEntrance.play(ground);
-            context.getInstanceData(this, Data.class).playing = playing;
-            return playing == null ? StateTreeRunStatus.FAILED : StateTreeRunStatus.RUNNING;
-        }
-
-        /** The sequence holds the brain while it plays: this comes round again once it is over. */
-        @Override
-        public StateTreeRunStatus tick(StateTreeExecutionContext context, float deltaTime) {
-            SequencePlayer playing = context.getInstanceData(this, Data.class).playing;
-            return playing != null && !playing.isFinished() ? StateTreeRunStatus.RUNNING : StateTreeRunStatus.SUCCEEDED;
-        }
-
-        @Override
-        public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
-            Data data = context.getInstanceData(this, Data.class);
-            if (data.playing != null && !data.playing.isFinished()) {
-                data.playing.stop();
-            }
-            data.playing = null;
-        }
-    }
-
-    /** Shows its boss bar, or takes it away, as its state is entered. */
-    public static class BossBarShown extends StateTreeTaskBase {
-
-        public static class Data {
-            @Configurable(name = "es_examples_cinderfall.state_tree.shown",
-                    tips = "es_examples_cinderfall.state_tree.shown.tips")
-            public boolean shown = true;
-        }
-
-        private transient StateTreeLinker.Handle<BossBarComponent> bar;
-
-        public BossBarShown() {
-            shouldCallTick = false;
-        }
-
-        @Override
-        public Class<?> getInstanceDataType() {
-            return Data.class;
-        }
-
-        @Override
-        public boolean link(StateTreeLinker linker) {
-            bar = linker.linkExternalData(BossBarComponent.class);
-            return true;
-        }
-
-        @Override
-        public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
-            BossBarComponent shown = context.getExternalData(bar);
-            if (shown != null) {
-                shown.setVisible(context.getInstanceData(this, Data.class).shown);
+            LairComponent body = context.getExternalData(lair);
+            if (body != null) {
+                List<BossBarComponent> bars = new ArrayList<>();
+                body.owner().getComponentsInChildren(BossBarComponent.class, bars);
+                boolean shown = context.getInstanceData(this, Data.class).shown;
+                bars.forEach(bar -> bar.setVisible(shown));
             }
             return StateTreeRunStatus.RUNNING;
         }

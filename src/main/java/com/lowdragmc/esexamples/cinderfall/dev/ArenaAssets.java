@@ -76,7 +76,8 @@ import org.joml.Vector3f;
  * solid, so that someone who leaves the floor lands rather than falling out of the world.
  *
  * <p>The lava falls are Photon effects ({@link LavaFx}), one where each of the art's was ({@link #FALLS}), and so are
- * the flames ({@link FlameFx}, {@link #FLAMES}) and the embers, ash and sparks in the air ({@link AmbientFx}).
+ * the flames ({@link FlameFx}, {@link #FLAMES}) and the embers, ash and sparks in the air ({@link AmbientFx}). What the
+ * arena does in the dragon's fight {@link CourtAssets} adds.
  *
  * <p>Two shader graphs replace the art's materials where something moves:
  *
@@ -295,6 +296,12 @@ public final class ArenaAssets {
             ambience.addChild(ambient("Fire Sparks " + (i + 1), AmbientFx.FIRE_SPARKS, FIRES.get(i)));
         }
         root.addChild(ambience);
+        // its pictures are the lava's and the dragon's too
+        DragonFx.build();
+        CourtAssets.build(root, model.childObjects().stream()
+                .filter(part -> MAGMA.equals(material(part)))
+                .findFirst()
+                .orElseThrow());
         if (!PrefabLoader.write(CinderfallExample.ARENA, root)) {
             throw new IllegalStateException("could not write the prefab " + CinderfallExample.ARENA);
         }
@@ -328,7 +335,7 @@ public final class ArenaAssets {
         return object;
     }
 
-    private static PhotonFxPlayerComponent playing(String fx, Vector3f boundsCenter, Vector3f boundsSize) {
+    static PhotonFxPlayerComponent playing(String fx, Vector3f boundsCenter, Vector3f boundsSize) {
         PhotonFxPlayerComponent player = new PhotonFxPlayerComponent();
         player.setFx(fx);
         player.setLoop(true);

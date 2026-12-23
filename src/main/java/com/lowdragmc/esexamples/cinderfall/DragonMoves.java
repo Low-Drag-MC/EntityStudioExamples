@@ -18,7 +18,6 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitMovementModeChangeTask;
-import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -30,9 +29,12 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What the dragon Dreadmaw does, as abilities its prefab is granted: its attacks, its rest, its waking and its death.
+ * The ones that leave the ground are in {@link DragonLeaps}, what its phases and its arena are known by in
+ * {@link DragonSignatures}.
  * Its brain ({@link DragonBrain}, a State Tree) picks among them by their tags; each is a montage the server plays and
  * every client follows, and the montage says when a blow cuts, how the body turns under it and what is seen and heard
  * ({@code dev/DragonMoveAssets} writes them).
@@ -66,18 +68,26 @@ public final class DragonMoves {
     public static final GameplayTag COME_DOWN = GameplayTag.of(MOVES.name() + ".come_down");
     /** Its head struck time and again: whatever it was doing is over. */
     public static final GameplayTag RECOIL = GameplayTag.of(MOVES.name() + ".recoil");
-    /** Hurt so far, it rages: once a fight, and once more near its end. */
-    public static final GameplayTag FIRST_FURY = GameplayTag.of(MOVES.name() + ".first_fury");
-
-    public static final GameplayTag LAST_FURY = GameplayTag.of(MOVES.name() + ".last_fury");
+    /** Its poise broken: down, and up again once that is over. */
+    public static final GameplayTag COLLAPSE = GameplayTag.of(MOVES.name() + ".collapse");
+    /** Half dead it catches fire, once a fight: its second phase. */
+    public static final GameplayTag KINDLE = GameplayTag.of(MOVES.name() + ".kindle");
 
     /** Held while it rests. */
     public static final GameplayTag ASLEEP = GameplayTag.of("state.dreadmaw.asleep");
-    /** Held from each of its furies until it rests. */
-    public static final GameplayTag FURIOUS = GameplayTag.of("state.dreadmaw.furious");
+    /** Held all through its second phase, until it rests. */
+    public static final GameplayTag ABLAZE = GameplayTag.of("state.dreadmaw.ablaze");
 
-    public static final GameplayTag FIRST_FURIOUS = GameplayTag.of(FURIOUS.name() + ".first");
-    public static final GameplayTag LAST_FURIOUS = GameplayTag.of(FURIOUS.name() + ".last");
+    /** Plays on it for as long as it is that. */
+    public static final GameplayTag ABLAZE_CUE = GameplayTag.of(EsGameplayTags.CUE.name() + ".dreadmaw.ablaze");
+
+    /** The part of the fight an attack belongs to. */
+    public enum Phase {
+        EITHER,
+        /** Until it is {@link #ABLAZE}. */
+        FIRST,
+        SECOND
+    }
 
     /**
      * One of its attacks.
@@ -85,7 +95,11 @@ public final class DragonMoves {
      * @param name     its files' and its ability's name, after {@code dreadmaw_}
      * @param cooldown seconds before it can come again, counted from its start; 0 for none
      */
-    public record Attack(String name, float cooldown) {
+    public record Attack(String name, float cooldown, Phase phase) {
+
+        Attack(String name, float cooldown) {
+            this(name, cooldown, Phase.EITHER);
+        }
 
         public GameplayTag ability() {
             return GameplayTag.of(ATTACKS.name() + "." + name);
@@ -140,6 +154,12 @@ public final class DragonMoves {
     public static final Attack FIRE_RUN = new Attack("fire_run", 0f);
     /** Out of the air onto them. */
     public static final Attack DIVE = new Attack("dive", 0f);
+    /** Out of the air along the ground, right across the floor. */
+    public static final Attack LANCE = new Attack("lance", 45f, Phase.FIRST);
+    /** Fire coughed at the sky, to come down on whoever is there. */
+    public static final Attack EMBER_RAIN = new Attack("ember_rain", 16f, Phase.SECOND);
+    /** The great head over the arena breathes fire across all of it. */
+    public static final Attack PYRE = new Attack("pyre", 60f, Phase.SECOND);
 
     public static final List<Attack> ATTACK_LIST = List.of(
             BITE,
@@ -157,7 +177,10 @@ public final class DragonMoves {
             LEAP_BACK,
             TAKE_OFF,
             FIRE_RUN,
-            DIVE);
+            DIVE,
+            LANCE,
+            EMBER_RAIN,
+            PYRE);
 
     private static final Map<GameplayTag, String> KINDS =
             ATTACK_LIST.stream().collect(Collectors.toUnmodifiableMap(Attack::ability, Attack::kind));
@@ -176,13 +199,13 @@ public final class DragonMoves {
     public static final String SPRING_UP_ID = NS + ":dreadmaw_spring_up";
     public static final String COME_DOWN_ID = NS + ":dreadmaw_come_down";
     public static final String RECOIL_ID = NS + ":dreadmaw_recoil";
-    public static final String FIRST_FURY_ID = NS + ":dreadmaw_first_fury";
-    public static final String LAST_FURY_ID = NS + ":dreadmaw_last_fury";
+    public static final String COLLAPSE_ID = NS + ":dreadmaw_collapse";
+    public static final String KINDLE_ID = NS + ":dreadmaw_kindle";
 
     /** Everything it is granted besides its attacks. */
     public static final List<String> OTHER_IDS = List.of(
-            LIE_DOWN_ID, SLEEP_ID, WAKE_ID, DEATH_ID, LEAVE_ID, SPRING_UP_ID, COME_DOWN_ID, RECOIL_ID, FIRST_FURY_ID,
-            LAST_FURY_ID);
+            LIE_DOWN_ID, SLEEP_ID, WAKE_ID, DEATH_ID, LEAVE_ID, SPRING_UP_ID, COME_DOWN_ID, RECOIL_ID, COLLAPSE_ID,
+            KINDLE_ID);
 
     // ---- the files
 
@@ -192,13 +215,13 @@ public final class DragonMoves {
     public static final String SPRING_UP_MONTAGE = montage("spring_up");
     public static final String COME_DOWN_MONTAGE = montage("come_down");
     public static final String RECOIL_MONTAGE = montage("recoil");
-    public static final String FIRST_FURY_MONTAGE = montage("first_fury");
-    public static final String LAST_FURY_MONTAGE = montage("last_fury");
+    public static final String COLLAPSE_MONTAGE = montage("collapse");
+    public static final String KINDLE_MONTAGE = montage("kindle");
     /** Played by its entrance's sequence ({@link DragonEntrance}), and by none of its abilities. */
     public static final String ENTRANCE_MONTAGE = montage("entrance");
     /** A blow's damage: the number its window hands over. */
     public static final String DAMAGE = BladeMoves.ref("ability/dreadmaw_damage.es_effect.nbt");
-    /** The fire's: a guard does not stop it. */
+    /** The fire's: a guard does not stop it, and whom it hurts it sets alight. */
     public static final String FIRE_DAMAGE = BladeMoves.ref("ability/dreadmaw_fire.es_effect.nbt");
     /** All its weight come down on somebody: no guard stops that either. */
     public static final String CRUSH_DAMAGE = BladeMoves.ref("ability/dreadmaw_crush.es_effect.nbt");
@@ -208,10 +231,10 @@ public final class DragonMoves {
     public static final String PROWLING = BladeMoves.ref("ability/dreadmaw_prowling.es_effect.nbt");
     /** Always on it: no blow staggers it or moves it. */
     public static final String HIDE = BladeMoves.ref("ability/dreadmaw_hide.es_effect.nbt");
-    /** From each of its furies on: quicker on its feet. */
-    public static final String FIRST_FURY_EFFECT = BladeMoves.ref("ability/dreadmaw_first_fury.es_effect.nbt");
-
-    public static final String LAST_FURY_EFFECT = BladeMoves.ref("ability/dreadmaw_last_fury.es_effect.nbt");
+    /** All through its second phase: quicker on its feet, and burning. */
+    public static final String ABLAZE_EFFECT = BladeMoves.ref("ability/dreadmaw_ablaze.es_effect.nbt");
+    /** Put on it as its poise breaks: helpless, and hurt more. */
+    public static final String BROKEN_EFFECT = BladeMoves.ref("ability/dreadmaw_broken.es_effect.nbt");
 
     public static final String VITALS_SET = BladeMoves.ref("ability/dreadmaw_vitals.es_attribute_set.nbt");
     public static final String ABILITIES = BladeMoves.ref("ability/dreadmaw.es_ability_set.nbt");
@@ -226,6 +249,12 @@ public final class DragonMoves {
     public static final String SECTION_FALL = "fall";
 
     public static final String SECTION_DIE = "die";
+    /** Its poise broken: {@link #SECTION_FALL} from the air, then one of these two, then down until it mends, then up. */
+    public static final String SECTION_COLLAPSE = "collapse";
+
+    public static final String SECTION_CRASH = "crash";
+    public static final String SECTION_STUNNED = "stunned";
+    public static final String SECTION_RISE = "rise";
 
     // ---- the numbers
 
@@ -237,10 +266,29 @@ public final class DragonMoves {
     public static final float WINGS_DAMAGE = 6f;
     public static final float POUNCE_DAMAGE = 10f;
     public static final float DIVE_DAMAGE = 15f;
+    public static final float LANCE_DAMAGE = 14f;
+    /** Of each ball of fire where it comes down. */
+    public static final float EMBER_DAMAGE = 8f;
+    /** Every {@link #BREATH_PERIOD} of the great head's fire. */
+    public static final float PYRE_DAMAGE = 7f;
+    /** Of being thrown off as it catches fire. */
+    public static final float KINDLE_DAMAGE = 4f;
     /** Of each body in the fire, on its coming in and every {@link #BREATH_PERIOD} after. */
     public static final float BREATH_DAMAGE = 5f;
 
     public static final float BREATH_PERIOD = 0.5f;
+    /** What it takes in blows, parries and running into stone before it goes down. */
+    public static final float POISE = 120f;
+
+    public static final float POISE_REGEN = 3f;
+    public static final float POISE_REGEN_DELAY = 6f;
+    /** Seconds it is helpless for, from the break. */
+    public static final float BROKEN_SECONDS = 8f;
+
+    public static final float BROKEN_HURT = 1.5f;
+    /** What is left of its health as it catches fire, of 1. */
+    public static final float KINDLES_AT = 0.5f;
+
     /** How much of its health comes back a second while it rests: all of it in twenty. */
     public static final float REST_HEALING_PER_SECOND = HEALTH / 20f;
 
@@ -273,10 +321,9 @@ public final class DragonMoves {
         GameplayAbilities.register(SPRING_UP_ID, acting(SPRING_UP), DragonLeaps::springUp);
         GameplayAbilities.register(COME_DOWN_ID, acting(COME_DOWN), DragonLeaps::comeDown);
         GameplayAbilities.register(RECOIL_ID, recoil(), () -> new Montaged(RECOIL_MONTAGE));
-        GameplayAbilities.register(FIRST_FURY_ID, fury(FIRST_FURY, FIRST_FURIOUS),
-                () -> new Fury(FIRST_FURY_MONTAGE, FIRST_FURY_EFFECT));
-        GameplayAbilities.register(LAST_FURY_ID, fury(LAST_FURY, LAST_FURIOUS),
-                () -> new Fury(LAST_FURY_MONTAGE, LAST_FURY_EFFECT));
+        GameplayAbilities.register(COLLAPSE_ID, collapse(), DragonSignatures::collapse);
+        GameplayAbilities.register(KINDLE_ID, kindle(), DragonSignatures::kindle);
+        DragonSignatures.register();
     }
 
     private static Supplier<GameplayAbility> does(Attack attack) {
@@ -292,14 +339,29 @@ public final class DragonMoves {
         if (attack == DIVE) {
             return DragonLeaps::dive;
         }
+        if (attack == LANCE) {
+            return DragonSignatures::lance;
+        }
+        if (attack == EMBER_RAIN) {
+            return DragonSignatures::emberRain;
+        }
+        if (attack == PYRE) {
+            return DragonSignatures::pyre;
+        }
         return () -> new Montaged(attack.montage());
     }
 
     // ---- the settings
 
     static AbilitySettings attack(Attack attack) {
+        GameplayTagContainer ablaze = GameplayTagContainer.of(ABLAZE);
         AbilitySettings settings = settings(
-                GameplayTagContainer.of(attack.ability()), EsGameplayTags.STATE_ACTING, List.of());
+                GameplayTagContainer.of(attack.ability()),
+                asks(attack.phase() == Phase.SECOND ? ablaze : GameplayTagContainer.EMPTY,
+                        attack.phase() == Phase.FIRST ? ablaze : GameplayTagContainer.EMPTY),
+                GameplayTagContainer.of(EsGameplayTags.STATE_ACTING),
+                null,
+                List.of());
         return attack.cooldown() > 0f
                 ? settings.withCooldown(GameplayTagContainer.of(attack.cooldownTag()), attack.cooldown())
                 : settings;
@@ -324,9 +386,27 @@ public final class DragonMoves {
                 .withCooldown(GameplayTagContainer.of(GameplayTag.of("cooldown.dreadmaw.recoil")), RECOIL_COOLDOWN);
     }
 
-    /** Only once until it has rested: what it leaves on the body keeps it from starting again. */
-    static AbilitySettings fury(GameplayTag ability, GameplayTag leaves) {
-        return settings(GameplayTagContainer.of(ability), GameplayTagContainer.of(leaves), EsGameplayTags.STATE_ACTING,
+    /** Its poise breaking starts it, whatever it is doing; nothing else of its own starts until it is up again. */
+    static AbilitySettings collapse() {
+        return settings(
+                GameplayTagContainer.of(COLLAPSE),
+                asks(GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY),
+                GameplayTagContainer.of(EsGameplayTags.STATE_ACTING),
+                GameplayTagContainer.of(ATTACKS, MOVES, RESTS, WAKE),
+                List.of(AbilityTrigger.onEvent(EsGameplayTags.EVENT_POISE_BROKEN.name())),
+                ATTACKS,
+                MOVES,
+                RESTS,
+                WAKE);
+    }
+
+    /** Nothing hurts it meanwhile. Only once until it has rested: what it leaves on the body keeps it from starting again. */
+    static AbilitySettings kindle() {
+        return settings(
+                GameplayTagContainer.of(KINDLE),
+                asks(GameplayTagContainer.EMPTY, GameplayTagContainer.of(ABLAZE)),
+                GameplayTagContainer.of(EsGameplayTags.STATE_ACTING, EsGameplayTags.STATE_INVULNERABLE),
+                GameplayTagContainer.of(ATTACKS, MOVES),
                 List.of());
     }
 
@@ -344,22 +424,31 @@ public final class DragonMoves {
 
     private static AbilitySettings settings(
             GameplayTagContainer ability, GameplayTag held, List<AbilityTrigger> triggers, GameplayTag... cuts) {
-        return settings(ability, GameplayTagContainer.EMPTY, held, triggers, cuts);
+        return settings(ability, asks(GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY),
+                GameplayTagContainer.of(held), null, triggers, cuts);
     }
 
-    /** @param blockedBy what on the body keeps it from starting */
+    /** What has to be on the body for it to start, and what may not be. */
+    private static GameplayTagRequirements asks(GameplayTagContainer held, GameplayTagContainer lacked) {
+        return new GameplayTagRequirements(held, lacked, null);
+    }
+
+    /**
+     * @param blocks what cannot start while it runs; null for nothing
+     */
     private static AbilitySettings settings(
             GameplayTagContainer ability,
-            GameplayTagContainer blockedBy,
-            GameplayTag held,
+            GameplayTagRequirements asks,
+            GameplayTagContainer held,
+            @Nullable GameplayTagContainer blocks,
             List<AbilityTrigger> triggers,
             GameplayTag... cuts) {
         return new AbilitySettings(
                         ability,
-                        new GameplayTagRequirements(GameplayTagContainer.EMPTY, blockedBy, null),
-                        GameplayTagContainer.of(held),
+                        asks,
+                        held,
                         GameplayTagContainer.of(cuts),
-                        null,
+                        blocks,
                         "",
                         "",
                         null,
@@ -382,45 +471,16 @@ public final class DragonMoves {
     }
 
     /** {@code montage} from its start to its end, and the run over with it. */
-    private static void play(AbilityActivation run, String montage) {
-        PlayMontageAndWaitTask playing = montageTask(run, montage, "", true);
+    static void play(AbilityActivation run, String montage) {
+        endsWith(run, montageTask(run, montage, "", true));
+    }
+
+    /** Begins {@code playing}, the run over once it is. */
+    static void endsWith(AbilityActivation run, PlayMontageAndWaitTask playing) {
         playing.onCompleted.add(event -> run.end(false));
         playing.onInterrupted.add(event -> run.end(true));
         playing.onCancelled.add(event -> run.end(true));
         run.beginTask(playing);
-    }
-
-    /** Seconds into both furies' takes: its wings thrown open, its fire at the sky. Felt by whoever is near. */
-    public static final float ROARS_AT = 1.3f;
-
-    private static final CameraShake ROAR = CameraShake.builder()
-            .duration(1.5f)
-            .blend(0.08f, 0.9f)
-            .frequency(13f)
-            .position(0.02f, 0.03f, 0f)
-            .rotation(0.7f, 0.5f, 0.7f)
-            .build();
-
-    /**
-     * It rages, and is changed by it from the first moment, whatever becomes of its montage.
-     *
-     * @param effect what stays on it until it rests
-     */
-    private record Fury(String montage, String effect) implements GameplayAbility {
-        @Override
-        public void onActivate(AbilityActivation run) {
-            EffectDef changed = GameplayAssets.get(ESAssetKinds.EFFECT, run.system(), effect);
-            if (!run.commitAbility() || changed == null) {
-                run.end(true);
-                return;
-            }
-            run.applyGameplayEffectToOwner(changed, 1, 1);
-            WaitDelayTask roar = WaitDelayTask.waitDelay(run, ROARS_AT);
-            roar.onFinish.add(done -> DragonLeaps.felt(
-                    run.system().hostEntity() instanceof LivingEntity self ? self : null, ROAR, 1f));
-            run.beginTask(roar);
-            play(run, montage);
-        }
     }
 
     /**
@@ -437,7 +497,11 @@ public final class DragonMoves {
 
         @Override
         public void onActivate(AbilityActivation run) {
-            run.system().removeActiveEffectsWithGrantedTags(GameplayTagContainer.of(FURIOUS));
+            // the fight is over: none of it is left on it, nor on its ground
+            run.system().removeActiveEffectsWithGrantedTags(GameplayTagContainer.of(ABLAZE));
+            if (run.system().hostEntity() instanceof LivingEntity self) {
+                DragonSignatures.fightIsOver(self);
+            }
             // before the montage starts: the end, however soon it comes, takes it off
             EffectDef healed = GameplayAssets.get(ESAssetKinds.EFFECT, run.system(), REST_HEALING);
             if (healed != null) {
@@ -474,6 +538,9 @@ public final class DragonMoves {
             if (brain != null) {
                 brain.stopLogic("it is dead");
             }
+            if (self != null) {
+                DragonSignatures.fightIsOver(self);
+            }
             // about to leap it is on its wings before its feet leave the ground
             boolean falls = mover != null && mover.isAirborne() && !DragonLeaps.hasFloor(self, self.position(), 1);
             // the run ends a tick before the body goes: faded out with it, the body would start to rise
@@ -508,7 +575,7 @@ public final class DragonMoves {
     }
 
     /** One whose take goes nowhere. */
-    private static PlayMontageAndWaitTask montageTask(
+    static PlayMontageAndWaitTask montageTask(
             AbilityActivation run, String montage, String section, boolean endsWithRun) {
         return montageTask(run, montage, section, endsWithRun, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
     }

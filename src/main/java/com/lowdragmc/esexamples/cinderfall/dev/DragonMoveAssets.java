@@ -13,9 +13,11 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
+import com.lowdragmc.entitystudio.core.effects.EffectCue;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
@@ -27,6 +29,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.StateNotify;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
@@ -35,7 +38,9 @@ import com.lowdragmc.entitystudio.runtime.asset.AbilitySetCodec;
 import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
 import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
 import com.lowdragmc.entitystudio.runtime.asset.MontageCodec;
+import com.lowdragmc.entitystudio.runtime.cue.CueEffects;
 import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
+import com.lowdragmc.entitystudio.runtime.cue.CueSound;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyCodec;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
@@ -46,7 +51,9 @@ import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.DragonLeaps;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves.Attack;
+import com.lowdragmc.esexamples.cinderfall.DragonSignatures;
 import com.lowdragmc.esexamples.cinderfall.OnTheWingNotify;
+import com.lowdragmc.esexamples.cinderfall.RetinueComponent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -93,8 +100,30 @@ final class DragonMoveAssets {
                 damage(EsGameplayTags.EFFECT_DAMAGE_PHYSICAL, EsGameplayTags.EFFECT_DAMAGE_UNBLOCKABLE));
         effect(DragonMoves.FIRE_DAMAGE, "dreadmaw_fire",
                 damage(EsGameplayTags.EFFECT_DAMAGE_FIRE, EsGameplayTags.EFFECT_DAMAGE_UNBLOCKABLE));
-        effect(DragonMoves.FIRST_FURY_EFFECT, "dreadmaw_first_fury", fury(DragonMoves.FIRST_FURIOUS));
-        effect(DragonMoves.LAST_FURY_EFFECT, "dreadmaw_last_fury", fury(DragonMoves.LAST_FURIOUS));
+        effect(DragonMoves.ABLAZE_EFFECT, "dreadmaw_ablaze", EffectDef.builder("")
+                .infinite()
+                .component(new EffectComponents.AssetTags(
+                        GameplayTagContainer.of(EsGameplayTags.EFFECT_REMOVE_ON_DEATH)))
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(DragonMoves.ABLAZE)))
+                .modifier(EffectModifier.of(AttributeSets.MOVE_SPEED, ModOp.MULTIPLY_COMPOUND, ABLAZE_SPEED))
+                .cue(EffectCue.of(GameplayTagContainer.of(DragonMoves.ABLAZE_CUE)))
+                .build());
+        // the framework's own broken poise, and more: it cannot lift a claw, and every blow goes deeper
+        effect(DragonMoves.BROKEN_EFFECT, "dreadmaw_broken", EffectDef.builder("")
+                .lasting(DragonMoves.BROKEN_SECONDS)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(
+                        EsGameplayTags.EFFECT_DEBUFF, EsGameplayTags.EFFECT_REMOVE_ON_DEATH)))
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(
+                        EsGameplayTags.STATE_POISE_BROKEN, EsGameplayTags.STATE_CC_STUNNED)))
+                // the blow that kills it may empty its poise as well
+                .component(unlessTargetHas(EsGameplayTags.STATE_DEAD))
+                .component(new EffectComponents.AdditionalEffects(List.of(), List.of(StandardEffects.POISE_REFILL)))
+                .modifier(EffectModifier.of(
+                        AttributeSets.DAMAGE_TAKEN, ModOp.MULTIPLY_COMPOUND, DragonMoves.BROKEN_HURT))
+                .cue(EffectCue.of(GameplayTagContainer.of(EsGameplayTags.CUE_POISE_BROKEN)))
+                .cue(EffectCue.of(GameplayTagContainer.of(EsGameplayTags.CUE_STUNNED)))
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
+                .build());
         effect(DragonMoves.REST_HEALING, "dreadmaw_rest", EffectDef.builder("")
                 .infinite()
                 .every(1f, false)
@@ -116,7 +145,13 @@ final class DragonMoveAssets {
                         "",
                         AttributeDef.of(AttributeSets.MAX_HEALTH, DragonMoves.HEALTH, 1f, Float.POSITIVE_INFINITY),
                         AttributeDef.atLeast(AttributeSets.HEALTH, DragonMoves.HEALTH, 0f)
-                                .withMaxAttribute(AttributeSets.MAX_HEALTH)))));
+                                .withMaxAttribute(AttributeSets.MAX_HEALTH),
+                        AttributeDef.atLeast(AttributeSets.MAX_POISE, DragonMoves.POISE, 0f),
+                        AttributeDef.atLeast(AttributeSets.POISE, DragonMoves.POISE, 0f)
+                                .withMaxAttribute(AttributeSets.MAX_POISE),
+                        AttributeDef.atLeast(AttributeSets.POISE_REGEN, DragonMoves.POISE_REGEN, 0f),
+                        AttributeDef.atLeast(
+                                AttributeSets.POISE_REGEN_DELAY, DragonMoves.POISE_REGEN_DELAY, 0f)))));
         List<AbilitySetDef.Entry> granted = new ArrayList<>();
         for (Attack attack : DragonMoves.ATTACK_LIST) {
             granted.add(new AbilitySetDef.Entry(attack.id()));
@@ -126,7 +161,8 @@ final class DragonMoveAssets {
         }
         expect(DragonMoves.ABILITIES, BladeAssets.write("ability/dreadmaw.es_ability_set.nbt", AbilitySetCodec.TYPE,
                 AbilitySetCodec.write(new AbilitySetDef(
-                        "", granted, List.of(EffectEntry.of(DragonMoves.HIDE)), List.of()))));
+                        "", granted, List.of(EffectEntry.of(DragonMoves.HIDE),
+                                EffectEntry.of(StandardEffects.POISE_REGEN)), List.of()))));
 
         bite(clips);
         for (boolean left : new boolean[] {true, false}) {
@@ -145,30 +181,77 @@ final class DragonMoveAssets {
         springUp(clips);
         comeDown(clips);
         recoil(clips);
-        firstFury(clips);
-        lastFury(clips);
+        collapse(clips);
+        kindle(clips);
+        lance(clips);
+        emberRain(clips);
+        pyre(clips);
         rest(clips);
         wake(clips);
         death(clips);
         entrance(clips);
-        BladeAssets.write("cue/dreadmaw_dive.es_gameplay_cue.nbt", GameplayCueNotifyCodec.TYPE,
-                GameplayCueNotifyCodec.write(GameplayCueNotifyDef.burst(DragonLeaps.DIVE_CUE, List.of(new CueParticle(
-                        fx(DragonFx.DIVE_MARK), "", false, null, null, null, null)))));
+        burst("dreadmaw_dive", DragonLeaps.DIVE_CUE, DragonFx.DIVE_MARK);
+        burst("dreadmaw_ember", DragonSignatures.EMBER_CUE, DragonFx.EMBER_FALL,
+                heard(FIRE, 1.4f, 0.5f), heard("minecraft:entity.breeze.shoot", 0.8f, 0.5f));
+        burst("dreadmaw_retinue", RetinueComponent.CUE, DragonFx.RISE,
+                heard("minecraft:entity.zombie_villager.converted", 0.5f, 0.6f), heard(BLAST, 0.8f, 0.6f));
+        burst("dreadmaw_hit_rend", HIT_REND, DragonFx.HIT_REND,
+                heard("minecraft:entity.player.attack.crit", 1f, 0.7f), heard(STRIKE, 0.9f, 1.1f));
+        burst("dreadmaw_hit_crush", HIT_CRUSH, DragonFx.HIT_CRUSH,
+                heard("minecraft:entity.player.attack.knockback", 1.4f, 0.6f), heard(STRIKE, 1.2f, 0.6f));
+        burst("dreadmaw_hit_fire", HIT_FIRE, DragonFx.HIT_FIRE,
+                heard("minecraft:entity.generic.burn", 0.7f, 0.9f));
+        cue("dreadmaw_ablaze", GameplayCueNotifyDef.looping(DragonMoves.ABLAZE_CUE, BURNS.stream()
+                .map(from -> new CueParticle(fx(DragonFx.ABLAZE), CueParticle.Placement.BODY, from.bone(), true,
+                        from.offset(), null, new Vector3f(from.scale()), null, null))
+                .toList()));
+    }
+
+    // ---- what is seen and heard of its blows and its fire, by cue
+
+    private static final GameplayTag HITS = GameplayTag.of(EsGameplayTags.CUE_HIT.name() + ".dreadmaw");
+    /** Its jaws and its claws. */
+    private static final GameplayTag HIT_REND = GameplayTag.of(HITS.name() + ".rend");
+    /** Its tail, its wings and all its weight. */
+    private static final GameplayTag HIT_CRUSH = GameplayTag.of(HITS.name() + ".crush");
+
+    private static final GameplayTag HIT_FIRE = GameplayTag.of(HITS.name() + ".fire");
+
+    /** A place on its body, and how large the fire there is. */
+    private record Burns(String bone, Vector3f offset, float scale) {
+        Burns(String bone, float y, float z, float scale) {
+            this(bone, new Vector3f(0f, y, z), scale);
+        }
+    }
+
+    /** Ablaze, it burns along its back: a bone lies inside the body, with its +Z up. */
+    private static final List<Burns> BURNS = List.of(new Burns("Neck_02", 0.2f, 1.1f, 1f),
+            new Burns("Neck_04", -0.15f, 0.6f, 0.8f), new Burns("Chest", 0.25f, 1.5f, 1.5f),
+            new Burns("Spine", 0.1f, 1.2f, 1.4f), new Burns("Tail_01", -0.2f, 1.1f, 1.2f),
+            new Burns("Tail_03", -0.3f, 1f, 1f), new Burns("Tail_05", -0.2f, 0.8f, 0.9f),
+            new Burns("Tail_08", 0f, 0.2f, 0.8f), new Burns("Wing_Forearm.L", 0.3f, 0.35f, 1.1f),
+            new Burns("Wing_Forearm.R", 0.3f, 0.35f, 1.1f));
+
+    /** What each execution of {@code tag} plays where it is said to be: an effect of {@link DragonFx} and sounds. */
+    private static void burst(String name, GameplayTag tag, String fx, CueSound... sounds) {
+        cue(name, new GameplayCueNotifyDef(tag, GameplayCueNotifyDef.Style.BURST, true,
+                new CueEffects(List.of(new CueParticle(fx(fx), "", false, null, null, null, null)), List.of(sounds)),
+                null, null, null, null));
+    }
+
+    private static CueSound heard(String sound, float volume, float pitch) {
+        return new CueSound(sound, "", false, volume, pitch, 0f, 0f, null);
+    }
+
+    private static void cue(String name, GameplayCueNotifyDef def) {
+        BladeAssets.write("cue/" + name + ".es_gameplay_cue.nbt", GameplayCueNotifyCodec.TYPE,
+                GameplayCueNotifyCodec.write(def));
     }
 
     /** Sizing somebody up it goes at so much of its pace. */
     private static final float PROWLING_SPEED = 0.55f;
-    /** Each of its furies makes it so much quicker on its feet. */
-    private static final float FURIOUS_SPEED = 1.12f;
-
-    /** What stays on it from a fury on, and says it has had it. */
-    private static EffectDef fury(GameplayTag leaves) {
-        return EffectDef.builder("")
-                .infinite()
-                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(leaves)))
-                .modifier(EffectModifier.of(AttributeSets.MOVE_SPEED, ModOp.MULTIPLY_COMPOUND, FURIOUS_SPEED))
-                .build();
-    }
+    /** Ablaze it is so much quicker on its feet. */
+    private static final float ABLAZE_SPEED = 1.25f;
 
     // ---- damage
 
@@ -179,9 +262,17 @@ final class DragonMoveAssets {
                 .execution(DamageExecution.ID)
                 .component(new EffectComponents.AssetTags(tags));
         if (tags.hasTag(EsGameplayTags.EFFECT_DAMAGE_FIRE)) {
-            builder.component(new EffectComponents.DamageType(StandardEffects.BURNING_DAMAGE_TYPE));
+            // whom it does not hurt it does not set alight either
+            builder.component(new EffectComponents.DamageType(StandardEffects.BURNING_DAMAGE_TYPE))
+                    .component(unlessTargetHas(EsGameplayTags.STATE_INVULNERABLE))
+                    .component(new EffectComponents.AdditionalEffects(List.of(StandardEffects.BURNING), List.of()));
         }
         return builder.build();
+    }
+
+    private static EffectComponents.TargetTagRequirements unlessTargetHas(GameplayTag tag) {
+        return new EffectComponents.TargetTagRequirements(new GameplayTagRequirements(
+                GameplayTagContainer.EMPTY, GameplayTagContainer.of(tag), null), null, null);
     }
 
     private static void effect(String expected, String name, EffectDef def) {
@@ -196,7 +287,7 @@ final class DragonMoveAssets {
         Timeline line = new Timeline(clips, "bite_lunge", 2.95f);
         line.aims(0.65f);
         line.attack(1.25f, 1.55f, "dreadmaw_bite", DragonAssets.BITE_VOLUME, DragonMoves.DAMAGE,
-                DragonMoves.BITE_DAMAGE);
+                DragonMoves.BITE_DAMAGE, HIT_REND);
         line.instant(0.65f, FX, ground("bite"));
         line.instant(0.35f, SOUNDS, sound(GROWL, 1.2f, 1.25f, "Head"));
         line.instant(1.25f, SOUNDS, sound(FANGS, 1.6f, 0.6f, "Head"));
@@ -227,7 +318,7 @@ final class DragonMoveAssets {
 
     private static void rake(Timeline line, float at, boolean left) {
         String leg = left ? "Fore_Lower.L" : "Fore_Lower.R";
-        line.attack(at, at + 0.20f, "dreadmaw_claw", leg, DragonMoves.DAMAGE, DragonMoves.CLAW_DAMAGE);
+        line.attack(at, at + 0.20f, "dreadmaw_claw", leg, DragonMoves.DAMAGE, DragonMoves.CLAW_DAMAGE, HIT_REND);
         line.instant(at - 0.05f, SOUNDS, sound(STRIKE, 1.2f, 0.7f, leg));
         line.instant(at, SOUNDS, sound(WHOOSH, 1.4f, 0.55f, leg));
     }
@@ -238,7 +329,7 @@ final class DragonMoveAssets {
         // it looks away from whom it strikes: no turning after them, which would take its tail off them
         line.aims(0f);
         AttackNotify attack = line.attack(0.95f, 1.40f, "dreadmaw_tail", "Tail_02", DragonMoves.DAMAGE,
-                DragonMoves.TAIL_DAMAGE);
+                DragonMoves.TAIL_DAMAGE, HIT_CRUSH);
         attack.actions().effect(StandardEffects.KNOCKBACK).setByCaller(EsGameplayTags.DATA_KNOCKBACK, TAIL_KNOCKBACK);
         line.instant(0.65f, FX, ground(left ? "tail_l" : "tail_r"));
         line.instant(0.90f, SOUNDS, sound(FLAP, 1.6f, 0.7f, "Tail_05"));
@@ -258,16 +349,15 @@ final class DragonMoveAssets {
         line.write(left ? DragonMoves.BREATH_LEFT : DragonMoves.BREATH_RIGHT);
     }
 
-    private static final float BURNS_FOR = 3f;
     /** The fire's FX starts so long before the fire: it is drawn in first, then out. */
     private static final float DRAWN_IN = 0.8f;
 
     /** Fire out of its mouth, the mouth's own way, between the two times: burning whoever is in it, again and again. */
     private static void fire(Timeline line, float from, float to, String name) {
         AttackNotify fire = line.attack(from, to, name, DragonAssets.BREATH_VOLUME,
-                DragonMoves.FIRE_DAMAGE, DragonMoves.BREATH_DAMAGE);
+                DragonMoves.FIRE_DAMAGE, DragonMoves.BREATH_DAMAGE, HIT_FIRE);
         fire.rules().reHitSeconds(DragonMoves.BREATH_PERIOD);
-        fire.actions().effect(StandardEffects.BURNING).setByCaller(EsGameplayTags.DATA_DURATION, BURNS_FOR);
+
         TimedPhotonFxNotify jet = new TimedPhotonFxNotify(fx("sweep"));
         jet.setBone("Head");
         jet.setLocationOffset(new Vector3f(DragonAssets.MOUTH));
@@ -293,7 +383,8 @@ final class DragonMoveAssets {
                 .effect(DragonMoves.DAMAGE)
                 .setByCaller(EsGameplayTags.DATA_DAMAGE, DragonMoves.WINGS_DAMAGE)
                 .effect(StandardEffects.KNOCKBACK)
-                .setByCaller(EsGameplayTags.DATA_KNOCKBACK, WINGS_KNOCKBACK);
+                .setByCaller(EsGameplayTags.DATA_KNOCKBACK, WINGS_KNOCKBACK)
+                .cue(HIT_CRUSH);
         line.state(1.30f, 1.45f, ATTACKS, gust);
         line.instant(1.30f, FX, ground("wingdraft"));
         line.instant(0.30f, SOUNDS, sound(GROWL, 1.2f, 1f, "Head"));
@@ -419,23 +510,161 @@ final class DragonMoveAssets {
         line.write(DragonMoves.RECOIL_MONTAGE, "dreadmaw_recoil");
     }
 
-    /** Its wings thrown open over it, and a roar. */
-    private static void firstFury(Map<String, String> clips) {
-        Timeline line = new Timeline(clips, "idle_mantle", 4f, 3.2f);
-        line.aims(0.8f);
-        line.instant(DragonMoves.ROARS_AT, FX, ground("wingdraft"));
-        line.instant(DragonMoves.ROARS_AT - 0.1f, SOUNDS, sound(FLAP, 3f, 0.5f, "Chest"));
-        line.instant(DragonMoves.ROARS_AT, SOUNDS, sound(GROWL, 4f, 0.6f, "Head"));
-        line.write(DragonMoves.FIRST_FURY_MONTAGE, "dreadmaw_first_fury");
+    /**
+     * Its poise broken: over and over first where it is up in the air; then down, or down off a stone it has run into;
+     * there it lies until {@link DragonSignatures} has it get up.
+     */
+    private static void collapse(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "tumble", 1f);
+        float goesDown = line.then("collapse", DragonSignatures.COLLAPSE_SECONDS);
+        float lies = line.then("stunned", STUNNED_SECONDS);
+        float crashes = line.then("crash", DragonSignatures.CRASH_SECONDS);
+        // last, so that the montage ends with it
+        float rises = line.then("rise", 2f);
+        line.sections.clear();
+        line.sections.add(new MontageSection(DragonMoves.SECTION_FALL, 0f, DragonMoves.SECTION_FALL));
+        line.sections.add(new MontageSection(DragonMoves.SECTION_COLLAPSE, goesDown, DragonMoves.SECTION_STUNNED));
+        line.sections.add(new MontageSection(DragonMoves.SECTION_STUNNED, lies, DragonMoves.SECTION_STUNNED));
+        line.sections.add(new MontageSection(DragonMoves.SECTION_CRASH, crashes, DragonMoves.SECTION_STUNNED));
+        line.sections.add(new MontageSection(DragonMoves.SECTION_RISE, rises));
+        line.aims(0f);
+        line.blendIn = 0.12f;
+        line.instant(goesDown, SOUNDS, sound("minecraft:entity.ender_dragon.hurt", 3f, 0.55f, "Head"));
+        line.instant(goesDown + 1.3f, FX, ground("landing", 0.8f));
+        line.instant(goesDown + 1.3f, SOUNDS, sound(STEP, 3f, 0.4f, "Chest"));
+        line.instant(crashes, SOUNDS, sound("minecraft:entity.ender_dragon.hurt", 3f, 0.6f, "Head"));
+        line.instant(crashes + 1.05f, FX, ground("landing"));
+        line.instant(crashes + 1.05f, SOUNDS, sound("minecraft:entity.generic.explode", 1.8f, 0.5f, ""));
+        line.instant(lies + 0.9f, SOUNDS, sound("minecraft:entity.ravager.ambient", 1.6f, 0.45f, "Head"));
+        line.instant(rises + 0.9f, SOUNDS, sound(GROWL, 2.4f, 0.8f, "Head"));
+        line.instant(rises + 1.3f, SOUNDS, sound(STEP, 2f, 0.5f, "Chest"));
+        line.write(DragonMoves.COLLAPSE_MONTAGE, "dreadmaw_collapse");
     }
 
-    /** Fire at the sky. */
-    private static void lastFury(Map<String, String> clips) {
-        Timeline line = new Timeline(clips, "intro_breath", 4.3f);
-        line.aims(0f);
-        fireAtTheSky(line, 0f);
-        line.write(DragonMoves.LAST_FURY_MONTAGE, "dreadmaw_last_fury");
+    private static final float STUNNED_SECONDS = 3f;
+
+    /** Crouched and shaking, then its wings flung open and it is on fire; then fire at the sky. */
+    private static void kindle(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "kindle", 6.4f);
+        line.aims(0.8f);
+        line.instant(0.2f, SOUNDS, sound("minecraft:entity.ravager.ambient", 3f, 0.45f, "Head"));
+        line.instant(KINDLE_GATHERS, FX, ground(DragonFx.KINDLE));
+        line.instant(KINDLE_GATHERS, SOUNDS, sound("minecraft:entity.warden.sonic_charge", 3f, 0.7f, "Chest"));
+        AttackNotify wave = new AttackNotify("dreadmaw_kindle");
+        wave.setSourceMode(AttackNotify.SourceMode.SHAPE);
+        wave.shape().shape.kind = EsShape.Kind.SPHERE;
+        wave.shape().shape.radius = KINDLE_REACH;
+        wave.shape().offset = new Vector3f(0f, 1.5f, 0f);
+        wave.actions()
+                .effect(DragonMoves.FIRE_DAMAGE)
+                .setByCaller(EsGameplayTags.DATA_DAMAGE, DragonMoves.KINDLE_DAMAGE)
+                .effect(StandardEffects.KNOCKBACK)
+                .setByCaller(EsGameplayTags.DATA_KNOCKBACK, KINDLE_KNOCKBACK)
+                .cue(HIT_FIRE);
+        line.state(DragonSignatures.KINDLE_BURSTS - 0.05f, DragonSignatures.KINDLE_BURSTS + 0.1f, ATTACKS, wave);
+        line.instant(DragonSignatures.KINDLE_BURSTS, FX, ground("wingdraft", 1.4f));
+        line.instant(DragonSignatures.KINDLE_BURSTS, SOUNDS, sound(FLAP, 4f, 0.45f, "Chest"));
+        line.instant(DragonSignatures.KINDLE_BURSTS, SOUNDS, sound("minecraft:entity.generic.explode", 3f, 0.6f, ""));
+        fireAtTheSky(line, KINDLE_FIRE - 0.95f);
+        line.write(DragonMoves.KINDLE_MONTAGE, "dreadmaw_kindle");
     }
+
+    /** The effect's own time from here to its burst ({@link DragonFx}). */
+    static final float KINDLE_GATHERS = 1.1f;
+
+    private static final float KINDLE_REACH = 8f;
+    private static final float KINDLE_KNOCKBACK = 2.2f;
+    /** Its head is up, and the fire comes. */
+    private static final float KINDLE_FIRE = 2.66f;
+
+    // ---- each half's own
+
+    /** Braked over the floor, then along it with all its weight, its jaws first. */
+    private static void lance(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "lance", 7f);
+        line.aims(DragonSignatures.LANCE_LOCKS, DIVING_AIM);
+        // onto its lane, before it goes down it
+        line.state(DragonSignatures.LANCE_LOCKS + 0.05f, DragonSignatures.LANCE_LOCKS + 0.6f, WARPS,
+                new MotionWarpNotify(DragonLeaps.STRIKE).setWarpTranslation(false));
+        line.endsThere(DragonSignatures.LANCE_STRIKES, DragonSignatures.LANCE_LANDS);
+        AttackNotify attack = new AttackNotify("dreadmaw_lance");
+        attack.setSourceMode(AttackNotify.SourceMode.SHAPE);
+        attack.shape().shape.kind = EsShape.Kind.BOX;
+        attack.shape().shape.halfExtents = new Vector3f(DragonSignatures.LANE_HALF_WIDTH, 2.5f, 5.5f);
+        attack.shape().offset = new Vector3f(0f, 2f, -3.5f);
+        attack.actions()
+                .effect(DragonMoves.CRUSH_DAMAGE)
+                .setByCaller(EsGameplayTags.DATA_DAMAGE, DragonMoves.LANCE_DAMAGE)
+                .effect(StandardEffects.KNOCKBACK)
+                .setByCaller(EsGameplayTags.DATA_KNOCKBACK, LANCE_KNOCKBACK)
+                .cue(HIT_CRUSH);
+        line.state(DragonSignatures.LANCE_STRIKES, DragonSignatures.LANCE_LANDS, ATTACKS, attack);
+        for (float beat : new float[] {0.25f, 1.05f, 1.85f}) {
+            line.instant(beat, SOUNDS, sound(FLAP, 3f, 0.5f, "Chest"));
+        }
+        line.instant(0.6f, FX, ground("wingdraft"));
+        line.instant(DragonSignatures.LANCE_LOCKS, SOUNDS, sound(GROWL, 3.5f, 0.6f, "Head"));
+        TimedPhotonFxNotify wake = new TimedPhotonFxNotify(fx(DragonFx.WAKE));
+        wake.setRotationOffset(new Vector3f(FACING_FRONT));
+        line.state(DragonSignatures.LANCE_STRIKES, DragonSignatures.LANCE_LANDS + 0.6f, FX, wake);
+        line.instant(DragonSignatures.LANCE_STRIKES, SOUNDS,
+                sound("minecraft:entity.breeze.wind_burst", 3f, 0.5f, "Chest"));
+        line.instant(DragonSignatures.LANCE_STRIKES, SOUNDS, sound("minecraft:item.elytra.flying", 1f, 1.7f, "Chest"));
+        line.instant(DragonSignatures.LANCE_LANDS, FX, landing(1f));
+        line.instant(DragonSignatures.LANCE_LANDS, SOUNDS, sound(STRIKE, 2.4f, 0.4f, ""));
+        line.write(DragonMoves.LANCE);
+    }
+
+    private static final float LANCE_KNOCKBACK = 1.8f;
+
+    /** Three coughs of fire up at the sky. Where they come down, and on whom, is not the montage's. */
+    private static void emberRain(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "ember_cast", 2.9f);
+        line.aims(1.7f);
+        line.instant(0.15f, SOUNDS, sound(GROWL, 1.8f, 1.1f, "Head"));
+        for (float at : DragonSignatures.EMBERS_AT) {
+            PlayPhotonFxNotify cough = new PlayPhotonFxNotify(fx(DragonFx.COUGH));
+            cough.setBone("Head");
+            cough.setLocationOffset(new Vector3f(DragonAssets.MOUTH));
+            cough.setRotationOffset(new Vector3f(DragonAssets.MOUTH_PITCH, 0f, 0f));
+            cough.setAttached(false);
+            line.instant(at, FX, cough);
+            line.instant(at, SOUNDS, sound(BLAST, 2.4f, 0.7f, "Head"));
+        }
+        line.write(DragonMoves.EMBER_RAIN);
+    }
+
+    /** Into the middle of the floor, and down behind its own wings while the fire goes over it. */
+    private static void pyre(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, "court_leap", DragonSignatures.COURT_LEAP_SECONDS);
+        line.then("brace", 13.2f);
+        line.aims(0f);
+        line.endsThere(DragonSignatures.COURT_LEAP_LEAVES, DragonSignatures.COURT_LEAP_LANDS);
+        line.instant(0.15f, SOUNDS, sound(GROWL, 2.4f, 0.8f, "Head"));
+        line.instant(DragonSignatures.COURT_LEAP_LEAVES, FX, ground("wingdraft"));
+        line.instant(DragonSignatures.COURT_LEAP_LEAVES, SOUNDS, sound(FLAP, 3f, 0.5f, "Chest"));
+        line.instant(DragonSignatures.COURT_LEAP_LANDS, FX, landing(0.8f));
+        line.instant(DragonSignatures.COURT_LEAP_LANDS, SOUNDS, sound(STRIKE, 2f, 0.5f, ""));
+        line.instant(DragonSignatures.COURT_LEAP_SECONDS + 0.9f, SOUNDS, sound(FLAP, 4f, 0.4f, "Chest"));
+        // it stands where the fire comes over it from: the effect is laid out from there
+        TimedPhotonFxNotify fire = new TimedPhotonFxNotify(fx(DragonFx.PYRE));
+        fire.setRotationOffset(new Vector3f(FACING_FRONT));
+        line.state(DragonSignatures.PYRE_FROM - PYRE_GATHERS, DragonSignatures.PYRE_TO, FX, fire);
+        line.instant(DragonSignatures.PYRE_FROM - PYRE_BREATHES_IN, SOUNDS,
+                sound("minecraft:entity.warden.roar", 4f, 0.5f, ""));
+        line.instant(DragonSignatures.PYRE_FROM - 0.1f, SOUNDS, sound(BLAST, 4f, 0.4f, ""));
+        for (float at = DragonSignatures.PYRE_FROM; at < DragonSignatures.PYRE_TO - 0.1f; at += 0.35f) {
+            line.instant(at, SOUNDS, sound(FIRE, 3f, 0.45f, ""));
+        }
+        line.instant(DragonSignatures.PYRE_TO + 1.4f, SOUNDS,
+                sound("minecraft:entity.ravager.ambient", 2f, 0.5f, "Head"));
+        line.write(DragonMoves.PYRE);
+    }
+
+    /** So long before the fire comes the floor glows where it will be ({@link DragonFx}). */
+    static final float PYRE_GATHERS = 4.2f;
+    /** And so long before it the great head draws breath. */
+    static final float PYRE_BREATHES_IN = 2.2f;
 
     /** Its rearing up and breathing fire at the sky, which starts at {@code from}. */
     private static void fireAtTheSky(Timeline line, float from) {
@@ -740,19 +969,21 @@ final class DragonMoveAssets {
                     .effect(effect)
                     .setByCaller(EsGameplayTags.DATA_DAMAGE, damage)
                     .effect(StandardEffects.KNOCKBACK)
-                    .setByCaller(EsGameplayTags.DATA_KNOCKBACK, knockback);
+                    .setByCaller(EsGameplayTags.DATA_KNOCKBACK, knockback)
+                    .cue(HIT_CRUSH);
             state(at - 0.03f, at + 0.09f, ATTACKS, attack);
         }
 
         /** What the colliders under the object {@code under} sweep through between the two times is struck. */
-        AttackNotify attack(float from, float to, String name, String under, String effect, float damage) {
+        AttackNotify attack(
+                float from, float to, String name, String under, String effect, float damage, GameplayTag looks) {
             AttackNotify attack = new AttackNotify(name);
             attack.setSourceMode(AttackNotify.SourceMode.VOLUMES);
             attack.setSourceUnder(under);
             attack.actions()
                     .effect(effect)
                     .setByCaller(EsGameplayTags.DATA_DAMAGE, damage)
-                    .cue(EsGameplayTags.CUE_HIT);
+                    .cue(looks);
             state(from, to, ATTACKS, attack);
             return attack;
         }

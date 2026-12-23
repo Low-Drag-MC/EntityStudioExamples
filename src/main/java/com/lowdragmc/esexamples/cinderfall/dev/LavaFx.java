@@ -2,25 +2,14 @@ package com.lowdragmc.esexamples.cinderfall.dev;
 
 import static com.lowdragmc.esexamples.cinderfall.dev.FxParts.*;
 
-import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.BlendMode;
-import com.lowdragmc.photon.client.gameobject.emitter.data.model.ObjModelSource;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction3;
-import com.lowdragmc.photon.client.gameobject.emitter.data.shape.Dot;
-import com.lowdragmc.photon.client.gameobject.emitter.data.shape.MeshData;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleConfig;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
-import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleRendererSetting;
-import java.io.File;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import org.joml.Vector3f;
 
@@ -127,17 +116,17 @@ public final class LavaFx {
         float seed = Math.floorMod(kind.name.hashCode(), 97) * 7f;
         // the mouth's is a basin, and round it is the floor
         float pool = w * 0.5f + (kind == MOUTH ? 1f : 3f);
-        mesh(kind.name + "_sheet", sheet(kind, rows, 1f, 0.15f, 0.55f));
-        mesh(kind.name + "_veil", sheet(kind, rows, 1.08f, 0.45f, 0.7f));
-        mesh(kind.name + "_pool", disc(pool));
+        mesh(FOLDER + kind.name + "_sheet", sheet(kind, rows, 1f, 0.15f, 0.55f));
+        mesh(FOLDER + kind.name + "_veil", sheet(kind, rows, 1.08f, 0.45f, 0.7f));
+        mesh(FOLDER + kind.name + "_pool", disc(pool));
 
-        ParticleEmitter sheet = lying("Sheet", kind.name + "_sheet");
+        ParticleEmitter sheet = lying("Sheet", FOLDER + kind.name + "_sheet");
         shader(sheet.config, "lava_fall", BlendMode.Preset.OPAQUE,
                 new float[] {seconds, w, seed, 0}, new float[] {0.35f, 0.7f, 0.85f, 0});
-        ParticleEmitter veil = lying("Veil", kind.name + "_veil");
+        ParticleEmitter veil = lying("Veil", FOLDER + kind.name + "_veil");
         shader(veil.config, "lava_fall", BlendMode.Preset.ALPHA,
                 new float[] {seconds * 0.85f, w * 1.08f, seed + 211, 0}, new float[] {0.5f, 1.6f, 0.15f, 1});
-        ParticleEmitter ripples = lying("Pool", kind.name + "_pool");
+        ParticleEmitter ripples = lying("Pool", FOLDER + kind.name + "_pool");
         shader(ripples.config, "lava_pool", BlendMode.Preset.ALPHA,
                 new float[] {0, w, seed, pool}, new float[] {0, 0, 0, 0});
         ripples.config.renderer.setOrderInLayer(-1);
@@ -248,21 +237,6 @@ public final class LavaFx {
 
     // ---- the meshes
 
-    /** An emitter of one mesh that lies where the effect is, as it was made. */
-    private static ParticleEmitter lying(String name, String mesh) {
-        ParticleEmitter emitter = lasting(name, 1);
-        ParticleConfig config = emitter.config;
-        config.shape.setShape(new Dot());
-        config.setStartSize(cube(NumberFunction.constant(1f)));
-        ParticleRendererSetting renderer = config.renderer;
-        renderer.setRenderMode(ParticleRendererSetting.Mode.Model);
-        ObjModelSource source = new ObjModelSource(modelId(mesh));
-        source.setFlipV(false);
-        renderer.setModel(new MeshData(source));
-        renderer.setShade(false);
-        return emitter;
-    }
-
     private static void shader(
             ParticleConfig config, String shader, BlendMode.Preset blend, float[] fall, float[] sheet) {
         FxParts.shader(config, shader, blend, Map.of("Fall", fall, "Sheet", sheet));
@@ -304,9 +278,6 @@ public final class LavaFx {
         }
         return rows;
     }
-
-    /** Points in rows of {@code across} + 1, with how far across and down each is. */
-    private record Grid(int across, List<Vector3f> points, List<float[]> uvs) {}
 
     /**
      * A sheet down {@code rows}, {@code lift} blocks off them and {@code bulge} more in its middle, its sides going back
@@ -353,43 +324,5 @@ public final class LavaFx {
             }
         }
         return new Grid(cells, points, uvs);
-    }
-
-    private static void mesh(String name, Grid grid) {
-        int across = grid.across + 1;
-        int rows = grid.points.size() / across;
-        StringBuilder obj = new StringBuilder();
-        for (int i = 0; i < grid.points.size(); i++) {
-            Vector3f at = grid.points.get(i);
-            int row = i / across;
-            int k = i % across;
-            Vector3f aside = new Vector3f(grid.points.get(row * across + Math.min(k + 1, across - 1)))
-                    .sub(grid.points.get(row * across + Math.max(k - 1, 0)));
-            Vector3f down = new Vector3f(grid.points.get(Math.min(row + 1, rows - 1) * across + k))
-                    .sub(grid.points.get(Math.max(row - 1, 0) * across + k));
-            Vector3f out = down.cross(aside).normalize();
-            obj.append(String.format(Locale.ROOT, "v %.4f %.4f %.4f%n", at.x, at.y, at.z));
-            obj.append(String.format(Locale.ROOT, "vt %.4f %.4f%n", grid.uvs.get(i)[0], grid.uvs.get(i)[1]));
-            obj.append(String.format(Locale.ROOT, "vn %.4f %.4f %.4f%n", out.x, out.y, out.z));
-        }
-        for (int row = 0; row < rows - 1; row++) {
-            for (int k = 1; k < across; k++) {
-                int a = row * across + k;
-                int b = a + across;
-                obj.append(String.format(Locale.ROOT, "f %1$d/%1$d/%1$d %2$d/%2$d/%2$d %3$d/%3$d/%3$d %4$d/%4$d/%4$d%n",
-                        a, b, b + 1, a + 1));
-            }
-        }
-        File file = AssetFolders.fileAt(NS + "/" + modelId(name).getPath());
-        try {
-            Files.createDirectories(file.toPath().getParent());
-            Files.writeString(file.toPath(), obj.toString().replace("\r\n", "\n"));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    private static ResourceLocation modelId(String name) {
-        return id("models/" + FOLDER + name + ".obj");
     }
 }

@@ -9,6 +9,7 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.MaterialSetting;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.BlendMode;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.CustomShaderMaterial;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.TextureMaterial;
+import com.lowdragmc.photon.client.gameobject.emitter.data.model.ObjModelSource;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction3;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.RandomConstant;
@@ -16,6 +17,8 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.Gradient
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.Curve;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.ECBCurves;
 import com.lowdragmc.photon.client.gameobject.emitter.data.shape.Box;
+import com.lowdragmc.photon.client.gameobject.emitter.data.shape.Dot;
+import com.lowdragmc.photon.client.gameobject.emitter.data.shape.MeshData;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleConfig;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleRendererSetting;
@@ -26,6 +29,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.function.BiConsumer;
@@ -125,6 +129,30 @@ final class FxParts {
         return emitter;
     }
 
+    /** {@code count} particles at once, {@code after} ticks from the start, each there for {@code lifetime}; and no more. */
+    static ParticleEmitter once(String name, int count, int after, int lifetime) {
+        ParticleEmitter emitter = emitter(name, 0f, lifetime, 0f);
+        ParticleConfig config = emitter.config;
+        config.setLooping(false);
+        config.setAutoPrewarm(false);
+        config.setStartDelay(NumberFunction.constant(after));
+        EmissionSetting.Burst burst = new EmissionSetting.Burst();
+        burst.setCount(NumberFunction.constant(count));
+        config.emission.getBursts().add(burst);
+        return emitter;
+    }
+
+    /** {@code perTick} of them from {@code after} ticks on for {@code during}, each there for {@code lifetime}; and no more. */
+    static ParticleEmitter flow(String name, float perTick, int after, int during, int lifetime) {
+        ParticleEmitter emitter = emitter(name, perTick, lifetime, 0f);
+        ParticleConfig config = emitter.config;
+        config.setLooping(false);
+        config.setAutoPrewarm(false);
+        config.setStartDelay(NumberFunction.constant(after));
+        config.setDuration(during);
+        return emitter;
+    }
+
     static void box(ParticleConfig config, Vector3f at, Vector3f size) {
         config.shape.setShape(new Box());
         config.shape.setPosition(new NumberFunction3(at.x, at.y, at.z));
@@ -170,6 +198,22 @@ final class FxParts {
         renderer.setRenderMode(ParticleRendererSetting.Mode.StretchedBillboard);
         renderer.setLengthScale(1f);
         renderer.setVelocityScale(velocityScale);
+    }
+
+    /** Lying on the ground, as large as it is made however near one is. */
+    static void flat(ParticleConfig config) {
+        config.renderer.setRenderMode(ParticleRendererSetting.Mode.Horizontal);
+        config.renderer.setMaxParticleSize(0f);
+    }
+
+    /** Turned any way in its own picture's plane as it starts, and by {@code spin} degrees a second after. */
+    static void tumbles(ParticleConfig config, float spin) {
+        config.setStartRotation(new NumberFunction3(
+                NumberFunction.constant(0f), NumberFunction.constant(0f), between(0f, 360f)));
+        if (spin != 0) {
+            config.rotationOverLifetime.setEnable(true);
+            config.rotationOverLifetime.setRoll(between(-spin, spin));
+        }
     }
 
     /**
@@ -219,9 +263,82 @@ final class FxParts {
         only(config, slot);
     }
 
+    /** Drawn over whatever stands before it: what faces the camera from the skin of a body is half inside that body. */
+    static ParticleEmitter over(ParticleEmitter emitter) {
+        emitter.config.renderer.getMaterials().forEach(slot -> slot.setDepthTest(false));
+        return emitter;
+    }
+
     static void only(ParticleConfig config, MaterialSetting slot) {
         config.renderer.getMaterials().clear();
         config.renderer.getMaterials().add(slot);
+    }
+
+    // ---- meshes
+
+    /** Points in rows of {@code across} + 1, with how far across and down each is. */
+    record Grid(int across, List<Vector3f> points, List<float[]> uvs) {}
+
+    /** Writes {@code grid} as the model {@code name}, its faces looking where it rises. */
+    static void mesh(String name, Grid grid) {
+        int across = grid.across + 1;
+        int rows = grid.points.size() / across;
+        StringBuilder obj = new StringBuilder();
+        for (int i = 0; i < grid.points.size(); i++) {
+            Vector3f at = grid.points.get(i);
+            int row = i / across;
+            int k = i % across;
+            Vector3f aside = new Vector3f(grid.points.get(row * across + Math.min(k + 1, across - 1)))
+                    .sub(grid.points.get(row * across + Math.max(k - 1, 0)));
+            Vector3f down = new Vector3f(grid.points.get(Math.min(row + 1, rows - 1) * across + k))
+                    .sub(grid.points.get(Math.max(row - 1, 0) * across + k));
+            Vector3f out = down.cross(aside).normalize();
+            obj.append(String.format(Locale.ROOT, "v %.4f %.4f %.4f%n", at.x, at.y, at.z));
+            obj.append(String.format(Locale.ROOT, "vt %.4f %.4f%n", grid.uvs.get(i)[0], grid.uvs.get(i)[1]));
+            obj.append(String.format(Locale.ROOT, "vn %.4f %.4f %.4f%n", out.x, out.y, out.z));
+        }
+        for (int row = 0; row < rows - 1; row++) {
+            for (int k = 1; k < across; k++) {
+                int a = row * across + k;
+                int b = a + across;
+                obj.append(String.format(Locale.ROOT, "f %1$d/%1$d/%1$d %2$d/%2$d/%2$d %3$d/%3$d/%3$d %4$d/%4$d/%4$d%n",
+                        a, b, b + 1, a + 1));
+            }
+        }
+        File file = AssetFolders.fileAt(NS + "/" + modelId(name).getPath());
+        try {
+            Files.createDirectories(file.toPath().getParent());
+            Files.writeString(file.toPath(), obj.toString().replace("\r\n", "\n"));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static ResourceLocation modelId(String name) {
+        return id("models/" + name + ".obj");
+    }
+
+    /** An emitter of one mesh that lies where the effect is, as it was made, for good. */
+    static ParticleEmitter lying(String name, String mesh) {
+        ParticleEmitter emitter = lasting(name, 1);
+        lies(emitter.config, mesh);
+        return emitter;
+    }
+
+    /** Has the particles be {@code mesh}, as it was made, where the effect is. */
+    static void lies(ParticleConfig config, String mesh) {
+        config.shape.setShape(new Dot());
+        config.setStartSize(cube(NumberFunction.constant(1f)));
+        model(config, mesh);
+        config.renderer.setShade(false);
+    }
+
+    static void model(ParticleConfig config, String mesh) {
+        ParticleRendererSetting renderer = config.renderer;
+        renderer.setRenderMode(ParticleRendererSetting.Mode.Model);
+        ObjModelSource source = new ObjModelSource(modelId(mesh));
+        source.setFlipV(false);
+        renderer.setModel(new MeshData(source));
     }
 
     // ---- numbers

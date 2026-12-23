@@ -7,6 +7,8 @@ import static com.lowdragmc.esexamples.cinderfall.test.DreadmawGameTest.player;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
 
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.combat.BossBarComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
@@ -16,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.scene.ScenePlacing;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePayloads;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.ESExamples;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallTypes;
@@ -66,7 +69,7 @@ public final class DreadmawStageGameTest {
     private static final BlockPos CORNER = new BlockPos(-82, -14, -86);
 
     /** The scene in the test's world, and who comes into it. */
-    private record Stage(ServerLevel level, StudioLivingEntity dragon, ServerPlayer player, Vec3 middle, float yaw) {
+    record Stage(ServerLevel level, StudioLivingEntity dragon, ServerPlayer player, Vec3 middle, float yaw) {
 
         /** So far ahead of the middle, the way the dragon faces at home, and to its right. */
         Vec3 at(double ahead, double right, double up) {
@@ -112,7 +115,7 @@ public final class DreadmawStageGameTest {
     }
 
     @FunctionalInterface
-    private interface Each {
+    interface Each {
         boolean test(Stage stage, int tick);
     }
 
@@ -173,6 +176,10 @@ public final class DreadmawStageGameTest {
                         float health = stage.dragon.getHealth();
                         stage.dragon.hurt(stage.level.damageSources().playerAttack(stage.player), 50f);
                         assertEq(helper, "⭐ nothing hurts it meanwhile", health, stage.dragon.getHealth(), 1e-3f);
+                        AbilitySystemComponent system = AbilitySystems.of(stage.dragon);
+                        DreadmawSignatureGameTest.wear(system, 2 * DragonMoves.POISE);
+                        assertTrue(helper, "⭐ nor breaks its poise",
+                                !system.hasTag(EsGameplayTags.STATE_POISE_BROKEN));
                     }
                     if (!playing.isEmpty()) {
                         assertTrue(helper, "over inside 21 seconds" + at, now < 420);
@@ -391,7 +398,7 @@ public final class DreadmawStageGameTest {
      * Puts the scene over the test's area, then runs {@code each} once a tick from its dragon's first until it says it is
      * done, and takes it all away again, a failed assertion too.
      */
-    private static void onStage(GameTestHelper helper, Rotation rotation, Each each) {
+    static void onStage(GameTestHelper helper, Rotation rotation, Each each) {
         CinderfallTypes.register();
         ServerLevel level = helper.getLevel();
         BlockPos middle = helper.absolutePos(new BlockPos(2, UP, 2));

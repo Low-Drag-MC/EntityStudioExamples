@@ -95,7 +95,7 @@ public final class DragonLeaps {
     private static final double MARK_OVER = 0.1;
 
     /** Felt by whoever is near as it lands. */
-    private static final CameraShake THUD = CameraShake.builder()
+    static final CameraShake THUD = CameraShake.builder()
             .duration(0.6f)
             .blend(0.01f, 0.45f)
             .frequency(17f)
@@ -113,6 +113,34 @@ public final class DragonLeaps {
         if (much > 0f && self != null && self.level() instanceof ServerLevel level) {
             CameraShakes.playAt(level, self.position(), shake, FELT_WITHIN, FELT_UP_TO, much);
         }
+    }
+
+    @Nullable
+    static LivingEntity host(AbilityActivation run) {
+        return run.system().hostEntity() instanceof LivingEntity living ? living : null;
+    }
+
+    @Nullable
+    static MovementComponent mover(AbilityActivation run) {
+        LivingEntity self = host(run);
+        return self == null ? null : ESEntityRuntime.find(self, MovementComponent.class);
+    }
+
+    @Nullable
+    static MotionWarpingComponent warping(AbilityActivation run) {
+        LivingEntity self = host(run);
+        return self == null ? null : ESEntityRuntime.find(self, MotionWarpingComponent.class);
+    }
+
+    /** {@code then} so long into the run, unless it is over by then. */
+    static void after(AbilityActivation run, float seconds, Runnable then) {
+        if (seconds <= 0f) {
+            then.run();
+            return;
+        }
+        WaitDelayTask wait = WaitDelayTask.waitDelay(run, seconds);
+        wait.onFinish.add(done -> then.run());
+        run.beginTask(wait);
     }
 
     /** Whether there is floor under {@code at}, the blocks' or a model's, no more than {@code within} down. */
@@ -279,16 +307,6 @@ public final class DragonLeaps {
             }
         }
 
-        private static void after(AbilityActivation run, float seconds, Runnable then) {
-            if (seconds <= 0f) {
-                then.run();
-                return;
-            }
-            WaitDelayTask wait = WaitDelayTask.waitDelay(run, seconds);
-            wait.onFinish.add(done -> then.run());
-            run.beginTask(wait);
-        }
-
         private void settle(AbilityActivation run) {
             LivingEntity self = host(run);
             MotionWarpingComponent warping = warping(run);
@@ -312,30 +330,17 @@ public final class DragonLeaps {
             felt(host(run), THUD, thud);
         }
 
-        /** Cut short in the air it falls. */
         @Override
         public void onEnd(AbilityActivation run, boolean cancelled) {
-            MovementComponent mover = mover(run);
-            if (cancelled && mover != null) {
-                mover.queueNextMode(MovementModes.FALLING);
-            }
+            fallsIfCut(run, cancelled);
         }
+    }
 
-        @Nullable
-        private static LivingEntity host(AbilityActivation run) {
-            return run.system().hostEntity() instanceof LivingEntity living ? living : null;
-        }
-
-        @Nullable
-        private static MovementComponent mover(AbilityActivation run) {
-            LivingEntity self = host(run);
-            return self == null ? null : ESEntityRuntime.find(self, MovementComponent.class);
-        }
-
-        @Nullable
-        private static MotionWarpingComponent warping(AbilityActivation run) {
-            LivingEntity self = host(run);
-            return self == null ? null : ESEntityRuntime.find(self, MotionWarpingComponent.class);
+    /** Cut short in the air it falls. */
+    static void fallsIfCut(AbilityActivation run, boolean cancelled) {
+        MovementComponent mover = mover(run);
+        if (cancelled && mover != null) {
+            mover.queueNextMode(MovementModes.FALLING);
         }
     }
 }

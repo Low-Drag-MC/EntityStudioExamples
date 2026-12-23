@@ -6,6 +6,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.clip.AdditiveSettings;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
@@ -50,6 +51,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import com.lowdragmc.esexamples.cinderfall.AblazeComponent;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.DreadmawAnimUpdate;
@@ -57,6 +59,7 @@ import com.lowdragmc.esexamples.cinderfall.DreadmawLook;
 import com.lowdragmc.esexamples.cinderfall.DreadmawNeckComponent;
 import com.lowdragmc.esexamples.cinderfall.HurtPartComponent;
 import com.lowdragmc.esexamples.cinderfall.LairComponent;
+import com.lowdragmc.esexamples.cinderfall.RetinueComponent;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
@@ -110,6 +113,11 @@ public final class DragonAssets {
 
     static final float CLIMB_SPEED = 8f;
     static final float FLIGHT_DRAG = 4f;
+
+    /** What glows on it as the art has it, and with the cracks of its second phase (tools/cinderfall/ablaze_glow.py). */
+    static final String GLOW_CALM = NS + ":textures/entity/dreadmaw_glow.png";
+
+    static final String GLOW_ABLAZE = NS + ":textures/entity/dreadmaw_ablaze.png";
 
     // ---- its ground
 
@@ -382,6 +390,7 @@ public final class DragonAssets {
         AbilitySystemComponent abilities = new AbilitySystemComponent();
         abilities.setAbilitySetRefs(List.of(DragonMoves.ABILITIES));
         abilities.setAttributeSets(List.of(DragonMoves.VITALS_SET, AttributeSets.COMBAT, AttributeSets.VANILLA));
+        abilities.setPoiseBreakEffect(DragonMoves.BROKEN_EFFECT);
         root.addComponent(abilities);
 
         LairComponent lair = new LairComponent();
@@ -400,15 +409,24 @@ public final class DragonAssets {
         StateTreeComponent brain = new StateTreeComponent();
         brain.setStateTree(DragonMoves.BRAIN);
         root.addComponent(brain);
-        BossBarComponent bar = new BossBarComponent();
-        bar.setTitle("entity." + NS + ".dreadmaw");
-        bar.setColor(BossEvent.BossBarColor.RED);
-        bar.setAudience(BossBarComponent.Audience.RADIUS);
-        bar.setRadius(LEASH_RADIUS + 16f);
-        root.addComponent(bar);
+        root.addComponent(bar("entity." + NS + ".dreadmaw", BossEvent.BossBarColor.RED));
+        root.addComponent(new RetinueComponent());
+        AblazeComponent ablaze = new AblazeComponent();
+        ablaze.setTextures(GLOW_CALM, GLOW_ABLAZE);
+        root.addComponent(ablaze);
+        // over its back, for what it lights is the floor and itself
+        bone(root, "Chest").addChild(CourtAssets.firelight("firelight", new Vector3f(0f, 0.4f, 3f), 14f, 22f));
 
         colliders(root);
         root.addComponent(new DreadmawNeckComponent());
+
+        BossBarComponent poise = bar(NS + ".bar.poise", BossEvent.BossBarColor.YELLOW);
+        poise.setProgressAttribute(AttributeRef.of(AttributeSets.POISE));
+        poise.setMaxAttribute(AttributeRef.of(AttributeSets.MAX_POISE));
+        poise.setOverlay(BossEvent.BossBarOverlay.NOTCHED_6);
+        ESObject second = new ESObject("poise");
+        second.addComponent(poise);
+        root.addChild(second);
 
         // embers from its jaws for as long as it lives
         ESObject simmer = new ESObject("simmer");
@@ -418,6 +436,15 @@ public final class DragonAssets {
         simmer.addComponent(embers);
         bone(root, "Head").addChild(simmer);
         return root;
+    }
+
+    private static BossBarComponent bar(String title, BossEvent.BossBarColor color) {
+        BossBarComponent bar = new BossBarComponent();
+        bar.setTitle(title);
+        bar.setColor(color);
+        bar.setAudience(BossBarComponent.Audience.RADIUS);
+        bar.setRadius(LEASH_RADIUS + 16f);
+        return bar;
     }
 
     static ESObject bone(ESObject root, String name) {

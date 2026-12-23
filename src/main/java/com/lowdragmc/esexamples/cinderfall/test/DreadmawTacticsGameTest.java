@@ -4,9 +4,7 @@ import static com.lowdragmc.esexamples.cinderfall.test.DreadmawGameTest.*;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
 
-import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
@@ -42,8 +40,7 @@ import org.joml.Vector3f;
 /**
  * How the dragon fights as a whole, and what leaves the ground, on the server: its leaps and its dive come down where
  * they should and hurt who is there; up in the air it goes on as it went; a long fight has all of its ways in it and no
- * attack twice running; it recoils from blows on its head, rages twice, flies home, and killed in the air dies on the
- * ground.
+ * attack twice running; it recoils from blows on its head, flies home, and killed in the air dies on the ground.
  *
  * <p>The dragon, its floor and its places are {@link DreadmawGameTest}'s.
  */
@@ -263,8 +260,11 @@ public final class DreadmawTacticsGameTest {
             player.setHealth(player.getMaxHealth());
             put(player, middle, 9 * Math.sin(t * 0.01), 9 * Math.cos(t * 0.01));
             List<String> states = brain(dragon).getActiveStateNames();
+            if (t == 120) {
+                DreadmawSignatureGameTest.applied(system, DragonMoves.ABLAZE_EFFECT, null, 0);
+            }
             if (left[0] < 0) {
-                // it is up some twice in a hundred seconds, and does one every other time
+                // on fire it goes along the ground no more, and is up once a minute: every other time it does one
                 assertTrue(helper, "a fire run inside 600 seconds", t < 12000);
                 if (states.contains("Fire Run") && system.abilityNamed(DragonMoves.FIRE_RUN.id()).isActive()) {
                     player.setGameMode(GameType.CREATIVE);
@@ -495,7 +495,7 @@ public final class DreadmawTacticsGameTest {
     /** What it does without leaving the ground, where alone it recoils. */
     private static final List<Attack> ON_ITS_FEET = DragonMoves.ATTACK_LIST.stream()
             .filter(attack -> !List.of(DragonMoves.POUNCE, DragonMoves.LEAP_BACK, DragonMoves.TAKE_OFF,
-                            DragonMoves.FIRE_RUN, DragonMoves.DIVE)
+                            DragonMoves.FIRE_RUN, DragonMoves.DIVE, DragonMoves.LANCE, DragonMoves.PYRE)
                     .contains(attack))
             .toList();
 
@@ -547,79 +547,6 @@ public final class DreadmawTacticsGameTest {
             }
             assertTrue(helper, "⭐ not again so soon", at[1] == 0);
             return since > 100;
-        });
-    }
-
-    /** Hurt to seven tenths it rages, and near its end again, once each; rested, it has forgotten both. */
-    @GameTest(template = "empty", batch = "dreadmaw_fury", timeoutTicks = 3000)
-    @PrefixGameTestTemplate(false)
-    public static void itRagesTwiceInAFight(GameTestHelper helper) {
-        Vec3 middle = floor(helper, Blocks.STONE.defaultBlockState());
-        StudioLivingEntity dragon = dragon(helper, middle);
-        ServerPlayer player = player(helper);
-        canBeFought(player);
-        put(player, middle, 0, 11);
-        AbilitySystemComponent system = AbilitySystems.of(dragon);
-        boolean[] was = {false, false};
-        int[] raged = {0, 0};
-        int[] step = {0, 0};
-        float calm = system.attributes().current(AttributeSets.MOVE_SPEED);
-        everyTick(helper, dragon, List.of(player), middle, t -> {
-            player.setHealth(player.getMaxHealth());
-            GameplayTag[] tags = {DragonMoves.FIRST_FURIOUS, DragonMoves.LAST_FURIOUS};
-            String[] ids = {DragonMoves.FIRST_FURY_ID, DragonMoves.LAST_FURY_ID};
-            for (int i = 0; i < 2; i++) {
-                boolean now = system.abilityNamed(ids[i]).isActive();
-                raged[i] += now && !was[i] ? 1 : 0;
-                was[i] = now;
-            }
-            String at = " (part " + step[0] + ", tick " + (t - step[1]) + ", "
-                    + brain(dragon).getActiveStateNames() + ", raged " + raged[0] + " and " + raged[1] + ")";
-            switch (step[0]) {
-                case 0 -> {
-                    if (t < 160) {
-                        return false;
-                    }
-                    assertTrue(helper, "whole, it does not rage" + at, raged[0] + raged[1] == 0);
-                    system.attributes().setBase(AttributeSets.HEALTH, DragonMoves.HEALTH * 0.65f);
-                }
-                case 1 -> {
-                    if (raged[0] == 0) {
-                        assertTrue(helper, "⭐ it rages, once it has finished what it does" + at, t - step[1] < 400);
-                        return false;
-                    }
-                    assertTrue(helper, "⭐ changed by it" + at, system.hasTag(tags[0]) && !system.hasTag(tags[1]));
-                }
-                case 2 -> {
-                    if (t - step[1] < 300) {
-                        return false;
-                    }
-                    assertTrue(helper, "⭐ once" + at, raged[0] == 1 && raged[1] == 0 && system.hasTag(tags[0]));
-                    system.attributes().setBase(AttributeSets.HEALTH, DragonMoves.HEALTH * 0.3f);
-                }
-                case 3 -> {
-                    if (raged[1] == 0) {
-                        assertTrue(helper, "⭐ and once more near its end" + at, t - step[1] < 500);
-                        return false;
-                    }
-                    assertTrue(helper, "⭐ changed by both" + at, system.hasTag(tags[0]) && system.hasTag(tags[1]));
-                    assertTrue(helper, "⭐ and quicker for it" + at,
-                            system.attributes().current(AttributeSets.MOVE_SPEED) > calm * 1.2f);
-                    put(player, middle, 0, 70);
-                }
-                default -> {
-                    if (!lies(dragon)) {
-                        assertTrue(helper, "left, it goes to rest" + at, t - step[1] < 1200);
-                        return false;
-                    }
-                    assertTrue(helper, "⭐ once each" + at, raged[0] == 1 && raged[1] == 1);
-                    assertTrue(helper, "⭐ rested, it has forgotten" + at, !system.hasTag(DragonMoves.FURIOUS));
-                    return true;
-                }
-            }
-            step[0]++;
-            step[1] = t;
-            return false;
         });
     }
 

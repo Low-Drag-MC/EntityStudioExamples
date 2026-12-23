@@ -26,6 +26,7 @@ import com.lowdragmc.esexamples.cinderfall.DragonMoves.Attack;
  * The dragon's brain, a State Tree of its own nodes ({@link DragonBrain}) and the built-in ones:
  *
  * <pre>
+ * Down         its poise broken: there it lies until it is up again, whatever else it was at
  * nobody to fight
  *   Leave      a good way from home: takes off
  *   Fly Home   through the air to over it
@@ -39,17 +40,18 @@ import com.lowdragmc.esexamples.cinderfall.DragonMoves.Attack;
  *   Lie Down   down, and asleep, until somebody has come
  *   Get Up     asleep away from home for a while: up, then home
  * Fight        somebody to fight: its bar up
- *   First Fury, Last Fury   once each, as its health runs down
+ *   Kindle     once, half dead: it catches fire, and has other moves from then on
  *   Recoil     its head struck too much
  *   Off Its Perch   up there, its feet reach nobody: into the air
+ *   Pyre       ablaze, now and then, between the others: its arena under fire
  *   Press      two or three attacks close to them, one after another
  *     Pick       one of these at random, by how well each suits where they are:
  *       an attack each, never the last one again · Face · Approach · Wait
  *     Breather   a moment between one and the next, shorter the more it is hurt
  *   Stalk      out of their reach: keeps its distance and circles them
  *     Give Ground · Size Up (Circle, Look) · Threat · Strike (what carries it to them, or reaches them from there)
- *   Air        up, round them, over them with its fire at times, and down on them
- *     Take Off · Soar · Fire Run · Come Round · Dive
+ *   Air        up, round them, over them with its fire at times, and down on them or along the ground at them
+ *     Take Off · Soar · Lance · Fire Run · Come Round · Dive
  * </pre>
  *
  * <p>Press, Stalk and Air are what a fight is made of: each lasts a while, and leaves for another. Nobody left to
@@ -77,6 +79,8 @@ final class DragonBrainAssets {
     private static final String HOME_DISTANCE = "homeDistance";
     private static final String PERCHED = "perched";
     private static final String ENTRANCE = "entrance";
+    private static final String DOWN = "down";
+    private static final String FELLED = "felled";
 
     /** Nearer home than this it lies down where it is. */
     private static final float AT_HOME = 3f;
@@ -95,11 +99,6 @@ final class DragonBrainAssets {
     private static final String TENDER = "Head";
 
     private static final float BEARS = 40f;
-
-    /** What is left of its health at each fury. */
-    private static final float FIRST_FURY_AT = 0.7f;
-
-    private static final float LAST_FURY_AT = 0.35f;
 
     /** How far off them it circles, on foot and in the air. */
     private static final float STALKS_AT = 15f;
@@ -120,6 +119,9 @@ final class DragonBrainAssets {
     private final StateTreeEditorNode<DragonBrain.Senses> senses = data.addEvaluator(new DragonBrain.Senses());
 
     private final StateTreeEditorState root = data.subTrees.getFirst();
+    /** Before any other: whenever the tree starts over while it lies there, this is what it is at. */
+    private final StateTreeEditorState lies = root.addChildState("Down");
+
     private final StateTreeEditorState leave = root.addChildState("Leave");
     private final StateTreeEditorState fliesHome = root.addChildState("Fly Home");
     private final StateTreeEditorState comesDown = root.addChildState("Come Down");
@@ -133,10 +135,10 @@ final class DragonBrainAssets {
     private final StateTreeEditorState liesDown = root.addChildState("Lie Down");
     private final StateTreeEditorState getsUp = root.addChildState("Get Up");
 
-    private final StateTreeEditorState firstFury = fight.addChildState("First Fury");
-    private final StateTreeEditorState lastFury = fight.addChildState("Last Fury");
+    private final StateTreeEditorState kindle = fight.addChildState("Kindle");
     private final StateTreeEditorState recoil = fight.addChildState("Recoil");
     private final StateTreeEditorState offItsPerch = fight.addChildState("Off Its Perch");
+    private final StateTreeEditorState pyre = fight.addChildState("Pyre");
     private final StateTreeEditorState press = fight.addChildState("Press");
     private final StateTreeEditorState stalk = fight.addChildState("Stalk");
     private final StateTreeEditorState air = fight.addChildState("Air");
@@ -151,12 +153,23 @@ final class DragonBrainAssets {
     private StateTreeEditorData tree() {
         senses.getNode().tender = TENDER;
         senses.getNode().bears = BEARS;
+        down();
         home();
         fight();
         press();
         stalk();
         air();
         return data;
+    }
+
+    // ---- its poise broken
+
+    /** It went down by itself: this waits until it is up, and nothing else of it is begun. */
+    private void down() {
+        flag(lies.addEnterCondition(new StateTreeCommonConditions.CompareBool()), DOWN, true);
+        use(lies, DragonMoves.COLLAPSE);
+        whenever(root, FELLED, true, lies).priority = TransitionPriority.CRITICAL;
+        next(lies, fight, leave, walksHome, settle);
     }
 
     // ---- nobody to fight
@@ -256,12 +269,23 @@ final class DragonBrainAssets {
             flag(gone.addCondition(new StateTreeCommonConditions.CompareBool()), ACTING, false);
         }
 
-        fury(firstFury, DragonMoves.FIRST_FURY, FIRST_FURY_AT);
-        // hurt past both before it could rage at all, it has only the last
-        number(firstFury.addEnterCondition(compared(ComparisonOperator.GREATER)), HEALTH, LAST_FURY_AT);
-        next(firstFury, offItsPerch, air, press);
-        fury(lastFury, DragonMoves.LAST_FURY, LAST_FURY_AT);
-        next(lastFury, offItsPerch, press);
+        // between two of its moves, on its feet; its own ability refuses it a second time
+        ready(kindle, DragonMoves.KINDLE);
+        flying(kindle, false);
+        number(kindle.addEnterCondition(compared(ComparisonOperator.LESS)), HEALTH, DragonMoves.KINDLES_AT);
+        flag(kindle.addEnterCondition(new StateTreeCommonConditions.CompareBool()), ACTING, false);
+        stance(kindle, true);
+        use(kindle, DragonMoves.KINDLE);
+        fight.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, kindle).priority =
+                TransitionPriority.MEDIUM;
+        next(kindle, offItsPerch, press);
+
+        ready(pyre, DragonMoves.PYRE.ability());
+        flying(pyre, false);
+        flag(pyre.addEnterCondition(new StateTreeCommonConditions.CompareBool()), PERCHED, false);
+        stance(pyre, false);
+        use(pyre, DragonMoves.PYRE.ability());
+        next(pyre, press);
 
         // cuts whatever it is doing on its feet
         ready(recoil, DragonMoves.RECOIL);
@@ -279,18 +303,6 @@ final class DragonBrainAssets {
         next(offItsPerch, air, press);
     }
 
-    /** Between two of its moves, once it is hurt so far: its own ability refuses it a second time. */
-    private void fury(StateTreeEditorState state, GameplayTag move, float below) {
-        ready(state, move);
-        flying(state, false);
-        number(state.addEnterCondition(compared(ComparisonOperator.LESS)), HEALTH, below);
-        flag(state.addEnterCondition(new StateTreeCommonConditions.CompareBool()), ACTING, false);
-        stance(state, true);
-        use(state, move);
-        fight.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, state).priority =
-                TransitionPriority.MEDIUM;
-    }
-
     // ---- close to them
 
     private void press() {
@@ -299,10 +311,12 @@ final class DragonBrainAssets {
         StateTreeEditorNode<DragonBrain.Flurry> flurry = press.addTask(new DragonBrain.Flurry());
         bind(BEGUN, flurry, "begun");
         bind(ACTING, flurry, "acting");
-        // enough: up into the air if it may, else out of their reach
+        // enough: its arena under fire if it may, or up into the air, else out of their reach
+        StateTreeEditorTransition burns =
+                press.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, pyre);
         StateTreeEditorTransition up = press.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, air);
         StateTreeEditorTransition out = press.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, stalk);
-        for (StateTreeEditorTransition spent : new StateTreeEditorTransition[] {up, out}) {
+        for (StateTreeEditorTransition spent : new StateTreeEditorTransition[] {burns, up, out}) {
             StateTreeEditorNode<StateTreeCommonConditions.CompareBool> enough =
                     spent.addCondition(new StateTreeCommonConditions.CompareBool());
             enough.<StateTreeCommonConditions.CompareBool.Data>getInstanceData().right = true;
@@ -353,6 +367,7 @@ final class DragonBrainAssets {
         next(wings, stalk, breather);
 
         pounce(pick, 0.9f);
+        embers(pick, 0.7f);
 
         // its stance turns it: waited for, up to a point
         StateTreeEditorState face = pick.addChildState("Face");
@@ -432,6 +447,7 @@ final class DragonBrainAssets {
         StateTreeEditorTransition goes = sizes.addTransition(
                 TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, press);
         number(goes.addCondition(compared(ComparisonOperator.GREATER)), DISTANCE, TOO_FAR);
+        next(sizes, pyre);
         maybe(sizes.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, threat), 0.5f);
         next(sizes, strike, press);
 
@@ -443,6 +459,7 @@ final class DragonBrainAssets {
         pounce(strike, 1.2f);
         breath(strike, true, 1f);
         breath(strike, false, 1f);
+        embers(strike, 1.3f);
         near(attack(strike, "Wings", DragonMoves.WINGS, 1.2f), 0f, 1f, 5f, 1f, 6.5f, 0f);
         StateTreeEditorState none = strike.addChildState("Nothing");
         score(none, 0.02f);
@@ -458,6 +475,7 @@ final class DragonBrainAssets {
         stance(air, false);
         StateTreeEditorState takesOff = air.addChildState("Take Off");
         StateTreeEditorState soars = air.addChildState("Soar");
+        StateTreeEditorState lance = air.addChildState("Lance");
         StateTreeEditorState run = air.addChildState("Fire Run");
         StateTreeEditorState round = air.addChildState("Come Round");
         StateTreeEditorState dive = air.addChildState("Dive");
@@ -467,13 +485,18 @@ final class DragonBrainAssets {
         use(takesOff, DragonMoves.TAKE_OFF.ability());
         next(takesOff, soars, press, fliesHome);
 
-        for (StateTreeEditorState up : new StateTreeEditorState[] {soars, run, round, dive}) {
+        for (StateTreeEditorState up : new StateTreeEditorState[] {soars, lance, run, round, dive}) {
             flying(up, true);
             flag(up.addEnterCondition(new StateTreeCommonConditions.CompareBool()), HAS_TARGET, true);
         }
         soar(soars, 3f, 0.8f);
+        maybe(soars.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, lance), 0.65f);
         maybe(soars.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, run), 0.5f);
         next(soars, dive, soars, press, fliesHome);
+
+        ready(lance, DragonMoves.LANCE.ability());
+        use(lance, DragonMoves.LANCE.ability());
+        next(lance, press, soars);
 
         ready(run, DragonMoves.FIRE_RUN.ability());
         StateTreeEditorNode<DragonBrain.FlyOver> over = run.addTask(new DragonBrain.FlyOver());
@@ -485,11 +508,11 @@ final class DragonBrainAssets {
         delay(run, 6f, 0f);
         next(run, round, press, fliesHome);
 
-        // near its end it comes over them twice, at times
+        // in its second phase, told by its health, it comes over them twice at times
         soar(round, 1.3f, 0.2f);
         StateTreeEditorTransition again = round.addTransition(
                 TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, run);
-        number(again.addCondition(compared(ComparisonOperator.LESS)), HEALTH, LAST_FURY_AT);
+        number(again.addCondition(compared(ComparisonOperator.LESS)), HEALTH, DragonMoves.KINDLES_AT);
         maybe(again, 0.4f);
         next(round, dive, soars, press, fliesHome);
 
@@ -523,6 +546,11 @@ final class DragonBrainAssets {
         StateTreeEditorState state = attack(among, "Pounce", DragonMoves.POUNCE, weight);
         near(state, 8.5f, 0f, 10.5f, 1f, 18f, 1f, 21f, 0f);
         ahead(state, 25f, 1f, 45f, 0f);
+    }
+
+    /** Wherever they are, but not under its feet. */
+    private void embers(StateTreeEditorState among, float weight) {
+        near(attack(among, "Ember Rain", DragonMoves.EMBER_RAIN, weight), 5f, 0f, 8f, 1f, 40f, 1f);
     }
 
     private void breath(StateTreeEditorState among, boolean left, float weight) {

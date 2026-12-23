@@ -6,17 +6,21 @@ import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.material.shadergraph.GraphShader;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.runtime.collision.BuildableSurfaces;
+import com.lowdragmc.entitystudio.runtime.collision.Collision;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -27,6 +31,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
+import com.lowdragmc.esexamples.cinderfall.CourtComponent;
+import com.lowdragmc.esexamples.cinderfall.CourtComponent.Stone;
 import com.lowdragmc.esexamples.cinderfall.GroundTrailComponent;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.lowdraglib2.client.shader.LDShaderInstance;
@@ -40,6 +46,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.CustomShaderMaterial;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.MaterialContext;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -345,6 +352,7 @@ public class ArenaAssetsScenario implements UIScenario {
             }
             return right;
         });
+        fought(s);
         // a graph's program is otherwise built by its first draw, and until then has no error to report: each is
         // built here, the ways the scene's meshes are drawn, one by one or many at once
         s.timeoutMs(10_000).waitUntil("the lava's and the plants' graphs compile and link", ctx -> {
@@ -380,6 +388,105 @@ public class ArenaAssetsScenario implements UIScenario {
             BlockPos site = sc.get(SITE);
             sc.player().connection.teleport(site.getX() + 0.5, site.getY() - HEIGHT, site.getZ() + 0.5, 180f, 0f);
         });
+    }
+
+    /** What it does in the fight on it: told on the server, seen here. */
+    private static void fought(ScenarioBuilder s) {
+        s.group("the fight on it", g -> {
+            g.check("⭐ as it was built: seven stones, all down, no fire at its rim", ctx -> quiet(ctx));
+            g.server("its creature takes aim, and is on fire", sc -> {
+                court(sc).stir();
+                court(sc).setAblaze(true);
+            });
+            g.timeoutMs(3_000).waitUntil("⭐ every stone shows its top, and its light", ctx -> {
+                CourtComponent court = court(ctx);
+                for (int i = 0; i < court.stoneCount(); i++) {
+                    ESObject pillar = stone(ctx, i).findByName(CourtComponent.PILLAR);
+                    float up = CourtAssets.DEPTH + pillar.transform().localPosition().y;
+                    if (court.stone(i) != Stone.STIRRED || !pillar.isEnabled() || up < 0.5f || up > 1.5f
+                            || !shows(ctx, i, CourtComponent.CALLS)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+            g.server("one of them comes up", sc -> court(sc).raise(0));
+            g.timeoutMs(3_000).waitUntil("⭐ it stands there, and no other does", ctx -> {
+                CourtComponent court = court(ctx);
+                for (int i = 0; i < court.stoneCount(); i++) {
+                    ESObject pillar = stone(ctx, i).findByName(CourtComponent.PILLAR);
+                    boolean right = i == 0
+                            ? pillar.isEnabled() && Math.abs(pillar.transform().localPosition().y) < 0.01f
+                            : !pillar.isEnabled();
+                    if (!right || shows(ctx, i, CourtComponent.CALLS) != (i == 0)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+            g.check("⭐ and is in the way here", ctx -> {
+                Vec3 foot = court(ctx).stoneAt(0);
+                HitResult hit = Collision.trace(ctx.mc().level, foot.add(0, 9, 0), foot)
+                        .byObjectTypes(CollisionChannels.WORLD_ID)
+                        .single();
+                return hit != null && Math.abs(hit.location().y - foot.y - CourtAssets.TALL) < 0.05;
+            });
+            g.timeoutMs(8_000).waitUntil("⭐ its rim burns, and lights the floor", ctx -> {
+                ESObject blaze = arena(ctx).root().findByName(CourtAssets.BLAZE);
+                List<LightComponent> lights = blaze.getComponentsInChildren(LightComponent.class, new ArrayList<>());
+                List<PhotonFxPlayerComponent> burning =
+                        blaze.getComponentsInChildren(PhotonFxPlayerComponent.class, new ArrayList<>());
+                return burning.size() == 2 && burning.stream().allMatch(ArenaAssetsScenario::isAlive)
+                        && lights.size() == CourtAssets.FIRELIGHTS
+                        && lights.stream().allMatch(light -> light.intensity > 1f);
+            });
+            g.server("it is run into", sc -> court(sc).shatter(0));
+            g.timeoutMs(3_000).waitUntil("⭐ it breaks", ctx -> shows(ctx, 0, CourtComponent.BREAKS)
+                    && !stone(ctx, 0).findByName(CourtComponent.PILLAR).isEnabled());
+            g.server("the fight is over", sc -> court(sc).restore());
+            g.timeoutMs(12_000).waitUntil("⭐ and it is as it was built", ctx -> quiet(ctx));
+        });
+    }
+
+    private static boolean quiet(TestContext ctx) {
+        CourtComponent court = court(ctx);
+        if (court.stoneCount() != CourtAssets.LOZENGES - 1 || court.isAblaze()) {
+            return false;
+        }
+        for (int i = 0; i < court.stoneCount(); i++) {
+            if (court.stone(i) != Stone.SUNK
+                    || stone(ctx, i).findByName(CourtComponent.PILLAR).isEnabled()
+                    || shows(ctx, i, CourtComponent.CALLS)) {
+                return false;
+            }
+        }
+        ESObject blaze = arena(ctx).root().findByName(CourtAssets.BLAZE);
+        return blaze.getComponentsInChildren(PhotonFxPlayerComponent.class, new ArrayList<>()).stream()
+                        .noneMatch(ArenaAssetsScenario::isAlive)
+                && blaze.getComponentsInChildren(LightComponent.class, new ArrayList<>()).stream()
+                        .allMatch(light -> light.intensity == 0f);
+    }
+
+    private static ESObject stone(TestContext ctx, int index) {
+        return arena(ctx).root().findByName(CourtAssets.STONES).childObjects().get(index);
+    }
+
+    /** Whether anything of that effect of a stone's is to be seen. */
+    private static boolean shows(TestContext ctx, int stone, String effect) {
+        return isAlive(stone(ctx, stone).findByName(effect).getComponent(PhotonFxPlayerComponent.class));
+    }
+
+    private static boolean isAlive(PhotonFxPlayerComponent player) {
+        PhotonFxInstance playing = player.fxInstance();
+        return playing != null && playing.isAlive();
+    }
+
+    private static CourtComponent court(TestContext ctx) {
+        return arena(ctx).root().getComponent(CourtComponent.class);
+    }
+
+    private static CourtComponent court(ServerContext sc) {
+        return ESEntityRuntime.find(arena(sc), CourtComponent.class);
     }
 
     /** Whether the camera, pulled back and down by a look up, was stopped by the model's floor. */

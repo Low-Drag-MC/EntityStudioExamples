@@ -22,6 +22,9 @@ public final class CinderfallTypes {
     public static ESComponentType lair;
     public static ESComponentType hurtPart;
     public static ESComponentType dreadmawNeck;
+    public static ESComponentType retinue;
+    public static ESComponentType ablaze;
+    public static ESComponentType court;
 
     private CinderfallTypes() {}
 
@@ -42,6 +45,12 @@ public final class CinderfallTypes {
                 ESComponentType.of(DreadmawNeckComponent.TYPE, DreadmawNeckComponent::new)
                         .category(BEAST_CATEGORY)
                         .tickOrder((ESComponentType.TickOrder.ANIMATION + ESComponentType.TickOrder.COLLISION) / 2));
+        retinue = ESComponents.register(
+                ESComponentType.of(RetinueComponent.TYPE, RetinueComponent::new).category(BEAST_CATEGORY));
+        ablaze = ESComponents.register(
+                ESComponentType.of(AblazeComponent.TYPE, AblazeComponent::new).category(BEAST_CATEGORY));
+        court = ESComponents.register(
+                ESComponentType.of(CourtComponent.TYPE, CourtComponent::new).category(BEAST_CATEGORY));
         Objects.requireNonNull(OnTheWingNotify.TYPE);
         DragonBrain.register();
         DreadmawAnimUpdate.register();

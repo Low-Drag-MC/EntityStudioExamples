@@ -22,6 +22,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -43,8 +44,8 @@ public class LairComponent extends ESComponent {
 
     private static final int HURT_FOR = 100;
 
-    /** Further from it than this, or higher or lower, nothing it does reaches them, blocks. */
-    private static final float REACH = 18f;
+    /** Further from it than this, or higher or lower, nothing it does on its feet reaches them, blocks: its breath's. */
+    private static final float REACH = 24f;
 
     private static final float REACH_UP = 6f;
     /** How long it goes on after somebody it cannot reach, ticks of those it is on its feet. */
@@ -142,6 +143,50 @@ public class LairComponent extends ESComponent {
     public void onDisable() {
         target = null;
         givenUp.clear();
+        // dead or taken away: the ground is as it was before it
+        if (court != null && hostEntity() != null && !hostEntity().level().isClientSide()) {
+            court.restore();
+        }
+        court = null;
+    }
+
+    // ---- what the ground itself does
+
+    /** The ground is looked for so far round its middle, blocks, and no more often than this, ticks. */
+    private static final double COURT_WITHIN = 4;
+
+    private static final int COURT_ASKED_EVERY = 20;
+
+    @Nullable
+    private transient CourtComponent court;
+
+    private transient int courtAsked = -COURT_ASKED_EVERY;
+
+    /**
+     * What the arena its ground is on does in its fights ({@link CourtComponent}), on the server; null on a ground of no
+     * such kind. The arena is an entity of its own, standing in the middle of the ground.
+     */
+    @Nullable
+    public CourtComponent court() {
+        Entity host = hostEntity();
+        if (host == null || host.level().isClientSide()) {
+            return null;
+        }
+        if (court != null && !court.isActive()) {
+            court = null;
+        }
+        if (court == null && host.tickCount - courtAsked >= COURT_ASKED_EVERY) {
+            courtAsked = host.tickCount;
+            for (Entity arena : host.level().getEntities(host, AABB.ofSize(centre(), 2 * COURT_WITHIN, 2 * COURT_WITHIN,
+                    2 * COURT_WITHIN))) {
+                CourtComponent found = ESEntityRuntime.find(arena, CourtComponent.class);
+                if (found != null) {
+                    court = found;
+                    break;
+                }
+            }
+        }
+        return court;
     }
 
     /**

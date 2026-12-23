@@ -1,10 +1,12 @@
 package com.lowdragmc.esexamples.cinderfall.dev;
 
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
@@ -22,6 +24,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
@@ -39,6 +43,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -75,6 +80,7 @@ public class DragonAssetsScenario implements UIScenario {
     private static final String HEAD_THERE = "dragon.head_there";
     private static final String STRUCK = "dragon.struck";
     private static final String HEALTH = "dragon.health";
+    private static final String POISE = "dragon.poise";
     private static final String WORE_BODY = "dragon.wore_body";
 
     private static final KeySpec ATTACK = KeySpec.raw(BladeMoveAssets.ATTACK_KEY);
@@ -158,7 +164,10 @@ public class DragonAssetsScenario implements UIScenario {
 
         headTurned(s);
 
-        s.teardown("keys", ctx -> ClientKeys.clearOverrides());
+        s.teardown("keys", ctx -> {
+            ClientKeys.clearOverrides();
+            ctx.mc().options.keyUp.setDown(false);
+        });
         s.teardown("first person", ctx -> Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON));
         s.teardownServer("the dragon, the blade, the player as they were", sc -> {
             StudioLivingEntity dragon = dragon(sc);
@@ -227,7 +236,7 @@ public class DragonAssetsScenario implements UIScenario {
             // straight ahead of its head: aside, the foreleg is as near, and a swing strikes a body once. On two blocks,
             // as its head is held over a swing from the ground
             Vec3 out = Vec3.directionFromRotation(0f, dragon.yBodyRot);
-            Vec3 at = head(dragon).add(out.scale(2.2));
+            Vec3 at = head(dragon).add(out.scale(3.2));
             float toward = (float) Math.toDegrees(Mth.atan2(out.x, -out.z));
             BlockPos under = BlockPos.containing(at.x, dragon.getY() + 0.5, at.z);
             for (BlockPos each : BlockPos.betweenClosed(under.offset(-2, 0, -2), under.offset(2, 1, 2))) {
@@ -237,16 +246,26 @@ public class DragonAssetsScenario implements UIScenario {
             List<String> struck = new CopyOnWriteArrayList<>();
             sc.put(STRUCK, struck);
             sc.put(HEALTH, dragon.getHealth());
+            sc.put(POISE, AbilitySystems.of(dragon).attribute(AttributeSets.POISE));
             Body.of(dragon).onDamageIncoming(incoming -> {
                 HitResult hit = incoming.info().hit();
                 struck.add(hit == null || hit.volume() == null ? "?" : hit.volume().bone());
             });
         });
         s.step("hold the blade", ctx -> ctx.mc().player.getInventory().selected = BLADE_SLOT);
-        s.step("watch from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.timeoutMs(15_000).waitUntil("the blade is held",
                 ctx -> ESEntityRuntime.instance(ctx.mc().player, HeldWeapons.MOUNT) != null);
-        s.ticks(30);
+        s.step("watch from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        s.ticks(25);
+        // the blade in hand, the body faces the way it last walked, and not where it looks
+        s.step("walk up to it", ctx -> ctx.mc().options.keyUp.setDown(true));
+        s.timeoutMs(5_000).waitUntil("an arm's length away, facing it", ctx -> {
+            LocalPlayer me = ctx.mc().player;
+            Vec3 to = head(dragon(ctx)).subtract(me.position()).multiply(1, 0, 1);
+            return to.length() < 2.3 && Math.abs(Mth.wrapDegrees(me.yBodyRot - me.getYRot())) < 5;
+        });
+        s.step("stop", ctx -> ctx.mc().options.keyUp.setDown(false));
+        s.ticks(8);
         s.step("press attack", ctx -> ClientKeys.hold(ATTACK, 1f));
         s.ticks(2);
         s.step("let go", ctx -> ClientKeys.hold(ATTACK, 0f));
@@ -259,6 +278,14 @@ public class DragonAssetsScenario implements UIScenario {
             StudioLivingEntity dragon = dragon(sc);
             sc.log("struck " + struck + ", its health from " + sc.get(HEALTH) + " to " + dragon.getHealth());
             return struck.contains("Head") && dragon.getHealth() < sc.<Float>get(HEALTH);
+        });
+        s.checkServer("⭐ and wears its poise, whole until then, and does not stagger it", sc -> {
+            AbilitySystemComponent system = AbilitySystems.of(dragon(sc));
+            float poise = system.attribute(AttributeSets.POISE);
+            sc.log("its poise from " + sc.get(POISE) + " to " + poise);
+            return sc.<Float>get(POISE) == DragonMoves.POISE
+                    && poise == DragonMoves.POISE - BladeMoves.CLEAVE_POISE
+                    && !system.hasTag(EsGameplayTags.STATE_CC_STAGGERED);
         });
     }
 
