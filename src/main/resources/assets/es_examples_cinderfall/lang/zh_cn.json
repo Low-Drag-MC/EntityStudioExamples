@@ -137,5 +137,6 @@
   "es_examples_cinderfall.state_tree.beyond": "越过距离",
   "es_examples_cinderfall.state_tree.beyond.tips": "飞过「目标」之后再往前飞多远，单位是方块。",
   "es_examples_cinderfall.state_tree.shown": "显示",
-  "es_examples_cinderfall.state_tree.shown.tips": "开启为显示血条，关闭为隐藏。"
+  "es_examples_cinderfall.state_tree.shown.tips": "开启为显示血条，关闭为隐藏。",
+  "es.notify.type.es_examples_cinderfall.on_the_wing": "飞行中"
 }

@@ -169,9 +169,6 @@ public final class DragonStage {
 
     private static final float SECONDS = SLEEPS + DragonMoveAssets.ENTRANCE_SECONDS;
 
-    /** It is on its wings a moment before its feet leave, and off them a moment after they touch. */
-    private static final float TAKES_OFF = SLEEPS + DragonMoveAssets.ENTRANCE_LEAVES - 0.25f;
-
     private static final float LANDS = SLEEPS + DragonMoveAssets.ENTRANCE_LANDS;
     private static final float FIRE = SLEEPS + DragonMoveAssets.ENTRANCE_REARS + 0.95f;
     private static final float FIRE_OUT = SLEEPS + DragonMoveAssets.ENTRANCE_REARS + 2.8f;
@@ -226,9 +223,7 @@ public final class DragonStage {
                 .standIn(PERCH.x, PERCH.y, PERCH.z, 0f)
                 .animation("", sections -> sections.section(AnimationTrack.Section
                         .montage(DragonMoves.ENTRANCE_MONTAGE, SLEEPS, DragonMoveAssets.ENTRANCE_SECONDS)
-                        .withMix(new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.MOVER_SETTING))))
-                .event(TAKES_OFF, DragonEntrance.TAKES_OFF)
-                .event(LANDS, DragonEntrance.LANDS));
+                        .withMix(new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.MOVER_SETTING)))));
 
         // over the shoulder of whoever comes in, up to it asleep on its perch
         shot(s, "gate", 38f, "Chest", -3f, keys -> keys
@@ -277,7 +272,7 @@ public final class DragonStage {
                 .shot("rears", REARS, BREATHES)
                 .shot("fire", BREATHES, SECONDS).blendOut(1.2f));
 
-        s.shake(shakes -> shakes.shake(TAKES_OFF + 0.25f, GUST)
+        s.shake(shakes -> shakes.shake(SLEEPS + DragonMoveAssets.ENTRANCE_LEAVES, GUST)
                 .shake(SLEEPS + 5.3f, GUST)
                 .shake(LANDS, THUD)
                 .shake(FIRE, ROAR));

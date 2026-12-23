@@ -137,5 +137,6 @@
   "es_examples_cinderfall.state_tree.beyond": "Beyond",
   "es_examples_cinderfall.state_tree.beyond.tips": "How far past Target it flies on, in blocks.",
   "es_examples_cinderfall.state_tree.shown": "Shown",
-  "es_examples_cinderfall.state_tree.shown.tips": "On shows the bar, off hides it."
+  "es_examples_cinderfall.state_tree.shown.tips": "On shows the bar, off hides it.",
+  "es.notify.type.es_examples_cinderfall.on_the_wing": "On The Wing"
 }

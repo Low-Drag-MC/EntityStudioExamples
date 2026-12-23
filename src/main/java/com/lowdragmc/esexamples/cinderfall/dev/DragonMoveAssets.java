@@ -46,6 +46,7 @@ import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.DragonLeaps;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves.Attack;
+import com.lowdragmc.esexamples.cinderfall.OnTheWingNotify;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -471,6 +472,8 @@ final class DragonMoveAssets {
         Timeline line = new Timeline(clips, "intro", ENTRANCE_SECONDS);
         line.aims(0f);
         line.endsThere(ENTRANCE_DROPS, ENTRANCE_LANDS);
+        // on its wings a moment before its feet leave
+        line.state(ENTRANCE_LEAVES - 0.25f, ENTRANCE_LANDS, MODES, new OnTheWingNotify());
         line.instant(0.10f, SOUNDS, sound("minecraft:entity.ravager.ambient", 3f, 0.5f, "Head"));
         line.instant(0.95f, SOUNDS, sound(STEP, 3f, 0.5f, "Chest"));
         line.instant(1.25f, SOUNDS, sound(GROWL, 4f, 0.75f, "Head"));
@@ -644,6 +647,7 @@ final class DragonMoveAssets {
     private static final int FX = 2;
     private static final int SOUNDS = 3;
     private static final int WARPS = 4;
+    private static final int MODES = 5;
 
     private static class Notifies {
         final List<NotifyEvent> events = new ArrayList<>();

@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples.cinderfall;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+import java.util.Objects;
 
 /**
  * What the example adds to EntityStudio's registries. Registered from common setup on both sides, after EntityStudio's
@@ -41,6 +42,7 @@ public final class CinderfallTypes {
                 ESComponentType.of(DreadmawNeckComponent.TYPE, DreadmawNeckComponent::new)
                         .category(BEAST_CATEGORY)
                         .tickOrder((ESComponentType.TickOrder.ANIMATION + ESComponentType.TickOrder.COLLISION) / 2));
+        Objects.requireNonNull(OnTheWingNotify.TYPE);
         DragonBrain.register();
         DreadmawAnimUpdate.register();
         // abilities are looked up by id as they are granted and started: a second registration replaces the first
