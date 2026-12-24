@@ -198,7 +198,8 @@ final class CourtFx {
                 FxParts.burst(config, 1);
                 FxParts.lies(config, mesh);
                 float pages = (float) Math.toRadians(ARC) * out / FlameFx.pageOf(tall);
-                FlameFx.along(config, pages, 0.45f, 1f);
+                // the camera behind a fighter at the rim is outside of it, and has to see them through it
+                FlameFx.along(config, pages, 0.45f, 1f, 5f, 10f);
                 parts.add(fire);
             }
         }

@@ -11,6 +11,7 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.RandomCo
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleConfig;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleRendererSetting;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.world.phys.AABB;
@@ -130,10 +131,14 @@ public final class FlameFx {
         return tall / REACHES;
     }
 
-    /** Has the particles, meshes whose picture goes from 0 to 1 along them, be fire {@code pages} of the row long. */
-    static void along(ParticleConfig config, float pages, float sinks, float bright) {
+    /**
+     * Has the particles, meshes whose picture goes from 0 to 1 along them, be fire {@code pages} of the row long. It is
+     * hardly there within {@code gone} blocks of the eye and whole from {@code whole} on; however near at 0 and 0.
+     */
+    static void along(ParticleConfig config, float pages, float sinks, float bright, float gone, float whole) {
         apart(config);
-        burns(config, ROW, 20f, bright, pages, sinks);
+        burns(config, ROW, 20f, bright, pages, sinks,
+                whole > gone ? Map.of("Near", new float[] {gone, whole}) : Map.of());
     }
 
     /** How long a page of the row is where it stands {@code tall} high, blocks. */
@@ -169,10 +174,15 @@ public final class FlameFx {
 
     private static void burns(
             ParticleConfig config, Book book, float pagesASecond, float bright, float wide, float sinks) {
-        shader(config, "blaze", BlendMode.Preset.ALPHA,
-                Map.of("Pages", new float[] {book.across, book.down, book.pages, book.fires},
-                        "Burn", new float[] {pagesASecond, bright, wide, sinks}),
-                Map.of("Book", "fire/" + book.name));
+        burns(config, book, pagesASecond, bright, wide, sinks, Map.of());
+    }
+
+    private static void burns(ParticleConfig config, Book book, float pagesASecond, float bright, float wide,
+            float sinks, Map<String, float[]> more) {
+        Map<String, float[]> uniforms = new LinkedHashMap<>(more);
+        uniforms.put("Pages", new float[] {book.across, book.down, book.pages, book.fires});
+        uniforms.put("Burn", new float[] {pagesASecond, bright, wide, sinks});
+        shader(config, "blaze", BlendMode.Preset.ALPHA, uniforms, Map.of("Book", "fire/" + book.name));
     }
 
     /** Has the particles be puffs of a fire's smoke about {@code across} wide once they have rolled out. */

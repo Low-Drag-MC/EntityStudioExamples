@@ -14,6 +14,8 @@ uniform vec4 Pages;
 // pages a second, 0 for one read through once in a life; how bright; how many pages wide it is, for one that goes on
 // from its right edge at its left; over how much of a page it sinks to nothing at either end
 uniform vec4 Burn;
+// blocks from the eye: no nearer than the first is it seen, and from the second on whole; the same where it does not fade
+uniform vec2 Near;
 
 in float vertexDistance;
 in vec2 texCoord0;
@@ -53,6 +55,10 @@ void main() {
     alpha *= there;
     // a wall of it looked at along itself is a line
     alpha *= smoothstep(0.04, 0.24, abs(dot(normalize(seen), normalize(faces))));
+    if (Near.y > Near.x) {
+        // a breath of it stays: a wall one has walked up to is still there
+        alpha *= mix(0.07, 1.0, smoothstep(Near.x, Near.y, length(seen)));
+    }
     // its smoke is thinner than its fire
     alpha *= 1.0 - 0.45 * gas.g;
     if (Burn.x > 0.0) {

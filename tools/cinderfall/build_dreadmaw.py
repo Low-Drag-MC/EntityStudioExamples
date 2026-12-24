@@ -13,10 +13,14 @@ Three things are changed, everything else is copied as it is:
   turned: the samples of an aim offset, blended on top of whatever the body plays. Each bone takes the share of the
   turn the art's own neck tracking gives it.
 - The moves the fight needs and the art has no take for are added, made of the poses it has (dreadmaw_moves.py).
+- Its hide is drawn from outside only: a camera that ends up inside a leg looks out of it instead of at a black wall.
+  Its boxes are closed; the skin of its wings is one sheet, and gets a back.
 """
 import math, struct, sys
+from collections import Counter
 
-from build_zuijin import node_index, parents, qconj, qmul, qnormalize, qrot, read_accessor, read_glb, write_glb
+from build_zuijin import (element_layout, node_index, parents, qconj, qmul, qnormalize, qrot, read_accessor, read_glb,
+                          write_glb)
 from dreadmaw_moves import moves, slip, turn
 
 ROOT = 'Root'
@@ -124,6 +128,104 @@ def add(gltf, binary, made):
         print('%-16s %.2f s, a foot slides at most %.2f' % (move.name, move.seconds, slip(move, frames)))
 
 
+def add_view(gltf, binary, accessor, raw, target):
+    """The accessor again, over these bytes."""
+    binary += b'\0' * (-len(binary) % 4)
+    gltf['bufferViews'].append({'buffer': 0, 'byteOffset': len(binary), 'byteLength': len(raw), 'target': target})
+    binary += raw
+    view = dict(accessor, bufferView=len(gltf['bufferViews']) - 1, count=len(raw) // element_layout(accessor)[1])
+    view.pop('byteOffset', None)
+    gltf['accessors'].append(view)
+    return len(gltf['accessors']) - 1
+
+
+def one_sided(gltf, binary):
+    """Backs for what is one sheet, and the material drawn from the front only."""
+    primitive, = gltf['meshes'][0]['primitives']
+    attributes = {name: read_accessor(gltf, binary, index) for name, index in primitive['attributes'].items()}
+    flat = [row[0] for row in read_accessor(gltf, binary, primitive['indices'])]
+    faces = [flat[k:k + 3] for k in range(0, len(flat), 3)]
+    # corners at one place are one corner: the art splits them where the picture or the light has a seam
+    places, corner = {}, []
+    for place in attributes['POSITION']:
+        corner.append(places.setdefault(tuple(round(v, 4) for v in place), len(places)))
+    joined = list(range(len(places)))
+
+    def part(c):
+        while joined[c] != c:
+            joined[c] = joined[joined[c]]
+            c = joined[c]
+        return c
+
+    def edges(face):
+        a, b, c = (corner[v] for v in face)
+        return [frozenset(e) for e in ((a, b), (b, c), (c, a)) if len(set(e)) == 2]
+
+    uses = Counter(edge for face in faces for edge in edges(face))
+    for face in faces:
+        for v in face[1:]:
+            joined[part(corner[face[0]])] = part(corner[v])
+    sheets = {part(corner[face[0]]) for face in faces if any(uses[edge] == 1 for edge in edges(face))}
+    volume = Counter()
+    at = attributes['POSITION']
+    for face in faces:
+        (ax, ay, az), (bx, by, bz), (cx, cy, cz) = (at[v] for v in face)
+        volume[part(corner[face[0]])] += (ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx))
+    inside_out = [p for p, v in volume.items() if p not in sheets and v < -1e-6]
+    assert not inside_out, '%d parts of the hide face inwards' % len(inside_out)
+
+    backs = [face for face in faces if part(corner[face[0]]) in sheets]
+    mine = sorted({v for face in backs for v in face})
+    copy = {v: len(at) + k for k, v in enumerate(mine)}
+    for name, index in primitive['attributes'].items():
+        accessor, rows = gltf['accessors'][index], attributes[name]
+        fmt, _ = element_layout(accessor)
+        added = [tuple(-n for n in rows[v]) if name == 'NORMAL' else rows[v] for v in mine]
+        raw = b''.join(struct.pack('<' + fmt, *row) for row in rows + added)
+        primitive['attributes'][name] = add_view(gltf, binary, accessor, raw, 34962)
+    accessor = gltf['accessors'][primitive['indices']]
+    raw = struct.pack('<%dI' % (len(flat) + 3 * len(backs)), *flat, *(copy[v] for a, b, c in backs for v in (a, c, b)))
+    accessor = dict(accessor, componentType=5125)
+    primitive['indices'] = add_view(gltf, binary, accessor, raw, 34963)
+    gltf['materials'][primitive['material']].pop('doubleSided', None)
+    print('%d parts, %d of them sheets: %d of %d faces given a back'
+          % (len({part(c) for c in corner}), len(sheets), len(backs), len(faces)))
+
+
+def tidy(gltf, binary):
+    """The file without what nothing in it refers to any more: what was replaced above."""
+    used = {}
+
+    def keep(holder, key):
+        holder[key] = used.setdefault(holder[key], len(used))
+
+    for mesh in gltf['meshes']:
+        for primitive in mesh['primitives']:
+            assert 'targets' not in primitive
+            keep(primitive, 'indices')
+            for name in primitive['attributes']:
+                keep(primitive['attributes'], name)
+    for skin in gltf.get('skins', ()):
+        keep(skin, 'inverseBindMatrices')
+    for animation in gltf['animations']:
+        for sampler in animation['samplers']:
+            keep(sampler, 'input')
+            keep(sampler, 'output')
+    gltf['accessors'] = [gltf['accessors'][index] for index in used]
+    views, out = {}, bytearray()
+    for holder in gltf['accessors'] + [image for image in gltf.get('images', ()) if 'bufferView' in image]:
+        old = holder['bufferView']
+        if old not in views:
+            view = gltf['bufferViews'][old]
+            start = view.get('byteOffset', 0)
+            out += b'\0' * (-len(out) % 4)
+            views[old] = (len(views), dict(view, byteOffset=len(out)))
+            out += binary[start:start + view['byteLength']]
+        holder['bufferView'] = views[old][0]
+    gltf['bufferViews'] = [view for _, view in views.values()]
+    return out
+
+
 def starts_at_rest(gltf, binary, animation, root):
     """Whether the take starts with the root where the body is: anything else stays in the pose as it is played."""
     places = [c['sampler'] for c in animation['channels']
@@ -147,8 +249,10 @@ def build(source, out):
               % ((name,) + tuple(start) + (off,) + tuple(end)))
     looks(gltf, binary)
     add(gltf, binary, moves(gltf, binary))
+    one_sided(gltf, binary)
     astray = [a['name'] for a in gltf['animations'] if not starts_at_rest(gltf, binary, a, root)]
     assert not astray, astray
+    binary = tidy(gltf, binary)
     gltf['buffers'][0]['byteLength'] = len(binary)
     gltf['asset']['generator'] = 'EntityStudioExamples tools/cinderfall/build_dreadmaw.py'
     write_glb(out, gltf, binary)

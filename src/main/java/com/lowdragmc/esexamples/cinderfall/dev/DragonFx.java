@@ -496,7 +496,8 @@ final class DragonFx {
             Curve out = curve(0f, reach, 0f, 0.2f, 0.45f, 0.76f, 1f, 1f);
             wave.config.sizeOverLifetime.setSize(new NumberFunction3(out, NumberFunction.constant(1f), out));
             // whole pages: it closes
-            FlameFx.along(wave.config, Math.round(2 * (float) Math.PI * 0.75f * reach / FlameFx.pageOf(tall)), 0f, 1.1f);
+            int pages = Math.round(2 * (float) Math.PI * 0.75f * reach / FlameFx.pageOf(tall));
+            FlameFx.along(wave.config, pages, 0f, 1.1f, 0f, 0f);
             parts.add(wave);
         }
         for (int i = 0; i < 2; i++) {
