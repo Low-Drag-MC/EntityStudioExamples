@@ -20,6 +20,7 @@ import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
+import com.lowdragmc.esexamples.cinderfall.Stamina;
 import com.lowdragmc.esexamples.cinderfall.dev.BladeMoveAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
@@ -185,8 +186,9 @@ public final class BladeMpScenario implements MPScenario {
                         ctx -> BladeMpClient.select(ctx, EMPTY_SLOT))
                 .timeoutMs(5_000)
                 .waitUntil("⭐ the moves go here", ctx -> !given(BladeMpClient.self(ctx))));
-        s.serverWaitUntil("⭐ and on the server, stamina with them", sc -> !given(sc.player(WIELDER))
-                && !AbilitySystems.of(sc.player(WIELDER)).attributes().has(AttributeSets.STAMINA));
+        s.serverWaitUntil("⭐ and on the server, the stamina staying with the blade still carried", sc ->
+                !given(sc.player(WIELDER))
+                        && AbilitySystems.of(sc.player(WIELDER)).attributes().has(AttributeSets.STAMINA));
 
         s.teardownAllClients("keys, watches, the view", b -> b.step("give them back", ctx -> {
             BladeMpClient.letGoOfEverything(ctx);
@@ -285,11 +287,11 @@ public final class BladeMpScenario implements MPScenario {
     private void dash(MPScenarioBuilder s) {
         s.server("back at the start, stamina full", sc -> {
             placeBoth(sc);
-            AbilitySystems.of(sc.player(WIELDER)).attributes().setBase(AttributeSets.STAMINA, BladeMoves.STAMINA);
+            AbilitySystems.of(sc.player(WIELDER)).attributes().setBase(AttributeSets.STAMINA, Stamina.MAX);
         });
         s.serverSettle(20);
         s.client(WIELDER, "full here", b -> b.timeoutMs(3_000)
-                .waitUntil("full", ctx -> stamina(BladeMpClient.self(ctx)) == BladeMoves.STAMINA));
+                .waitUntil("full", ctx -> stamina(BladeMpClient.self(ctx)) == Stamina.MAX));
         s.allClients("watch A from here", b -> b.step("watch",
                 ctx -> BladeMpClient.watch(ctx, WATCH, WIELDER_NAME, STRUCK_NAME)));
         // the dodge reads the keys as they are this frame: D pressed with it, not ahead of it
@@ -302,10 +304,10 @@ public final class BladeMpScenario implements MPScenario {
                 .timeoutMs(2_000)
                 .waitUntil("the dash", ctx -> BladeMoves.DASH_MONTAGE.equals(mine(ctx)))
                 .check("⭐ paid for here as it starts",
-                        ctx -> stamina(BladeMpClient.self(ctx)) == BladeMoves.STAMINA - BladeMoves.DODGE_COST));
+                        ctx -> stamina(BladeMpClient.self(ctx)) == Stamina.MAX - Stamina.DODGE_COST));
         // a second before it comes back
         s.timeoutMs(1_000).serverWaitUntil("⭐ and on the server", sc ->
-                Math.abs(stamina(sc.player(WIELDER)) - (BladeMoves.STAMINA - BladeMoves.DODGE_COST)) < 0.01f);
+                Math.abs(stamina(sc.player(WIELDER)) - (Stamina.MAX - Stamina.DODGE_COST)) < 0.01f);
         s.client(WIELDER, "A's dash plays out", b -> b.timeoutMs(3_000)
                 .waitUntil("over", ctx -> mine(ctx).isEmpty()
                         && !AbilitySystems.of(BladeMpClient.self(ctx)).isAbilityActive(BladeMoves.DODGE))
@@ -344,7 +346,7 @@ public final class BladeMpScenario implements MPScenario {
         s.server("face to face, no blows yet, stamina full", sc -> {
             placeBoth(sc);
             blows.clear();
-            AbilitySystems.of(sc.player(WIELDER)).attributes().setBase(AttributeSets.STAMINA, BladeMoves.STAMINA);
+            AbilitySystems.of(sc.player(WIELDER)).attributes().setBase(AttributeSets.STAMINA, Stamina.MAX);
         });
         s.serverSettle(20);
         s.client(WIELDER, "A raises the guard", b -> b.step("hold it", ctx -> BladeMpClient.press(GUARD, true)));

@@ -55,6 +55,8 @@ public final class CinderfallClient {
                 ViewOverlays.shake(shake, scale * CameraShakes.falloff(off, FELT_WITHIN, FELT_UP_TO));
             }
         });
+        FighterHud.register();
+        WindedSprint.register(NeoForge.EVENT_BUS);
     }
 
     /**

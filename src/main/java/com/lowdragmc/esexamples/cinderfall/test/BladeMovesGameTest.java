@@ -29,7 +29,9 @@ import com.lowdragmc.esexamples.cinderfall.BladeAim;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.CinderfallTypes;
+import com.lowdragmc.esexamples.cinderfall.Fighters;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
+import com.lowdragmc.esexamples.cinderfall.Stamina;
 // a constant, inlined: the class, which builds the assets on the client, is not loaded here
 import com.lowdragmc.esexamples.cinderfall.dev.BladeMoveAssets;
 import com.lowdragmc.esexamples.test.ExampleTests;
@@ -120,8 +122,8 @@ public final class BladeMovesGameTest {
             List.of(BladeMoves.MOVES, BladeMoves.GUARD, BladeMoves.GUARD_HIT, BladeMoves.DODGE, BladeMoves.DRAW);
 
     /**
-     * Held, the blade gives the player its five moves, stamina full, stamina coming back, and its keys; put away, it
-     * takes all of that back.
+     * Held, the blade gives the player its five moves and its keys, the stamina they spend beside it ({@link Fighters});
+     * given away, all of that is taken back.
      */
     @GameTest(template = "empty", batch = "zuijin_grants")
     @PrefixGameTestTemplate(false)
@@ -131,10 +133,7 @@ public final class BladeMovesGameTest {
         for (String move : ALL_MOVES) {
             assertTrue(helper, "⭐ held: " + move + " given", system.abilityNamed(move) != null);
         }
-        assertEq(helper, "⭐ stamina full", BladeMoves.STAMINA, stamina(system), 1e-4);
-        assertEq(helper, "of a hundred", BladeMoves.STAMINA,
-                system.attributes().current(AttributeSets.MAX_STAMINA), 1e-4);
-        assertTrue(helper, "⭐ coming back while held", system.effectNamed(StandardEffects.STAMINA_REGEN) != null);
+        assertEq(helper, "⭐ stamina full", Stamina.MAX, stamina(system), 1e-4);
         PrefabInstance blade = ESEntityRuntime.instance(player, HeldWeapons.MOUNT);
         InputContextComponent keys = blade == null ? null : blade.root().getComponent(InputContextComponent.class);
         assertTrue(helper, "⭐ its keys with it", keys != null
@@ -148,7 +147,6 @@ public final class BladeMovesGameTest {
             assertTrue(helper, "⭐ put away: " + move + " taken back", system.abilityNamed(move) == null);
         }
         assertTrue(helper, "⭐ no stamina left on the body", !system.attributes().has(AttributeSets.STAMINA));
-        assertTrue(helper, "⭐ nor its coming back", system.effectNamed(StandardEffects.STAMINA_REGEN) == null);
         leave(helper, player);
         helper.succeed();
     }
@@ -177,7 +175,6 @@ public final class BladeMovesGameTest {
                 for (String move : ALL_MOVES) {
                     assertTrue(helper, "⭐ taken off: " + move + " taken back", system.abilityNamed(move) == null);
                 }
-                assertTrue(helper, "⭐ no stamina left", !system.attributes().has(AttributeSets.STAMINA));
                 assertTrue(helper, "⭐ the guard over", !system.hasTag(EsGameplayTags.STATE_ACTING));
                 assertTrue(helper, "its montage going", active(body) == null);
             }
@@ -1345,7 +1342,7 @@ public final class BladeMovesGameTest {
             if (t == 0) {
                 tap(system, BladeMoves.DODGE_INPUT);
                 assertTrue(helper, "dashing", system.isAbilityActive(BladeMoves.DODGE));
-                assertEq(helper, "⭐ paid for", BladeMoves.STAMINA - BladeMoves.DODGE_COST,
+                assertEq(helper, "⭐ paid for", Stamina.MAX - Stamina.DODGE_COST,
                         system.attributes().current(AttributeSets.STAMINA), 1e-3);
             }
             if (t >= 1 && t <= 5) {
@@ -1362,7 +1359,7 @@ public final class BladeMovesGameTest {
 
     /**
      * A dash pressed in another's start waits for its tail and cuts in there; dashes spend stamina until there is not
-     * enough for another, which then does not start; stamina comes back after a second's pause, twenty a second.
+     * enough for another, which then does not start; stamina comes back after its pause, at its rate.
      */
     @GameTest(template = "empty", batch = "zuijin_stamina", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -1403,13 +1400,14 @@ public final class BladeMovesGameTest {
                 assertTrue(helper, "⭐ " + stamina + " left: no fifth dash (" + why + ")",
                         !why.isEmpty() && stamina(system) == stamina);
             }
-            if (t == fourth + ticks(0.9f)) {
-                assertEq(helper, "⭐ held back the second after the last spend", paidFor(4), stamina, 1e-3);
+            if (t == fourth + ticks(Stamina.REGEN_DELAY - 0.1f)) {
+                assertEq(helper, "⭐ held back after the last spend", paidFor(4), stamina, 1e-3);
             }
-            if (t == fourth + ticks(2.5f)) {
+            if (t == fourth + ticks(Stamina.REGEN_DELAY + 1.5f)) {
                 float back = stamina - left[0];
-                assertTrue(helper, "⭐ then back at twenty a second: " + back + " in about 1.5 s",
-                        back >= 25f && back <= 35f);
+                float whole = 1.5f * Stamina.REGEN;
+                assertTrue(helper, "⭐ then back at " + Stamina.REGEN + " a second: " + back + " in about 1.5 s",
+                        back >= whole - 8f && back <= whole + 8f);
                 return true;
             }
             return false;
@@ -1417,7 +1415,7 @@ public final class BladeMovesGameTest {
     }
 
     private static float paidFor(int dashes) {
-        return BladeMoves.STAMINA - dashes * BladeMoves.DODGE_COST;
+        return Stamina.MAX - dashes * Stamina.DODGE_COST;
     }
 
     private static float stamina(AbilitySystemComponent system) {
@@ -1555,6 +1553,7 @@ public final class BladeMovesGameTest {
         body.yBodyRot = 0f;
         IESEntity es = IESEntity.of(body);
         es.addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+        es.addESMount(new ESMount(Fighters.MOUNT, Fighters.FIGHTER, ESMountFlags.ADDITIVE));
         es.addESMount(new ESMount(HeldWeapons.MOUNT, HeldWeapons.ZUIJIN, ESMountFlags.ADDITIVE));
         settle(body);
         assertTrue(helper, "the blade worn", ESEntityRuntime.instance(body, HeldWeapons.MOUNT) != null);

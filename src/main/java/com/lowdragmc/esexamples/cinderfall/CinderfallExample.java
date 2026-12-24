@@ -27,6 +27,7 @@ public final class CinderfallExample {
 
     public static void init(IEventBus modBus) {
         CinderfallItems.register(modBus);
+        CinderfallSounds.register(modBus);
         modBus.addListener(FMLCommonSetupEvent.class, event -> event.enqueueWork(CinderfallTypes::register));
         HeldWeapons.register(NeoForge.EVENT_BUS);
         if (FMLEnvironment.dist.isClient()) {

@@ -47,7 +47,6 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
-import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.asset.AbilitySetCodec;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
@@ -74,6 +73,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
+import com.lowdragmc.esexamples.cinderfall.Fighters;
 import com.lowdragmc.esexamples.cinderfall.GroundTrailComponent;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.WielderFacingComponent;
@@ -107,7 +107,7 @@ import org.joml.Vector3f;
  *
  * <p>The prefab is the import with the import's clip player taken off and a Follow Pose put on, the rig attached to the
  * body's root, an Anim Layer Overlay, an Ability Grant whose set puts the blade's weight on the wearer
- * ({@link HeldWeapons#ZUIJIN_SPEED}) and gives it the blade's moves with the stamina they spend ({@link BladeMoves},
+ * ({@link HeldWeapons#ZUIJIN_SPEED}) and gives it the blade's moves ({@link BladeMoves},
  * their files {@link BladeMoveAssets}'), an Input Context with the moves' keys, and a Wielder Facing that turns the
  * wearer's body to its walk at {@link #TURNING_RATE}, all for as long as the blade is worn. The overlay fills the
  * stance layers: standing, moving, sneaking, jumping, each fading in and out over {@link #FADE}. The turn on the spot,
@@ -222,15 +222,14 @@ public final class BladeAssets {
                 AnimationBlueprintResource.INSTANCE.getName(),
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(bladeRig(PrefabBuilder.skeletonRefOf(source))));
         BladeMoveAssets.Built moves = BladeMoveAssets.build(clips, skeleton);
-        // stamina regenerates for as long as the blade is held: what spends it is the blade's
         String grants = write(
                 "ability/zuijin.es_ability_set.nbt",
                 AbilitySetCodec.TYPE,
                 AbilitySetCodec.write(new AbilitySetDef(
                         "",
                         moves.abilities(),
-                        List.of(EffectEntry.of(weight), EffectEntry.of(StandardEffects.STAMINA_REGEN)),
-                        List.of(BladeMoves.STAMINA_SET))));
+                        List.of(EffectEntry.of(weight)),
+                        List.of())));
         writePrefab(
                 HeldWeapons.ZUIJIN, prefab(source, skeleton, blade, rigBlueprint, stance, grants, moves.keys()));
         return new Built(source, clips, stance, rigBlueprint, grants);
@@ -384,8 +383,10 @@ public final class BladeAssets {
         root.addComponent(facing);
         // where its finish has the leap end
         root.addComponent(new MotionWarpingComponent());
-        // simulated in the editor, it is held by the built-in player, as it is in the game
-        root.setPreMounts(List.of(new PreMount(ESMount.BODY, PlayerPrefab.ID_STRING, ESMountFlags.SKIN)));
+        // simulated in the editor, it is held by the built-in player with the stamina its dash costs, as in the game
+        root.setPreMounts(List.of(
+                new PreMount(ESMount.BODY, PlayerPrefab.ID_STRING, ESMountFlags.SKIN),
+                new PreMount(Fighters.MOUNT, Fighters.FIGHTER.toString(), ESMountFlags.ADDITIVE)));
         root.setPreMountedAs(HeldWeapons.MOUNT);
         return root;
     }

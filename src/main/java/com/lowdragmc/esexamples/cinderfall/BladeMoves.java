@@ -11,7 +11,6 @@ import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
@@ -129,8 +128,6 @@ public final class BladeMoves {
     public static final String RIFT_EFFECT = ref("ability/zuijin_rift_damage.es_effect.nbt");
     /** What every one of its damage effects is: by it a death is known to be the blade's ({@link BladeFinish}). */
     public static final GameplayTag BLOW = GameplayTag.of(EsGameplayTags.EFFECT_DAMAGE.name() + ".zuijin");
-    /** Stamina, a hundred of it — to be the bow's as well. */
-    public static final String STAMINA_SET = ref("ability/stamina.es_attribute_set.nbt");
 
     // ---- what is seen
 
@@ -182,13 +179,6 @@ public final class BladeMoves {
     public static final float FULL_DROP_DAMAGE = 28f;
     /** Seconds of charge to the full drop. */
     public static final float FULL_CHARGE_SECONDS = 1f;
-
-    public static final float DODGE_COST = 24f;
-    public static final float STAMINA = 100f;
-    /** Back a second, and the seconds a cost holds that back. */
-    public static final float STAMINA_REGEN = 20f;
-
-    public static final float STAMINA_REGEN_DELAY = 1f;
 
     /** Of a blow the guard takes, what still lands. */
     public static final float GUARD_TAKES = 0.2f;
@@ -313,7 +303,7 @@ public final class BladeMoves {
                         EsGameplayTags.ABILITY_ATTACK,
                         EsGameplayTags.ABILITY_BLOCK,
                         EsGameplayTags.ABILITY_DODGE)
-                .withCost(EffectEntry.of(StandardEffects.STAMINA_COST).with(EsGameplayTags.DATA_COST, DODGE_COST))
+                .withCost(Stamina.cost(Stamina.DODGE_COST))
                 .withBufferSeconds(DODGE_BUFFER_SECONDS);
     }
 

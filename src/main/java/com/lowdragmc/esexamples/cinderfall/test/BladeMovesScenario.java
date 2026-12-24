@@ -30,6 +30,7 @@ import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.GroundTrailComponent;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
+import com.lowdragmc.esexamples.cinderfall.Stamina;
 import com.lowdragmc.esexamples.cinderfall.dev.BladeAssets;
 import com.lowdragmc.esexamples.cinderfall.dev.BladeMoveAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -229,8 +230,8 @@ public class BladeMovesScenario implements UIScenario {
         walkingThenPutAway(s);
 
         s.timeoutMs(5_000).waitUntil("⭐ the moves go here", ctx -> !given(ctx.mc().player));
-        s.timeoutMs(5_000).waitUntilServer("⭐ and there, stamina with them",
-                sc -> !given(sc.player()) && !AbilitySystems.of(sc.player()).attributes().has(AttributeSets.STAMINA));
+        s.timeoutMs(5_000).waitUntilServer("⭐ and there, the stamina staying with the blade still carried",
+                sc -> !given(sc.player()) && AbilitySystems.of(sc.player()).attributes().has(AttributeSets.STAMINA));
 
         s.teardown("keys", ctx -> {
             ClientKeys.clearOverrides();
@@ -902,8 +903,8 @@ public class BladeMovesScenario implements UIScenario {
      */
     private static void dash(ScenarioBuilder s) {
         s.server("stamina full", sc -> AbilitySystems.of(sc.player()).attributes()
-                .setBase(AttributeSets.STAMINA, BladeMoves.STAMINA));
-        s.timeoutMs(3_000).waitUntil("full here", ctx -> stamina(me(ctx)) == BladeMoves.STAMINA);
+                .setBase(AttributeSets.STAMINA, Stamina.MAX));
+        s.timeoutMs(3_000).waitUntil("full here", ctx -> stamina(me(ctx)) == Stamina.MAX);
         startFacingSouth(s);
         // the dodge reads the keys as they are this frame: D pressed with it, not ahead of it
         s.step("hold D (the view's right) and press the dodge, together", ctx -> {
@@ -916,11 +917,11 @@ public class BladeMovesScenario implements UIScenario {
         s.step("let go of the dodge", ctx -> ClientKeys.hold(DODGE, 0f));
         s.step("its stamina", ctx -> ctx.put(STAMINA_AT_DASH, stamina(me(ctx))));
         s.check("⭐ paid for here as it starts", ctx -> ctx.<Float>get(STAMINA_AT_DASH)
-                == BladeMoves.STAMINA - BladeMoves.DODGE_COST);
+                == Stamina.MAX - Stamina.DODGE_COST);
         s.timeoutMs(2_000).waitUntilServer("⭐ and there", sc -> {
             float stamina = AbilitySystems.of(sc.player()).attributes().current(AttributeSets.STAMINA);
-            return stamina >= BladeMoves.STAMINA - BladeMoves.DODGE_COST - 0.01f
-                    && stamina < BladeMoves.STAMINA - BladeMoves.DODGE_COST + 5.01f;
+            return stamina >= Stamina.MAX - Stamina.DODGE_COST - 0.01f
+                    && stamina < Stamina.MAX - Stamina.DODGE_COST + 5.01f;
         });
         s.timeoutMs(3_000).waitUntil("it plays out", ctx -> look(ctx) && ref(me(ctx)).isEmpty());
         s.step("let go of D", ctx -> ctx.mc().options.keyRight.setDown(false));
@@ -983,8 +984,8 @@ public class BladeMovesScenario implements UIScenario {
 
         // back: the longest turn, round before the dash has gone anywhere much
         s.server("stamina full", sc -> AbilitySystems.of(sc.player()).attributes()
-                .setBase(AttributeSets.STAMINA, BladeMoves.STAMINA));
-        s.timeoutMs(3_000).waitUntil("full here", ctx -> stamina(me(ctx)) == BladeMoves.STAMINA);
+                .setBase(AttributeSets.STAMINA, Stamina.MAX));
+        s.timeoutMs(3_000).waitUntil("full here", ctx -> stamina(me(ctx)) == Stamina.MAX);
         startFacingSouth(s);
         s.step("hold S (the view's back) and press the dodge", ctx -> {
             from(ctx);
@@ -1007,7 +1008,7 @@ public class BladeMovesScenario implements UIScenario {
         // pressed again in its tail with D held: a dash of its own, turned to D — the dash holds jumping and crouching,
         // not the keys a dash goes by
         s.server("stamina full", sc -> AbilitySystems.of(sc.player()).attributes()
-                .setBase(AttributeSets.STAMINA, BladeMoves.STAMINA));
+                .setBase(AttributeSets.STAMINA, Stamina.MAX));
         startFacingSouth(s);
         s.step("press the dodge, no key held", ctx -> {
             from(ctx);
@@ -1043,9 +1044,9 @@ public class BladeMovesScenario implements UIScenario {
     private static void whatIsNotTakenIsNotSeen(ScenarioBuilder s) {
         s.server("back at the start, stamina full", sc -> {
             placeAll(sc);
-            AbilitySystems.of(sc.player()).attributes().setBase(AttributeSets.STAMINA, BladeMoves.STAMINA);
+            AbilitySystems.of(sc.player()).attributes().setBase(AttributeSets.STAMINA, Stamina.MAX);
         });
-        s.timeoutMs(3_000).waitUntil("full here", ctx -> stamina(me(ctx)) == BladeMoves.STAMINA);
+        s.timeoutMs(3_000).waitUntil("full here", ctx -> stamina(me(ctx)) == Stamina.MAX);
         startFacingSouth(s);
 
         watch(s);

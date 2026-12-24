@@ -35,7 +35,7 @@ import org.jetbrains.annotations.Nullable;
  * it.
  *
  * <p>All else a weapon does to its wearer is its prefab's: how the body faces ({@link WielderFacingComponent}), its
- * weight ({@link #ZUIJIN_SPEED}).
+ * weight ({@link #ZUIJIN_SPEED}). What every weapon gives alike is the fighter's, worn beside it ({@link Fighters}).
  */
 public final class HeldWeapons {
 
@@ -87,6 +87,7 @@ public final class HeldWeapons {
                 sync(player);
             }
         });
+        Fighters.watch(player);
         sync(player);
     }
 
@@ -95,6 +96,7 @@ public final class HeldWeapons {
         if (player.level().isClientSide()) {
             return;
         }
+        Fighters.sync(player);
         IESEntity body = IESEntity.of(player);
         ESMount worn = body.esMount(MOUNT);
         Weapon wanted = wearsTheBuiltInPlayer(body) ? weaponFor(player.getMainHandItem()) : null;
@@ -119,7 +121,12 @@ public final class HeldWeapons {
         return null;
     }
 
-    private static boolean wearsTheBuiltInPlayer(IESEntity body) {
+    /** Whether {@code held} is one of the example's weapons. */
+    static boolean isWeapon(ItemStack held) {
+        return weaponFor(held) != null;
+    }
+
+    static boolean wearsTheBuiltInPlayer(IESEntity body) {
         ESMount worn = body.esMount(ESMount.BODY);
         return worn != null && worn.prefab().equals(PlayerPrefab.ID);
     }

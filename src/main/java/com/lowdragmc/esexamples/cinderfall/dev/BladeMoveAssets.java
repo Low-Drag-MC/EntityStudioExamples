@@ -6,9 +6,6 @@ import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
 import com.lowdragmc.entitystudio.client.notify.PlaySoundNotify;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
-import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
-import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
-import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
@@ -49,7 +46,6 @@ import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
-import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec;
 import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
@@ -112,8 +108,8 @@ import org.joml.Vector3f;
 
 /**
  * The files of the blade's moves ({@link BladeMoves}): a montage a move, the string's combo graph, the damage effects
- * and what their hits look like, the guard's looks, stamina, and the keys. Written by {@link BladeAssets#build}, which
- * puts the keys on the prefab and the abilities, the stamina and its regeneration in the blade's ability set.
+ * and what their hits look like, the guard's looks, and the keys. Written by {@link BladeAssets#build}, which
+ * puts the keys on the prefab and the abilities in the blade's ability set.
  *
  * <p>A blow's montage says, on its own timeline (seconds):
  *
@@ -318,8 +314,6 @@ public final class BladeMoveAssets {
         String underfoot = expect(BladeMoves.RIFT_EFFECT, write("ability/zuijin_rift_damage.es_effect.nbt",
                 EffectCodec.TYPE, EffectCodec.write(damage(null))));
         cues();
-        expect(BladeMoves.STAMINA_SET, write("ability/stamina.es_attribute_set.nbt", AttributeSetCodec.TYPE,
-                AttributeSetCodec.write(stamina())));
 
         blow(clips, blade, REND, new Blow(damage, BladeMoves.REND_DAMAGE, BladeMoves.STAGGER,
                 BladeMoves.REND_POISE, 0.05f, 0.6f, "swing_light", "hit"));
@@ -1110,19 +1104,6 @@ public final class BladeMoveAssets {
 
     private static void cue(String name, GameplayCueNotifyDef notify) {
         write("cue/" + name + ".es_gameplay_cue.nbt", GameplayCueNotifyCodec.TYPE, GameplayCueNotifyCodec.write(notify));
-    }
-
-    // ---- stamina
-
-    /** Stamina for the blade, and the bow to come: a hundred, twenty back a second after a second's pause. */
-    static AttributeSetDef stamina() {
-        return AttributeSetDef.of(
-                "",
-                AttributeDef.of(AttributeSets.MAX_STAMINA, BladeMoves.STAMINA, 1f, Float.POSITIVE_INFINITY),
-                AttributeDef.atLeast(AttributeSets.STAMINA, BladeMoves.STAMINA, 0f)
-                        .withMaxAttribute(AttributeSets.MAX_STAMINA),
-                AttributeDef.atLeast(AttributeSets.STAMINA_REGEN, BladeMoves.STAMINA_REGEN, 0f),
-                AttributeDef.atLeast(AttributeSets.STAMINA_REGEN_DELAY, BladeMoves.STAMINA_REGEN_DELAY, 0f));
     }
 
     // ---- the keys
