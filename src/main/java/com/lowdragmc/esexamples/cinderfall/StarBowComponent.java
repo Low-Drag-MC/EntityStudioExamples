@@ -100,6 +100,9 @@ public class StarBowComponent extends ESComponent {
     /** Seconds the circle stays on once the rain is called: the cue's own shows a moment after. */
     private static final double CIRCLE_STAYS = 0.2;
 
+    /** The trunk turns to nothing nearer than this, blocks ahead: the view goes past the shoulder, far off to the side. */
+    private static final double LEAST_AHEAD = 2.5;
+
     /** How quickly the trunk is let follow the crosshair from near to far: a share a second. */
     private static final float DISTANCE_RATE = 14f;
 
@@ -474,7 +477,8 @@ public class StarBowComponent extends ESComponent {
         }
         PlayerViewPoints.ViewPoint view = PlayerViewPoints.of(host);
         BowAim aim = BowAim.along(host, view);
-        aimWanted = aim.point().distanceTo(view.origin());
+        double beside = host.getEyePosition().subtract(view.origin()).dot(view.direction());
+        aimWanted = Math.max(aim.point().distanceTo(view.origin()), beside + LEAST_AHEAD);
         onTarget = aim.target() != null;
     }
 
