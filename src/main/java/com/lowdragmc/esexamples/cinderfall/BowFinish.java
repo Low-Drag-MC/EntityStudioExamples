@@ -3,6 +3,7 @@ package com.lowdragmc.esexamples.cinderfall;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -77,15 +78,20 @@ public final class BowFinish extends DragonFinish {
             List.of(new Vector3f(-2f, 0.8f, -2.4f), new Vector3f(-1f, 0.55f, 3.3f), new Vector3f(1.5f, 2f, 3.4f));
 
     /** How far on it is thrown, or falls, and turned how far from straight on; the first that will do. */
-    private static final float[] ON = {5f, 2.5f, 8f, 11f};
+    private static final float[] ON = {5f, 2.5f, 8f, 11f, 14f};
 
     private static final float[] TURNS = {0f, 30f, -30f, 65f, -65f, 100f, -100f, 140f, -140f, 180f};
     /** It is never higher than this over its ground. */
     private static final double HIGHEST = 48;
 
     static AbilitySettings settings() {
-        return settings(ABILITY, BowMoves.BLOW, EsGameplayTags.ABILITY_ATTACK, EsGameplayTags.ABILITY_BLOCK,
-                EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_SKILL);
+        return settings(ABILITY, BowMoves.BLOW);
+    }
+
+    @Override
+    protected GameplayTagContainer cuts() {
+        return GameplayTagContainer.of(EsGameplayTags.ABILITY_ATTACK, EsGameplayTags.ABILITY_BLOCK,
+                EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_SKILL, EsGameplayTags.ABILITY_REACTION);
     }
 
     @Override

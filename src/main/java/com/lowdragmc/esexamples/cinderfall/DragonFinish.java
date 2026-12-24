@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -64,14 +65,13 @@ abstract class DragonFinish implements GameplayAbility {
      * a press is not even predicted.
      *
      * @param blow what the weapon's damage is tagged with
-     * @param cuts what whoever struck it is broken off, was it still at it
      */
-    static AbilitySettings settings(GameplayTag ability, GameplayTag blow, GameplayTag... cuts) {
+    static AbilitySettings settings(GameplayTag ability, GameplayTag blow) {
         return new AbilitySettings(
                         GameplayTagContainer.of(ability),
                         null,
                         GameplayTagContainer.of(EsGameplayTags.STATE_ACTING),
-                        GameplayTagContainer.of(cuts),
+                        null,
                         GameplayTagContainer.of(EsGameplayTags.ABILITY_ATTACK, EsGameplayTags.ABILITY_BLOCK,
                                 EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_SKILL, ability),
                         "",
@@ -90,6 +90,11 @@ abstract class DragonFinish implements GameplayAbility {
     /** Starts the sequence, or null where there is no place for it. Both are in one level and free to take part. */
     @Nullable
     protected abstract SequencePlayer play(ServerPlayer striker, LivingEntity dragon);
+
+    /** What whoever struck it is broken off for the sequence, are they still at it. With no sequence they go on. */
+    protected GameplayTagContainer cuts() {
+        return GameplayTagContainer.EMPTY;
+    }
 
     @Override
     public void onActivate(AbilityActivation run) {
@@ -125,11 +130,13 @@ abstract class DragonFinish implements GameplayAbility {
 
     /** {@code sequence} for the two of them, the dragon's way in it ending on {@code mark}. */
     @Nullable
-    static SequencePlayer play(String sequence, ServerPlayer striker, LivingEntity dragon, SequenceOrigin mark) {
+    protected final SequencePlayer play(
+            String sequence, ServerPlayer striker, LivingEntity dragon, SequenceOrigin mark) {
         MotionWarpingComponent warping = ESEntityRuntime.find(dragon, MotionWarpingComponent.class);
         if (warping == null || !(dragon.level() instanceof ServerLevel level)) {
             return null;
         }
+        AbilitySystems.of(striker).cancelAbilitiesWithTags(cuts());
         DragonLeaps.offItsWings(dragon);
         Vec3 at = mark.position();
         warping.addOrUpdateWarpTargetFromLocationAndYaw(DragonLeaps.STRIKE, at.x, at.y, at.z, mark.yaw());
@@ -147,7 +154,7 @@ abstract class DragonFinish implements GameplayAbility {
     /** Whether it can lie there: on its own ground, all of it on a floor and none of it in a wall. */
     static boolean hasRoom(LivingEntity dragon, SequenceOrigin mark) {
         LairComponent lair = ESEntityRuntime.find(dragon, LairComponent.class);
-        if (lair != null && !lair.within(mark.position(), 0f).equals(mark.position())) {
+        if (lair != null && !lair.within(mark.position(), 0f).closerThan(mark.position(), 0.01)) {
             return false;
         }
         for (float ahead : FOOTINGS) {

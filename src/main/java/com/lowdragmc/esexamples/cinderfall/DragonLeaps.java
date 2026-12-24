@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShakes;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
@@ -147,13 +148,17 @@ public final class DragonLeaps {
         run.beginTask(wait);
     }
 
-    /** Whether there is floor under {@code at}, the blocks' or a model's, no more than {@code within} down. */
+    /** Whether there is dry floor under {@code at}, the blocks' or a model's, no more than {@code within} down. */
     static boolean hasFloor(LivingEntity self, Vec3 at, double within) {
-        return self.level().getFluidState(BlockPos.containing(at)).isEmpty()
-                && Collision.trace(self.level(), at.add(0, 0.5, 0), at.subtract(0, within, 0))
-                        .byObjectTypes(CollisionChannels.WORLD_ID)
-                        .ignore(self)
-                        .test();
+        HitResult floor = Collision.trace(self.level(), at.add(0, 0.5, 0), at.subtract(0, within, 0))
+                .byObjectTypes(CollisionChannels.WORLD_ID)
+                .ignore(self)
+                .single();
+        return floor != null && floor.blocking() && isDry(self, at) && isDry(self, floor.impactPoint().add(0, 0.05, 0));
+    }
+
+    private static boolean isDry(LivingEntity self, Vec3 at) {
+        return self.level().getFluidState(BlockPos.containing(at)).isEmpty();
     }
 
     /** Whether it is up in the air: about to leap it is on its wings before its feet leave the ground. */
