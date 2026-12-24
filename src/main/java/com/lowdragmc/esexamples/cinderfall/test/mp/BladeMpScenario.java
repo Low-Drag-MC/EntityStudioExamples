@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.esexamples.cinderfall.BladeFinish;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
@@ -152,6 +153,9 @@ public final class BladeMpScenario implements MPScenario {
             placeBoth(sc);
         });
         s.allClients("watch from behind", b -> b.step("behind", ctx -> BladeMpClient.fromBehind(ctx, true)));
+        // while it loads a frame may last as long as a tap may
+        s.allClients("what the blade plays loaded", b -> b.timeoutMs(30_000)
+                .waitUntil("loaded", ctx -> ESPreload.client().isPreloaded(HeldWeapons.ZUIJIN)));
         s.client(WIELDER, "A holds the blade", b -> b.step("its slot", ctx -> BladeMpClient.select(ctx, BLADE_SLOT))
                 .timeoutMs(15_000)
                 .waitUntil("the moves given here", ctx -> given(BladeMpClient.self(ctx))));
