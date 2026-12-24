@@ -425,6 +425,9 @@ public class ArenaAssetsScenario implements UIScenario {
                         .single();
                 return hit != null && Math.abs(hit.location().y - foot.y - CourtAssets.TALL) < 0.05;
             });
+            g.timeoutMs(8_000).waitUntil("its rim catches", ctx -> rim(ctx) != null);
+            g.ticks(4);
+            g.check("⭐ all round at once", ctx -> plays(ctx, "the rim", rim(ctx), CourtFx.RIM_PARTS));
             g.timeoutMs(8_000).waitUntil("⭐ its rim burns, and lights the floor", ctx -> {
                 ESObject blaze = arena(ctx).root().findByName(CourtAssets.BLAZE);
                 List<LightComponent> lights = blaze.getComponentsInChildren(LightComponent.class, new ArrayList<>());
@@ -475,6 +478,17 @@ public class ArenaAssetsScenario implements UIScenario {
         return playing != null && playing.isAlive();
     }
 
+    /** The fire round the floor, playing; else null. */
+    @Nullable
+    private static PhotonFxInstance rim(TestContext ctx) {
+        return arena(ctx).root().findByName(CourtAssets.BLAZE)
+                .getComponentsInChildren(PhotonFxPlayerComponent.class, new ArrayList<>()).stream()
+                .filter(player -> CourtFx.id(CourtFx.RIM).equals(player.fx()) && isAlive(player))
+                .map(PhotonFxPlayerComponent::fxInstance)
+                .findFirst()
+                .orElse(null);
+    }
+
     private static CourtComponent court(TestContext ctx) {
         return arena(ctx).root().getComponent(CourtComponent.class);
     }
@@ -503,7 +517,11 @@ public class ArenaAssetsScenario implements UIScenario {
 
     /** Whether the arena's object {@code name} plays its effect, something of each of {@code parts} there. */
     private static boolean plays(TestContext ctx, String name, List<String> parts) {
-        PhotonFxInstance playing = playing(ctx, name);
+        return plays(ctx, name, playing(ctx, name), parts);
+    }
+
+    private static boolean plays(
+            TestContext ctx, String name, @Nullable PhotonFxInstance playing, List<String> parts) {
         boolean all = true;
         for (String part : parts) {
             if (playing == null

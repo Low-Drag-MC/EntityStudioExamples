@@ -6,7 +6,6 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.MaterialSetting;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.BlendMode;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction3;
-import com.lowdragmc.photon.client.gameobject.emitter.data.shape.Circle;
 import com.lowdragmc.photon.client.gameobject.emitter.data.shape.Sphere;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleConfig;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
@@ -117,12 +116,13 @@ final class CourtFx {
         }
         ParticleEmitter flash = DragonFx.flash(5f, 6);
         flash.config.shape.setPosition(new NumberFunction3(0, 2.4f, 0));
-        ParticleEmitter gout = flow("Gout", 5f, 0, 5, 16);
-        gout.config.setStartLifetime(between(9, 16));
-        FlameFx.tongues(gout.config, 2.2f, 3.4f, 1.15f);
-        DragonFx.round(gout.config, 1.2f, 1f);
-        gout.config.shape.setPosition(new NumberFunction3(0, 1.1f, 0));
-        DragonFx.rises(gout.config, 3f, 8f);
+        ParticleEmitter gout = once("Gout", 6, 0, 24);
+        gout.config.setStartLifetime(between(14, 24));
+        FlameFx.bursts(gout.config, 3.6f, 1.1f);
+        DragonFx.ball(gout.config, 1.3f);
+        gout.config.shape.setPosition(new NumberFunction3(0, 2f, 0));
+        gout.config.setStartSpeed(between(1f, 4f));
+        DragonFx.rises(gout.config, 0.6f, 3f);
         ParticleEmitter sparks = DragonFx.sparks(34, 13f, 0);
         sparks.config.shape.setPosition(new NumberFunction3(0, 2.4f, 0));
         parts.addAll(List.of(flash, gout, sparks, DragonFx.shock("Ring", 7f, 0, 10), DragonFx.dust(20, 1.9f, 6.5f, 0),
@@ -178,33 +178,46 @@ final class CourtFx {
     /** How far round the floor the fire goes on either side, degrees. */
     private static final float ARC = 114f;
 
-    /** Fire standing all round the floor, but before the head's mouth and at the way in, both of which stay open. */
+    /** The names of its emitters. */
+    static final List<String> RIM_PARTS = List.of("Tall east", "Low east", "Tall west", "Low west");
+
+    /** Walls of fire all round the floor, but before the head's mouth and at the way in, both of which stay open. */
     private static void rim() {
         List<ParticleEmitter> parts = new ArrayList<>();
         for (int side = 0; side < 2; side++) {
             for (int size = 0; size < 2; size++) {
-                float tall = size == 0 ? 3.6f : 2f;
-                ParticleEmitter fire = emitter((size == 0 ? "Tall" : "Low") + (side == 0 ? " east" : " west"),
-                        size == 0 ? 3f : 3.6f, 17, 0f);
+                float tall = size == 0 ? 3.9f : 2.4f;
+                float out = size == 0 ? 26f : 24.9f;
+                String mesh = FOLDER + "rim_" + (size == 0 ? "tall" : "low") + (side == 0 ? "_east" : "_west");
+                wall(mesh, out, side == 0 ? 0f : 180f, FlameFx.page(tall));
+                // one there from the first, and the next at its full height before that one burns down
+                ParticleEmitter fire = emitter(RIM_PARTS.get(parts.size()), 0f, 64, 0f);
                 ParticleConfig config = fire.config;
                 config.setAutoPrewarm(false);
-                config.setStartLifetime(between(10, 17));
-                FlameFx.tongues(config, tall * 0.7f, tall, 1.05f);
-                DragonFx.rises(config, 0f, 0.4f * tall);
-                Circle arc = new Circle();
-                arc.setRadius(size == 0 ? 25.6f : 24.6f);
-                arc.setRadiusThickness(0.08f);
-                arc.setArc(ARC);
-                // at so many places of it, a fire at each: one tongue alone would hang in the air
-                arc.getShapeArc().setArcSpread(size == 0 ? 1 / 8f : 1 / 11f);
-                config.shape.setShape(arc);
-                config.shape.setPosition(new NumberFunction3(0, 0.16f * tall, 0));
-                // it starts at +x and goes round by +z, a turn takes it back: the middle of each at ±x
-                config.shape.setRotation(new NumberFunction3(0, side == 0 ? ARC / 2 : ARC / 2 - 180f, 0));
+                config.setDuration(32);
+                FxParts.burst(config, 1);
+                FxParts.lies(config, mesh);
+                float pages = (float) Math.toRadians(ARC) * out / FlameFx.pageOf(tall);
+                FlameFx.along(config, pages, 0.45f, 1f);
                 parts.add(fire);
             }
         }
         write(FOLDER + RIM, parts, RIM_REACH);
+    }
+
+    /** A wall {@code out} from the middle and {@code high}, {@link #ARC} long about the way {@code middle}, degrees from +x to +z. */
+    private static void wall(String name, float out, float middle, float high) {
+        int pieces = 48;
+        List<Vector3f> points = new ArrayList<>();
+        List<float[]> uvs = new ArrayList<>();
+        for (int row = 0; row <= 1; row++) {
+            for (int k = 0; k <= pieces; k++) {
+                double angle = Math.toRadians(middle + ARC * ((float) k / pieces - 0.5f));
+                points.add(new Vector3f((float) Math.cos(angle) * out, (1 - row) * high - 0.1f, (float) Math.sin(angle) * out));
+                uvs.add(new float[] {(float) k / pieces, row});
+            }
+        }
+        mesh(name, new Grid(pieces, points, uvs));
     }
 
     private static void air() {

@@ -1,5 +1,5 @@
 {
-    "vertex": "es_examples_cinderfall:flame",
+    "vertex": "es_examples_cinderfall:blaze",
     "fragment": "es_examples_cinderfall:fumes",
     "samplers": [],
     "uniforms": [

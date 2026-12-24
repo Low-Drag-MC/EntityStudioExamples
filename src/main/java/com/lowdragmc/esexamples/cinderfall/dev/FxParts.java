@@ -123,9 +123,7 @@ final class FxParts {
         config.setAutoPrewarm(false);
         // the ones going still count as the new ones come
         config.setMaxParticles(2 * count);
-        EmissionSetting.Burst once = new EmissionSetting.Burst();
-        once.setCount(NumberFunction.constant(count));
-        config.emission.getBursts().add(once);
+        burst(config, count);
         return emitter;
     }
 
@@ -136,10 +134,15 @@ final class FxParts {
         config.setLooping(false);
         config.setAutoPrewarm(false);
         config.setStartDelay(NumberFunction.constant(after));
+        burst(config, count);
+        return emitter;
+    }
+
+    /** Has {@code count} more start at once as each loop of it begins. */
+    static void burst(ParticleConfig config, int count) {
         EmissionSetting.Burst burst = new EmissionSetting.Burst();
         burst.setCount(NumberFunction.constant(count));
         config.emission.getBursts().add(burst);
-        return emitter;
     }
 
     /** {@code perTick} of them from {@code after} ticks on for {@code during}, each there for {@code lifetime}; and no more. */
@@ -242,6 +245,12 @@ final class FxParts {
     /** Drawn by the namespace's shader {@code name}. What is OPAQUE writes depth. On the client thread. */
     static void shader(
             ParticleConfig config, String name, BlendMode.Preset blend, Map<String, float[]> uniforms) {
+        shader(config, name, blend, uniforms, Map.of());
+    }
+
+    /** With these {@code pictures} as well: a sampler of its to a texture's name. */
+    static void shader(ParticleConfig config, String name, BlendMode.Preset blend, Map<String, float[]> uniforms,
+            Map<String, String> pictures) {
         CompoundTag values = new CompoundTag();
         uniforms.forEach((uniform, value) -> {
             ListTag list = new ListTag();
@@ -253,6 +262,14 @@ final class FxParts {
         CompoundTag data = new CompoundTag();
         data.put("uniforms", values);
         data.put("hdrUniforms", new CompoundTag());
+        CompoundTag samplers = new CompoundTag();
+        pictures.forEach((sampler, picture) -> {
+            CompoundTag texture = new CompoundTag();
+            texture.putString("type", "texture");
+            texture.putString("resource", textureId(picture).toString());
+            samplers.put(sampler, texture);
+        });
+        data.put("samplers", samplers);
         CompoundTag tag = new CompoundTag();
         tag.put("shaderData", data);
         CustomShaderMaterial material = new CustomShaderMaterial(id(name));

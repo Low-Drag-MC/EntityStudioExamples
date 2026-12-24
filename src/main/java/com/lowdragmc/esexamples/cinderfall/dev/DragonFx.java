@@ -2,13 +2,18 @@ package com.lowdragmc.esexamples.cinderfall.dev;
 
 import static com.lowdragmc.esexamples.cinderfall.dev.FxParts.*;
 
+import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.esexamples.cinderfall.DragonLeaps;
 import com.lowdragmc.esexamples.cinderfall.DragonSignatures;
 import com.lowdragmc.esexamples.cinderfall.RetinueComponent;
+import com.lowdragmc.photon.client.fx.FX;
+import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.emitter.data.ValueSpace;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.BlendMode;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction3;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.RandomConstant;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.Curve;
 import com.lowdragmc.photon.client.gameobject.emitter.data.shape.Circle;
 import com.lowdragmc.photon.client.gameobject.emitter.data.shape.Cone;
 import com.lowdragmc.photon.client.gameobject.emitter.data.shape.Dot;
@@ -17,11 +22,20 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.shape.Sphere;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleConfig;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import com.mojang.blaze3d.platform.NativeImage;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.phys.AABB;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -29,8 +43,8 @@ import org.joml.Vector3f;
  * land, where a blow is about to come down, its catching fire and its burning after, and the great head's fire over the
  * whole of its arena.
  *
- * <p>Fire is tongues that face the camera ({@link FlameFx}) and, where the great head's comes, shaders on meshes too.
- * One made round the whole body has its front at +Z.
+ * <p>Its fire is {@link FlameFx}'s, and where the great head breathes the dragon's own breath, as much larger as the head
+ * is. One made round the whole body has its front at +Z.
  */
 final class DragonFx {
 
@@ -175,16 +189,21 @@ final class DragonFx {
                 List.of(over(flash(1.1f, 5)), over(ring), dust(12, 1.2f, 3.4f, 0), sparks(18, 7f, 0)), box(6, 6));
     }
 
-    /** Caught in fire: a gout of it, and sparks going up. */
+    /** Caught in fire: it breaks over one, tears off and goes up. */
     private static void hitFire() {
-        ParticleEmitter gout = flow("Gout", 2.4f, 0, 5, 13);
-        gout.config.setStartLifetime(between(8, 13));
-        FlameFx.tongues(gout.config, 1.05f, 1.7f, 1.15f);
-        round(gout.config, 0.45f, 1f);
-        gout.config.shape.setPosition(new NumberFunction3(0, -0.45f, 0));
-        rises(gout.config, 1.2f, 4.2f);
-        write(FOLDER + HIT_FIRE, List.of(over(flash(0.8f, 4)), gout, smoke(2, 0.9f, 4), embers(14, 1.8f, 0.5f, 0)),
-                box(4, 5));
+        ParticleEmitter gout = once("Gout", 2, 0, 18);
+        gout.config.setStartLifetime(between(13, 18));
+        FlameFx.bursts(gout.config, 1.5f, 1.1f);
+        ball(gout.config, 0.2f);
+        rises(gout.config, 0.6f, 1.8f);
+        ParticleEmitter licks = flow("Licks", 1.2f, 1, 6, 15);
+        licks.config.setStartLifetime(between(9, 15));
+        FlameFx.licks(licks.config, 1.05f, 1.1f);
+        round(licks.config, 0.45f, 1f);
+        licks.config.shape.setPosition(new NumberFunction3(0, 0.2f, 0));
+        rises(licks.config, 1.2f, 4.2f);
+        write(FOLDER + HIT_FIRE, List.of(over(flash(0.8f, 4)), gout, licks, sparks(12, 6f, 0),
+                embers(16, 2f, 0.6f, 0)), box(4, 6));
     }
 
     static ParticleEmitter flash(float size, int lifetime) {
@@ -266,15 +285,18 @@ final class DragonFx {
         down(glow.config, speed);
         parts.add(glow);
         // what it is made of falls with it, and is left behind bit by bit
-        parts.add(falling("Ball", 2.2f, 8, 2.1f, 2.1f, 1.25f, 0.97f * speed));
-        parts.add(falling("Tail", 2.4f, 11, 1.9f, 3.2f, 1.1f, 0.72f * speed));
-        parts.add(falling("Wisps", 1.2f, 14, 1.3f, 2.3f, 0.95f, 0.45f * speed));
-        ParticleEmitter trail = falling("Trail", 0.5f, 30, 0f, 0f, 0f, 0.12f * speed);
-        FlameFx.fumes(trail.config, 2f, 0.4f, 0.9f);
+        ParticleEmitter trail = falling("Trail", 0.6f, 34, 0.12f * speed);
+        FlameFx.fumes(trail.config, 2.6f, 0.45f, 0.9f);
         trail.config.renderer.setOrderInLayer(-1);
         parts.add(trail);
-        ParticleEmitter shed = falling("Shed", 2.5f, 18, 0f, 0f, 0f, 0.5f * speed);
-        shed.config.setStartLifetime(between(8, 18));
+        ParticleEmitter tail = falling("Tail", 1.6f, 15, 0.5f * speed);
+        FlameFx.licks(tail.config, 3.4f, 1f);
+        parts.add(tail);
+        ParticleEmitter ball = falling("Ball", 1.4f, 13, 0.88f * speed);
+        FlameFx.bursts(ball.config, 2.7f, 1.15f);
+        ball.config.renderer.setOrderInLayer(1);
+        parts.add(ball);
+        ParticleEmitter shed = falling("Shed", 2.5f, 18, 0.5f * speed);
         FlameFx.embers(shed.config, 0.08f, 0.2f, 2.4f);
         wander(shed.config, 3f, 0.5f);
         parts.add(shed);
@@ -283,22 +305,21 @@ final class DragonFx {
     }
 
     /** What comes off a ball of fire all its way down, {@code perTick} of it, itself falling at {@code speed}. */
-    private static ParticleEmitter falling(
-            String name, float perTick, int lifetime, float across, float tall, float bright, float speed) {
+    private static ParticleEmitter falling(String name, float perTick, int lifetime, float speed) {
         ParticleEmitter emitter = flow(name, perTick, ticks(DragonSignatures.EMBER_FALLS_FOR) - FALLS_IN, FALLS_IN, lifetime);
         ParticleConfig config = emitter.config;
-        config.setStartLifetime(between(0.7f * lifetime, lifetime));
-        if (across > 0) {
-            FlameFx.tongues(config, across, tall, bright);
-        }
-        ball(config, 0.35f);
+        config.setStartLifetime(between(0.6f * lifetime, lifetime));
+        ball(config, 0.3f);
         config.shape.setPosition(new NumberFunction3(NumberFunction.constant(0f),
                 curve(0f, FALLS_FROM, 0f, 1f, 1f, 0f), NumberFunction.constant(0f)));
         down(config, speed);
         return emitter;
     }
 
-    /** A burst of fire {@code reach} wide, {@code after} ticks in: tongues of it, a ring, smoke, sparks, burnt ground. */
+    /**
+     * A burst of fire {@code reach} wide, {@code after} ticks in: one ball of it over smaller ones thrown out, a ring,
+     * smoke, sparks, and the ground left burning.
+     */
     private static List<ParticleEmitter> blast(float reach, int after) {
         ParticleEmitter flash = once("Flash", 1, after, 5);
         flash.config.setStartSize(cube(NumberFunction.constant(reach * 1.5f)));
@@ -306,12 +327,25 @@ final class DragonFx {
         colors(flash.config, 0xFFFFF0D0, 0xFFFFA850, 0x00FF6018);
         picture(flash.config, GLOW, BlendMode.Preset.ADDITIVE, 3f, 0f);
 
-        ParticleEmitter tongues = flow("Tongues", 7f, after, 5, 16);
-        tongues.config.setStartLifetime(between(9, 16));
-        FlameFx.tongues(tongues.config, reach * 0.75f, reach * 1.1f, 1.15f);
-        round(tongues.config, reach * 0.7f, 1f);
-        tongues.config.shape.setPosition(new NumberFunction3(0, reach * 0.35f, 0));
-        rises(tongues.config, 1.5f * reach, 3f * reach);
+        ParticleEmitter thrown = once("Thrown", 6, after, 24);
+        thrown.config.setStartLifetime(between(15, 24));
+        FlameFx.bursts(thrown.config, reach * 1.1f, 1.05f);
+        round(thrown.config, reach * 0.45f, 0.3f);
+        thrown.config.shape.setPosition(new NumberFunction3(0, reach * 0.4f, 0));
+        thrown.config.setStartSpeed(between(1.2f * reach, 2.2f * reach));
+        rises(thrown.config, 0.2f * reach, 0.9f * reach);
+        thrown.config.velocityOverLifetime.setSpeedModifier(curve(0f, 1f, 0f, 1f, 0.35f, 0.3f, 1f, 0.12f));
+        ParticleEmitter burst = once("Burst", 2, after, 26);
+        burst.config.setStartLifetime(between(20, 26));
+        FlameFx.bursts(burst.config, reach * 2f, 1.15f);
+        burst.config.shape.setShape(new Dot());
+        burst.config.shape.setPosition(new NumberFunction3(0, reach * 0.75f, 0));
+        rises(burst.config, 0.5f * reach, 0.8f * reach);
+        burst.config.renderer.setOrderInLayer(1);
+        ParticleEmitter burning = once("Burning", 5, after + 2, 40);
+        burning.config.setStartLifetime(between(24, 40));
+        round(burning.config, reach * 0.75f, 0.9f);
+        FlameFx.stands(burning.config, reach * 0.7f, 1f);
 
         ParticleEmitter ring = shock("Ring", reach * 1.7f, after, 9);
         ParticleEmitter burnt = once("Burnt", 1, after, 50);
@@ -321,7 +355,7 @@ final class DragonFx {
                 NumberFunction.constant(0f), between(0f, 360f), NumberFunction.constant(0f)));
         colors(burnt.config, 0xD0381810, 0xC0281410, 0x00201010);
         picture(burnt.config, FOLDER + "halo", BlendMode.Preset.ALPHA, 1f, 0f);
-        return List.of(burnt, ring, flash, tongues, smoke(6, reach, after), sparks(18, 9f, after),
+        return List.of(burnt, ring, flash, burning, thrown, burst, smoke(4, reach, after + 6), sparks(18, 9f, after),
                 embers(16, 2.4f, reach * 0.7f, after));
     }
 
@@ -351,13 +385,13 @@ final class DragonFx {
 
     /** One cough of fire out of its mouth, the mouth's own way (+y). */
     private static void cough() {
-        ParticleEmitter gust = flow("Gust", 4f, 0, 4, 11);
+        ParticleEmitter gust = flow("Gust", 2.4f, 0, 5, 15);
         ParticleConfig config = gust.config;
-        config.setStartLifetime(between(6, 11));
-        config.setStartSpeed(between(8f, 19f));
-        FlameFx.tongues(config, 1.7f, 2f, 1.15f);
-        cone(config, 9f, 0.25f);
-        sizes(config, curve(0f, 1.3f, 0f, 0.4f, 1f, 1f));
+        config.setStartLifetime(between(9, 15));
+        config.setStartSpeed(between(8f, 21f));
+        FlameFx.bursts(config, 2f, 1.1f);
+        cone(config, 8f, 0.2f);
+        sizes(config, curve(0f, 1.4f, 0f, 0.35f, 1f, 1f));
 
         ParticleEmitter ball = once("Ball", 2, 0, 16);
         config = ball.config;
@@ -392,14 +426,17 @@ final class DragonFx {
         sizes(crack.config, curve(0f, 1f, 0f, 0.2f, 0.2f, 1f, 1f, 1f));
         colors(crack.config, 0xFFFFD080, 0xFFFF8A30, 0xC0E04A14, 0x00601808);
         picture(crack.config, FOLDER + "scorch", BlendMode.Preset.ALPHA, 2f, 0f);
-        ParticleEmitter pillar = flow("Pillar", 1.6f, 2, comes, 14);
-        pillar.config.setStartLifetime(between(9, 14));
-        FlameFx.tongues(pillar.config, 1.2f, 2.3f, 1.1f);
-        round(pillar.config, 0.45f, 1f);
-        pillar.config.shape.setPosition(new NumberFunction3(0, 0.7f, 0));
-        rises(pillar.config, 1.5f, 4.5f);
-        write(FOLDER + RISE,
-                List.of(crack, pillar, smoke(3, 1.1f, comes), sparks(10, 6f, 2), embers(14, 2.2f, 0.7f, 3)), box(5, 8));
+        ParticleEmitter pillar = once("Pillar", 3, 2, comes + 14);
+        round(pillar.config, 0.4f, 1f);
+        FlameFx.stands(pillar.config, 3f, 1.05f);
+        ParticleEmitter licks = flow("Licks", 0.7f, 4, comes, 16);
+        licks.config.setStartLifetime(between(10, 16));
+        FlameFx.licks(licks.config, 1.7f, 1f);
+        round(licks.config, 0.5f, 1f);
+        licks.config.shape.setPosition(new NumberFunction3(0, 1.4f, 0));
+        rises(licks.config, 1.5f, 4.5f);
+        write(FOLDER + RISE, List.of(crack, pillar, licks, smoke(3, 1.1f, comes), sparks(10, 6f, 2),
+                embers(14, 2.2f, 0.7f, 3)), box(5, 8));
     }
 
     /**
@@ -439,35 +476,72 @@ final class DragonFx {
         colors(flash.config, 0xFFFFF0D0, 0xC0FFA850, 0x00FF6018);
         picture(flash.config, GLOW, BlendMode.Preset.ADDITIVE, 2.2f, 0f);
 
-        // the wave: rings of tongues, each further out and later
-        List<ParticleEmitter> parts = new ArrayList<>(List.of(heat, drawn, shock("Wave", 13f, bursts, 12), flash));
-        for (int i = 0; i < 3; i++) {
-            ParticleEmitter wave = flow("Tongues " + (i + 1), 14 + 7 * i, bursts + 2 * i, 3, 15);
-            wave.config.setStartLifetime(between(9, 15));
-            FlameFx.tongues(wave.config, 2.4f, 3f - 0.4f * i, 1.1f);
-            round(wave.config, 3.5f + 2.6f * i, 0.25f);
-            // out from the middle, as they go up
-            wave.config.setStartSpeed(between(4f, 10f));
-            wave.config.shape.setPosition(new NumberFunction3(0, 0.9f, 0));
-            rises(wave.config, 1.5f, 5f);
+        ParticleEmitter bloom = once("Bloom", 3, bursts, 26);
+        bloom.config.setStartLifetime(between(18, 26));
+        FlameFx.bursts(bloom.config, 6.5f, 1.15f);
+        ball(bloom.config, 1.4f);
+        bloom.config.shape.setPosition(new NumberFunction3(0, 2.6f, 0));
+        rises(bloom.config, 1f, 3f);
+
+        // the wave: fire all round, running out as far as it burns, and what it throws up before it
+        hoop();
+        float reach = DragonMoveAssets.KINDLE_REACH + 1f;
+        List<ParticleEmitter> parts = new ArrayList<>(List.of(heat, drawn, shock("Wave", reach, bursts, 10), flash));
+        for (int i = 0; i < 2; i++) {
+            float tall = 3.6f - 1.2f * i;
+            ParticleEmitter wave = once("Wave of fire " + (i + 1), 1, bursts + 1 + 3 * i, 17);
+            lies(wave.config, FOLDER + "hoop");
+            wave.config.setStartSize(new NumberFunction3(1f, FlameFx.page(tall), 1f));
+            wave.config.sizeOverLifetime.setEnable(true);
+            Curve out = curve(0f, reach, 0f, 0.2f, 0.45f, 0.76f, 1f, 1f);
+            wave.config.sizeOverLifetime.setSize(new NumberFunction3(out, NumberFunction.constant(1f), out));
+            // whole pages: it closes
+            FlameFx.along(wave.config, Math.round(2 * (float) Math.PI * 0.75f * reach / FlameFx.pageOf(tall)), 0f, 1.1f);
             parts.add(wave);
         }
+        for (int i = 0; i < 2; i++) {
+            ParticleEmitter thrown = once("Thrown " + (i + 1), 9 + 5 * i, bursts + 1 + 3 * i, 24);
+            thrown.config.setStartLifetime(between(14, 24));
+            FlameFx.bursts(thrown.config, 3.4f - 0.6f * i, 1.05f);
+            round(thrown.config, 2.5f + 2.5f * i, 0.2f);
+            thrown.config.setStartSpeed(between(4f, 9f));
+            thrown.config.shape.setPosition(new NumberFunction3(0, 1.2f, 0));
+            rises(thrown.config, 0.6f, 2.4f);
+            thrown.config.velocityOverLifetime.setSpeedModifier(curve(0f, 1f, 0f, 1f, 0.4f, 0.4f, 1f, 0.1f));
+            parts.add(thrown);
+        }
+        parts.add(bloom);
         parts.add(embers(50, 4.5f, 6f, bursts));
-        parts.add(smoke(9, 5f, bursts));
-        write(FOLDER + KINDLE, parts, box(16, 14));
+        parts.add(smoke(9, 5f, bursts + 6));
+        write(FOLDER + KINDLE, parts, box(14, 14));
+    }
+
+    /** Round the origin a block away and a block high, its picture once along it. */
+    private static void hoop() {
+        int around = 48;
+        List<Vector3f> points = new ArrayList<>();
+        List<float[]> uvs = new ArrayList<>();
+        for (int row = 0; row <= 1; row++) {
+            for (int k = 0; k <= around; k++) {
+                double angle = 2 * Math.PI * k / around;
+                points.add(new Vector3f((float) Math.cos(angle), 1 - row, (float) Math.sin(angle)));
+                uvs.add(new float[] {(float) k / around, row});
+            }
+        }
+        mesh(FOLDER + "hoop", new Grid(around, points, uvs));
     }
 
     /** What it burns with all through its second phase, at each of the places it does. */
     private static void ablaze() {
         // left in the air behind it as it goes
-        ParticleEmitter fire = emitter("Fire", 1f, 15, 0f);
+        ParticleEmitter fire = emitter("Fire", 1.5f, 18, 0f);
         ParticleConfig config = fire.config;
         config.setAutoPrewarm(false);
         config.setSimulationSpace(ParticleConfig.Space.World);
-        config.setStartLifetime(between(9, 15));
-        FlameFx.tongues(config, 1.2f, 1.95f, 1.1f);
+        config.setStartLifetime(between(11, 18));
+        FlameFx.licks(config, 2.1f, 1.25f);
         ball(config, 0.45f);
-        rises(config, 1f, 3.4f);
+        rises(config, 0.8f, 2.8f);
         ParticleEmitter fumes = emitter("Smoke", 0.07f, 34, 0f);
         config = fumes.config;
         config.setAutoPrewarm(false);
@@ -593,16 +667,13 @@ final class DragonFx {
 
     // ---- the great head's fire
 
-    /** The floor's rim, and where the fire comes down on it, ahead of its middle. */
+    /** The floor's rim. */
     private static final float FLOOR = 27.5f;
 
-    private static final float COMES_DOWN = 14.5f;
+    private static final float COMES_DOWN = DragonSignatures.PYRE_COMES_DOWN;
 
-    /** Its way from the mouth: ahead and up, how wide and how high it is there, each half of it. */
-    private static final float[][] STREAM = {
-        {25.5f, 7.8f, 1.5f, 1.1f}, {23.4f, 7.1f, 2.1f, 1.5f}, {21f, 5.3f, 2.7f, 1.9f}, {18.4f, 3.2f, 3.5f, 2.1f},
-        {15.6f, 1.6f, 4.8f, 2f}, {12.4f, 0.8f, 6.4f, 1.7f}, {9f, 0.4f, 8f, 1.4f}, {5.5f, 0.1f, 9.4f, 1.1f}
-    };
+    /** The great head's mouth: ahead of the middle, and up. */
+    private static final Vector3f MOUTH = new Vector3f(0f, 7.1f, 23.4f);
 
     /**
      * The great head drawing breath, then its fire: down out of its mouth and over the whole floor, but not behind the
@@ -624,14 +695,13 @@ final class DragonFx {
                 Map.of("Floor", new float[] {FLOOR, COMES_DOWN, 1, 0}, "Clear", clear));
         parts.add(glows);
 
-        float[] mouth = STREAM[1];
         int inhales = ticks(DragonMoveAssets.PYRE_BREATHES_IN);
         ParticleEmitter breath = flow("Breath", 7f, comes - inhales, inhales - 6, 16);
         ParticleConfig config = breath.config;
         config.setStartLifetime(between(11, 16));
         config.setStartSpeed(between(-14f, -9f));
         config.setStartSize(cube(size(0.18f, 0.42f)));
-        config.shape.setPosition(new NumberFunction3(0, mouth[1], mouth[0]));
+        config.shape.setPosition(new NumberFunction3(MOUTH.x, MOUTH.y, MOUTH.z));
         config.shape.setRotation(new NumberFunction3(-90f, 0f, 0f));
         Hemisphere before = new Hemisphere();
         before.setRadius(10f);
@@ -646,65 +716,80 @@ final class DragonFx {
         ParticleEmitter glow = once("Gathering", 1, comes - inhales, inhales + burns);
         config = glow.config;
         config.setStartSize(cube(NumberFunction.constant(6f)));
-        config.shape.setPosition(new NumberFunction3(0, mouth[1], mouth[0] - 1f));
+        config.shape.setPosition(new NumberFunction3(MOUTH.x, MOUTH.y, MOUTH.z - 1f));
         config.renderer.setMaxParticleSize(0f);
         sizes(config, curve(0f, 1f, 0f, 0.1f, 0.42f, 0.75f, 0.5f, 1f, 0.9f, 0.9f, 1f, 0.2f));
         colors(config, 0x60FF6A20, 0xFFFFA040, 0xFFFFC880, 0xFFFFB060, 0x00FF7020);
         picture(config, GLOW, BlendMode.Preset.ADDITIVE, 2.4f, 0f);
         parts.add(glow);
 
-        stream();
-        ParticleEmitter stream = once("Stream", 1, comes, burns + 8);
-        lies(stream.config, FOLDER + "pyre_stream");
-        // red: how far its front is; alpha: how much is left of it
-        colors(stream.config, 0xFF100000, 0xFFFF0000, 0xFFFF0000, 0xFFFF0000, 0xFFFF0000, 0xFFFF0000, 0xFFFF0000,
-                0xFFFF0000, 0xFFFF0000, 0x00FF0000);
-        shader(stream.config, "fire_stream", BlendMode.Preset.ALPHA,
-                Map.of("Stream", new float[] {24f, 26f, 5f, 0.35f}));
-        parts.add(stream);
-        // and the fire round it, blown down its way and wider than it at the end
-        for (int i = 0; i < 2; i++) {
-            ParticleEmitter blown = flow("Blown " + (i + 1), 5f, comes, burns, STREAM_TAKES);
-            config = blown.config;
-            config.setStartLifetime(between(STREAM_TAKES - 3, STREAM_TAKES));
-            FlameFx.tongues(config, 4.6f - 1.4f * i, 5.2f - 1.4f * i, 1.2f - 0.15f * i);
-            sizes(config, curve(0f, 1.3f, 0f, 0.42f, 0.6f, 1f, 1f, 1f));
-            FxParts.box(config, new Vector3f(0, mouth[1], mouth[0]), new Vector3f(2.4f, 1.6f, 1f));
-            goes(config, new NumberFunction3(between(-11f - 4 * i, 11f + 4 * i), alongStream(1), alongStream(0)));
-            config.renderer.setOrderInLayer(1 + i);
-            parts.add(blown);
-        }
-        ParticleEmitter rolls = flow("Rolls", 1.2f, comes + 6, burns, 40);
+        parts.addAll(greatBreath(comes, burns));
+        // it strikes the floor and breaks, over and over
+        int lands = comes + reaches(0);
+        ParticleEmitter breaks = flow("Breaks", 1.5f, lands, burns, 26);
+        config = breaks.config;
+        config.setStartLifetime(between(17, 26));
+        FlameFx.bursts(config, 6.4f, 1.1f);
+        FlameFx.smokeless(config);
+        round(config, 3.4f, 1f);
+        config.shape.setPosition(new NumberFunction3(0, 1.8f, COMES_DOWN));
+        config.setStartSpeed(between(3f, 11f));
+        rises(config, 0.6f, 3.4f);
+        config.velocityOverLifetime.setSpeedModifier(curve(0f, 1f, 0f, 1f, 0.5f, 0.4f, 1f, 0.15f));
+        parts.add(breaks);
+
+        ParticleEmitter rolls = flow("Rolls", 0.9f, comes + 10, burns, 40);
         config = rolls.config;
         config.setStartLifetime(between(26, 40));
-        FlameFx.fumes(config, 6.5f, 0.5f, 1.1f);
+        FlameFx.fumes(config, 6.5f, 0.42f, 1.1f);
         round(config, 18f, 1f);
-        config.shape.setPosition(new NumberFunction3(0, 3f, 6f));
+        config.shape.setPosition(new NumberFunction3(0, 4.5f, 6f));
         rises(config, 3f, 6.5f);
         config.renderer.setOrderInLayer(-1);
         parts.add(rolls);
 
-        ParticleEmitter floor = once("Floor", 1, comes + 3, burns + 14);
+        int cools = burns + 30;
+        ParticleEmitter floor = once("Floor", 1, lands, cools);
         lies(floor.config, FOLDER + "pyre_floor");
         floor.config.renderer.setOrderInLayer(ON_THE_GROUND);
-        colors(floor.config, 0xFF080000, 0xFF800000, 0xFFFF0000, 0xFFFF0000, 0xFFFF0000, 0xFFFF0000, 0xFFFF0000,
-                0xFFFF0000, 0xFFFF0000, 0xC0FF0000, 0x00FF0000);
+        // the fire runs out over it, goes out first, and it cools
+        int[] burnt = new int[11];
+        for (int i = 0; i < burnt.length; i++) {
+            float share = i / (burnt.length - 1f);
+            float over = DragonSignatures.pyreReaches((lands - comes + share * cools) / 20f) / (FLOOR + COMES_DOWN);
+            burnt[i] = (int) (255 * Math.min(1f, 2f * (1f - share))) << 24 | (int) (255 * Math.min(1f, over)) << 16;
+        }
+        colors(floor.config, burnt);
         shader(floor.config, "pyre_floor", BlendMode.Preset.ALPHA,
                 Map.of("Floor", new float[] {FLOOR, COMES_DOWN, 0, 0}, "Clear", clear));
         parts.add(floor);
 
-        // tongues all over it but where it is clear: before the wings, on either side of them and behind, blown past them
-        float wide = DragonSignatures.SHELTER_WIDE + 2f;
+        // the floor on fire but where it is clear: before the wings, on either side of them and behind
+        float wide = DragonSignatures.SHELTER_WIDE + 3.5f;
         float far = DragonSignatures.SHELTER_FAR + 2f;
-        parts.addAll(sea("Sea before", 9f, comes + 5, burns, new Vector3f(0, 0, 11f), new Vector3f(38f, 0, 17f),
-                new Vector3f()));
+        parts.addAll(sea("before", 32, 15, comes, burns, new Vector3f(0, 0, 12f), new Vector3f(38f, 0, 14f)));
         for (int side : new int[] {-1, 1}) {
-            float middle = (wide + 23f) / 2;
-            parts.addAll(sea("Sea beside " + (side < 0 ? "right" : "left"), 4.5f, comes + 9, burns,
-                    new Vector3f(side * middle, 0, -5f), new Vector3f(23f - wide, 0, 22f), new Vector3f(side * 2f, 0, -7f)));
+            float middle = (wide + 23.5f) / 2;
+            for (int i = 0; i < 2; i++) {
+                parts.addAll(sea("beside " + (side < 0 ? "right " : "left ") + (i + 1), 12, 7, comes, burns,
+                        new Vector3f(side * middle, 0, -1f - 10f * i), new Vector3f(23.5f - wide, 0, 10f)));
+            }
         }
-        parts.addAll(sea("Sea behind", 3.5f, comes + 14, burns, new Vector3f(0, 0, -(far + 24f) / 2),
-                new Vector3f(24f, 0, 24f - far), new Vector3f(0, 0, -4f)));
+        parts.addAll(sea("behind", 18, 9, comes, burns, new Vector3f(0, 0, -(far + 24f) / 2),
+                new Vector3f(32f, 0, 24f - far)));
+        // the front of it, rolling out over the floor
+        parts.add(front("Front", 7, comes, 8f, 0f, 360f));
+        for (int i = 0; i < 4; i++) {
+            float away = 14f + 6f * i;
+            // on either side: from where a circle so wide comes onto the floor, to before the wings or past them
+            float onto = 10f + degrees(Math.acos(Math.min(1f, FLOOR / away)));
+            float past = degrees(Math.max(Math.asin(Math.min(1f, (COMES_DOWN - 1f) / away)),
+                    Math.acos(Math.min(1f, wide / away))));
+            for (boolean left : new boolean[] {true, false}) {
+                parts.add(front("Front " + (left ? "left " : "right ") + (i + 1), 5 + i, comes, away,
+                        left ? onto : 180f - past, past - onto));
+            }
+        }
 
         ParticleEmitter embers = flow("Embers", 9f, comes, burns, 44);
         config = embers.config;
@@ -717,102 +802,132 @@ final class DragonFx {
         write(FOLDER + PYRE, parts, box(34, 22));
     }
 
+    private static float degrees(double radians) {
+        return (float) Math.toDegrees(radians);
+    }
+
     /**
-     * A stretch of the floor on fire for {@code burns} ticks, blown {@code along}: {@code perTick} broad tongues of it
-     * low over the floor, and half as many that leap up from between them.
+     * Fire rolling over the floor as the front of it gets {@code away}, round {@code arc} degrees of the circle so
+     * wide about where it comes down: from {@code from}, 0 being left of there, towards the dragon.
      */
-    private static List<ParticleEmitter> sea(String name, float perTick, int after, int burns, Vector3f at,
-            Vector3f size, Vector3f along) {
-        ParticleEmitter low = tongues(name, perTick, after, burns, 4.6f, 4.6f);
-        FxParts.box(low.config, new Vector3f(at).add(0, 0.9f, 0), size);
-        goes(low.config, new NumberFunction3(
-                NumberFunction.constant(along.x), between(0.3f, 2.4f), NumberFunction.constant(along.z)));
-        ParticleEmitter leaping = tongues(name + ", leaping", 0.5f * perTick, after, burns, 3f, 7.4f);
-        FxParts.box(leaping.config, new Vector3f(at).add(0, 1.7f, 0), size);
-        goes(leaping.config, new NumberFunction3(
-                NumberFunction.constant(along.x), between(3f, 7.5f), NumberFunction.constant(along.z)));
-        return List.of(low, leaping);
+    private static ParticleEmitter front(String name, int count, int comes, float away, float from, float arc) {
+        ParticleEmitter front = once(name, count, comes + reaches(away), 26);
+        ParticleConfig config = front.config;
+        config.setStartLifetime(between(16, 26));
+        FlameFx.bursts(config, 5f, 1.05f);
+        FlameFx.smokeless(config);
+        Circle round = new Circle();
+        round.setRadius(away);
+        round.setRadiusThickness(0.15f);
+        round.setArc(arc);
+        config.shape.setShape(round);
+        // a circle's own arc goes from +x to +z: away from the dragon
+        config.shape.setRotation(new NumberFunction3(0f, from + arc, 0f));
+        config.shape.setPosition(new NumberFunction3(0, 1.6f, COMES_DOWN));
+        config.setStartSpeed(between(5f, 12f));
+        rises(config, 0.4f, 2f);
+        config.velocityOverLifetime.setSpeedModifier(curve(0f, 1f, 0f, 1f, 0.5f, 0.45f, 1f, 0.1f));
+        return front;
     }
 
-    /** Those of a floor: they catch from it, not at the white heat of a mouth. */
-    private static ParticleEmitter tongues(
-            String name, float perTick, int after, int burns, float across, float tall) {
-        ParticleEmitter tongues = flow(name, perTick, after, burns, 18);
-        tongues.config.setStartLifetime(between(11, 18));
-        FlameFx.tongues(tongues.config, across, tall, 0.95f);
-        colors(tongues.config, 0xFF38FFFF, 0xFFFFFFFF);
-        sizes(tongues.config, curve(0f, 1f, 0f, 0.45f, 0.3f, 1f, 1f, 1f));
-        return tongues;
-    }
-
-    /** Has tongues go so fast, blocks a second, the effect's own way and not the world's. */
-    private static void goes(ParticleConfig config, NumberFunction3 speed) {
-        config.velocityOverLifetime.setEnable(true);
-        config.velocityOverLifetime.setSpace(ValueSpace.Local);
-        config.velocityOverLifetime.setLinear(speed);
-    }
-
-    /** How long the fire takes from the mouth to where it comes down, ticks. */
-    private static final int STREAM_TAKES = 15;
-
-    /** How fast what goes along {@link #STREAM} goes, one axis of it, blocks a second over its life. */
-    private static NumberFunction alongStream(int axis) {
-        int steps = 10;
-        float most = 60f;
-        float[] keys = new float[2 * (steps + 1)];
-        for (int i = 0; i <= steps; i++) {
-            float at = (float) i / steps;
-            float before = on(Math.max(0f, at - 0.05f))[axis];
-            float after = on(Math.min(1f, at + 0.05f))[axis];
-            float speed = (after - before) / (Math.min(1f, at + 0.05f) - Math.max(0f, at - 0.05f)) * 20f / STREAM_TAKES;
-            keys[2 * i] = at;
-            keys[2 * i + 1] = (speed + most) / (2 * most);
+    /** The tick after it leaves the mouth that the fire is {@code away} from where it comes down. */
+    private static int reaches(float away) {
+        int after = 0;
+        while (DragonSignatures.pyreReaches(after / 20f) < away) {
+            after++;
         }
-        return curve(-most, most, keys);
+        return after;
     }
 
-    /** The fire's way as a hose along {@link #STREAM}, its corners rounded off. */
-    private static void stream() {
-        int around = 20;
-        int rows = 36;
-        List<Vector3f> points = new ArrayList<>();
-        List<float[]> uvs = new ArrayList<>();
-        for (int i = 0; i <= rows; i++) {
-            float along = (float) i / rows;
-            float[] here = on(along);
-            float[] before = on(Math.max(0f, along - 0.02f));
-            float[] after = on(Math.min(1f, along + 0.02f));
-            Vector3f way = new Vector3f(0, after[1] - before[1], after[0] - before[0]).normalize();
-            Vector3f up = new Vector3f(way).cross(1, 0, 0).normalize();
-            if (up.y < 0) {
-                up.negate();
+    /**
+     * A stretch of the floor on fire from when the fire is over it until there is no more of that, {@code comes} and
+     * {@code burns} ticks on: {@code low} long low fires at a time, and {@code tall} that stand up from between them.
+     */
+    private static List<ParticleEmitter> sea(
+            String name, int low, int tall, int comes, int burns, Vector3f at, Vector3f size) {
+        int lasts = 24;
+        float nearest = (float) Math.hypot(Math.max(0f, Math.abs(at.x) - size.x / 2),
+                Math.max(0f, Math.abs(at.z - COMES_DOWN) - size.z / 2));
+        int after = reaches(nearest);
+        List<ParticleEmitter> parts = new ArrayList<>();
+        for (boolean stands : new boolean[] {false, true}) {
+            int count = stands ? tall : low;
+            // more of them than burn at a time at first: those go out one by one
+            ParticleEmitter fires = flow("Sea " + name + (stands ? ", tall" : ""), 1.5f * count / lasts, comes + after,
+                    burns - lasts / 3 - after, lasts);
+            FxParts.burst(fires.config, count);
+            fires.config.setStartLifetime(between(0.7f * lasts, 1.3f * lasts));
+            FxParts.box(fires.config, at, size);
+            if (stands) {
+                FlameFx.stands(fires.config, 4.8f, 1f);
+            } else {
+                FlameFx.row(fires.config, 9f, 3.4f, 1f);
             }
-            for (int k = 0; k <= around; k++) {
-                double angle = 2 * Math.PI * k / around;
-                points.add(new Vector3f(0, here[1], here[0])
-                        .add((float) Math.cos(angle) * here[2], 0, 0)
-                        .add(new Vector3f(up).mul((float) Math.sin(angle) * here[3])));
-                uvs.add(new float[] {(float) k / around, along});
-            }
+            parts.add(fires);
         }
-        mesh(FOLDER + "pyre_stream", new Grid(around, points, uvs));
+        return parts;
     }
 
-    /** {@link #STREAM} at {@code along} of its length, smoothly from one step to the next. */
-    private static float[] on(float along) {
-        float at = along * (STREAM.length - 1);
-        int i = Math.min((int) at, STREAM.length - 2);
-        float t = at - i;
-        float[] a = STREAM[Math.max(0, i - 1)];
-        float[] b = STREAM[i];
-        float[] c = STREAM[i + 1];
-        float[] d = STREAM[Math.min(STREAM.length - 1, i + 2)];
-        float[] out = new float[b.length];
-        for (int k = 0; k < out.length; k++) {
-            out[k] = 0.5f * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t
-                    + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t);
+    /** What of the dragon's breath the great head's is made of too: not what plays about the dragon's own jaws. */
+    private static final List<String> BREATHED = List.of("06 /", "Advection", "Smoke", "Shards", "Motes", "Drifting coals");
+    /** The tick the dragon's breath comes at in its effect, after it has drawn it in. */
+    private static final int DRAWN_IN = 16;
+
+    private static final float GREATER = 3f;
+
+    /** The dragon's own breath, {@link #GREATER} times as large, out of the great head's mouth and down to the floor. */
+    private static List<ParticleEmitter> greatBreath(int comes, int burns) {
+        FX breath = new FX();
+        try {
+            CompoundTag tag = NbtIo.readCompressed(
+                    AssetFolders.fileAt(NS + "/fx/" + FOLDER + "sweep" + FX.SUFFIX).toPath(), NbtAccounter.unlimitedHeap());
+            breath.deserializeNBT(Minecraft.getInstance().level.registryAccess(), tag);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
-        return out;
+        Vector3f way = new Vector3f(0, -MOUTH.y, COMES_DOWN - MOUTH.z).normalize();
+        Quaternionf turned = new Quaternionf().rotationTo(new Vector3f(0, 1, 0), way);
+        List<ParticleEmitter> parts = new ArrayList<>();
+        Set<String> without = new HashSet<>(BREATHED);
+        for (IFXObject part : breath.getFxData().objects()) {
+            if (!(part instanceof ParticleEmitter emitter)
+                    || BREATHED.stream().noneMatch(name -> part.getName().startsWith(name))) {
+                continue;
+            }
+            without.removeIf(name -> part.getName().startsWith(name));
+            ParticleConfig config = emitter.config;
+            emitter.setName("Breath, " + emitter.getName());
+            float after = config.getStartDelay().getFloat(0f, () -> 0f) - DRAWN_IN;
+            config.setStartDelay(NumberFunction.constant(comes + after));
+            if (config.getDuration() > 1) {
+                config.setDuration(burns);
+                config.setMaxParticles(400);
+                // as much air goes by a mouth that wide
+                config.setStartSpeed(times(config.getStartSpeed(), 1.35f));
+                config.setStartLifetime(times(config.getStartLifetime(), 1.5f));
+                config.emission.setEmissionRate(times(config.emission.getEmissionRate(), 1.6f));
+            } else {
+                config.setStartLifetime(NumberFunction.constant(burns + 4));
+            }
+            config.renderer.setMaxParticleSize(0f);
+            // over the fire on the floor before it, which it is brighter than
+            config.renderer.setOrderInLayer(config.renderer.getOrderInLayer() + 2);
+            Vector3f at = emitter.transform().localPosition().mul(GREATER, new Vector3f()).rotate(turned).add(MOUTH);
+            emitter.transform().localPosition(at);
+            emitter.transform().localRotation(turned);
+            emitter.transform().localScale(new Vector3f(GREATER));
+            parts.add(emitter);
+        }
+        if (!without.isEmpty()) {
+            throw new IllegalStateException("the dragon's breath has no " + without + " any more");
+        }
+        return parts;
+    }
+
+    private static NumberFunction times(NumberFunction each, float by) {
+        return each instanceof RandomConstant random
+                ? between(random.getA().floatValue() * by, random.getB().floatValue() * by)
+                : NumberFunction.constant(each.getFloat(0f, () -> 0f) * by);
     }
 
     private static void floor() {

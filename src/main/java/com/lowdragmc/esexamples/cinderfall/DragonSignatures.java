@@ -33,6 +33,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.preload.PreloadContext;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import java.util.ArrayList;
@@ -97,6 +98,11 @@ public final class DragonSignatures {
         private boolean falling;
         private boolean lies;
         private boolean mended;
+
+        @Override
+        public void preload(PreloadContext context) {
+            context.asset(ESAssetKinds.MONTAGE, DragonMoves.COLLAPSE_MONTAGE);
+        }
 
         @Override
         public void onActivate(AbilityActivation run) {
@@ -178,6 +184,13 @@ public final class DragonSignatures {
 
     /** It catches fire, and is so until it rests ({@link DragonMoves#ABLAZE_EFFECT}). */
     private static final class Kindle implements GameplayAbility {
+        @Override
+        public void preload(PreloadContext context) {
+            context.asset(ESAssetKinds.MONTAGE, DragonMoves.KINDLE_MONTAGE);
+            context.asset(ESAssetKinds.EFFECT, DragonMoves.ABLAZE_EFFECT);
+            context.cue(RetinueComponent.CUE);
+        }
+
         @Override
         public void onActivate(AbilityActivation run) {
             if (!run.commitAbility()) {
@@ -303,6 +316,12 @@ public final class DragonSignatures {
         private int stone = -1;
 
         @Override
+        public void preload(PreloadContext context) {
+            context.asset(ESAssetKinds.MONTAGE, DragonMoves.LANCE.montage());
+            context.cue(LANCE_CUE);
+        }
+
+        @Override
         public boolean canActivateAbility(AbilityActivation source, GameplayTagContainer relevantTags) {
             LivingEntity self = DragonLeaps.host(source);
             LairComponent lair = self == null ? null : ESEntityRuntime.find(self, LairComponent.class);
@@ -400,6 +419,11 @@ public final class DragonSignatures {
     /** The lance's way on the ground: one effect, turned the way it goes and drawn out to its length. */
     private static final class LaneCue implements GameplayCueNotify {
         @Override
+        public void preload(PreloadContext context) {
+            context.fx(LANE_FX);
+        }
+
+        @Override
         public void handle(ESObject target, GameplayCueEvent event, GameplayCueParameters parameters) {
             FxPlayback playback = FxPlaybacks.current();
             PrefabInstance tree = target.root().tree();
@@ -437,6 +461,13 @@ public final class DragonSignatures {
         private boolean cast;
 
         private int falling;
+
+        @Override
+        public void preload(PreloadContext context) {
+            context.asset(ESAssetKinds.MONTAGE, DragonMoves.EMBER_RAIN.montage());
+            context.asset(ESAssetKinds.EFFECT, DragonMoves.FIRE_DAMAGE);
+            context.cue(EMBER_CUE);
+        }
 
         @Override
         public void onActivate(AbilityActivation run) {
@@ -507,8 +538,23 @@ public final class DragonSignatures {
     public static final float PYRE_FROM = COURT_LEAP_SECONDS + 4.8f;
 
     public static final float PYRE_TO = COURT_LEAP_SECONDS + 7.3f;
-    /** So long after it is there it burns first. */
-    private static final float PYRE_GRACE = 0.2f;
+
+    /** So far before the floor's middle it comes down on it. */
+    public static final float PYRE_COMES_DOWN = 14.5f;
+    /** Out of the great head's mouth it is on the floor that much later, and so far round where it comes down at once. */
+    private static final float PYRE_FALLS_FOR = 0.2f;
+
+    private static final float PYRE_BREAKS = 8f;
+    /** From there it runs on over the floor, blocks a second. */
+    private static final float PYRE_SPREADS = 40f;
+
+    /**
+     * How far round where it comes down the fire is on the floor, blocks, {@code since} it left the mouth
+     * ({@link #PYRE_FROM}), seconds. Negative before it is down.
+     */
+    public static float pyreReaches(float since) {
+        return since < PYRE_FALLS_FOR ? -1f : PYRE_BREAKS + PYRE_SPREADS * (since - PYRE_FALLS_FOR);
+    }
 
     /** Over the floor's middle, how far the fire goes and how high it burns. */
     private static final float PYRE_REACH = 30f;
@@ -530,6 +576,12 @@ public final class DragonSignatures {
      * breathes fire over all of it. There is shelter there for them as well.
      */
     private static final class Pyre implements GameplayAbility {
+
+        @Override
+        public void preload(PreloadContext context) {
+            context.asset(ESAssetKinds.MONTAGE, DragonMoves.PYRE.montage());
+            context.asset(ESAssetKinds.EFFECT, DragonMoves.FIRE_DAMAGE);
+        }
 
         @Override
         public boolean canActivateAbility(AbilityActivation source, GameplayTagContainer relevantTags) {
@@ -561,14 +613,17 @@ public final class DragonSignatures {
                 DragonLeaps.felt(self, DragonLeaps.THUD, 0.8f);
             });
             DragonLeaps.after(run, PYRE_FROM, () -> DragonLeaps.felt(self, ROAR, 1.2f));
-            for (float at = PYRE_FROM + PYRE_GRACE; at < PYRE_TO; at += DragonMoves.BREATH_PERIOD) {
-                DragonLeaps.after(run, at, () -> burns(run, middle));
+            Vec3 down = middle.add(new Vec3(toIt.x, 0, toIt.z).normalize().scale(PYRE_COMES_DOWN));
+            for (float since = PYRE_FALLS_FOR; PYRE_FROM + since < PYRE_TO; since += DragonMoves.BREATH_PERIOD) {
+                float reach = pyreReaches(since);
+                DragonLeaps.after(run, PYRE_FROM + since, () -> burns(run, middle, down, reach));
             }
             DragonMoves.endsWith(run, DragonMoves.montageTask(
                     run, DragonMoves.PYRE.montage(), "", true, MoveMixMode.OVERRIDE_ALL));
         }
 
-        private static void burns(AbilityActivation run, Vec3 middle) {
+        /** Burns whoever the fire has come to, {@code reach} round where it comes {@code down}. */
+        private static void burns(AbilityActivation run, Vec3 middle, Vec3 down, float reach) {
             LivingEntity self = DragonLeaps.host(run);
             if (self == null) {
                 return;
@@ -576,7 +631,8 @@ public final class DragonSignatures {
             List<Entity> caught = new ArrayList<>();
             for (LivingEntity body : struckIn(self,
                     AABB.ofSize(middle, 2 * PYRE_REACH, 2 * PYRE_HIGH, 2 * PYRE_REACH))) {
-                if (!isSheltered(self, body.position())) {
+                Vec3 at = body.position();
+                if (at.subtract(down).horizontalDistance() <= reach && !isSheltered(self, at)) {
                     caught.add(body);
                 }
             }

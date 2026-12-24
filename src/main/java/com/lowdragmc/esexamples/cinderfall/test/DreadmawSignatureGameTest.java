@@ -773,6 +773,13 @@ public final class DreadmawSignatureGameTest {
                 assertTrue(helper, "nobody is hurt before the fire comes, " + since + stage.told(), !any);
                 return false;
             }
+            if (since == Math.round(DragonSignatures.PYRE_FROM * 20) + 8) {
+                assertTrue(helper, "⭐ it burns first where it comes down",
+                        BodyTags.has(stage.player(), EsGameplayTags.STATE_BURNING));
+                LivingEntity far = bodies.get(4);
+                assertTrue(helper, "⭐ and has yet to run to the other end of the floor",
+                        far.getHealth() == far.getMaxHealth());
+            }
             if (since == Math.round(DragonSignatures.PYRE_FROM * 20) + 30) {
                 assertTrue(helper, "⭐ in the middle of the floor" + stage.told(), stage.off().length() < 0.5);
                 assertTrue(helper, "⭐ facing the head", Vec3.directionFromRotation(0f, stage.dragon().yBodyRot)

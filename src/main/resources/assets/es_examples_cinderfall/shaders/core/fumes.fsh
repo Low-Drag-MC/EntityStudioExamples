@@ -12,13 +12,14 @@ uniform vec4 Flame;
 in float vertexDistance;
 in vec2 texCoord0;
 in float age;
-flat in float seed;
+flat in float each;
 
 out vec4 fragColor;
 
 // One puff of a fire's smoke: two lobes rolling over as they widen, lit from under while they are young.
 void main() {
     float t = clamp(age, 0.0, 1.0);
+    float seed = each * 0.37;
     vec2 uv = ((floor(texCoord0 * Flame.xy) + 0.5) / Flame.xy - 0.5) * 2.0;
     float rim = 1.0 - smoothstep(0.76, 0.98, max(abs(uv.x), abs(uv.y)));
     float life = smoothstep(0.04, 0.25, t) * (1.0 - smoothstep(0.47, 0.99, t)) * rim;

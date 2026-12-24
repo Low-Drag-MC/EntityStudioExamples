@@ -576,7 +576,7 @@ final class DragonMoveAssets {
     /** The effect's own time from here to its burst ({@link DragonFx}). */
     static final float KINDLE_GATHERS = 1.1f;
 
-    private static final float KINDLE_REACH = 8f;
+    static final float KINDLE_REACH = 8f;
     private static final float KINDLE_KNOCKBACK = 2.2f;
     /** Its head is up, and the fire comes. */
     private static final float KINDLE_FIRE = 2.66f;
