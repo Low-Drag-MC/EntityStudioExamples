@@ -81,7 +81,7 @@ import com.lowdragmc.entitystudio.runtime.notify.TurnWindowNotify;
 import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.BladeFinish;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
@@ -645,9 +645,7 @@ public final class BladeMoveAssets {
                     EsShape.box(RIFT_WIDTH / 2f, RIFT_HEIGHT / 2f, length / 2f)));
             root.addChild(part);
         }
-        if (!PrefabLoader.write(BladeMoves.RIFT, root)) {
-            throw new IllegalStateException("could not write the prefab " + BladeMoves.RIFT);
-        }
+        BladeAssets.writePrefab(BladeMoves.RIFT, root);
     }
 
     /**

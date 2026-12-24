@@ -47,7 +47,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
@@ -168,9 +168,7 @@ public final class DragonAssets {
         DragonBrainAssets.build();
         DragonStage.buildEntrance();
         BladeFinishStage.build();
-        if (!PrefabLoader.write(DragonMoves.DREADMAW, prefab(source))) {
-            throw new IllegalStateException("could not write the prefab " + DragonMoves.DREADMAW);
-        }
+        BladeAssets.writePrefab(DragonMoves.DREADMAW, prefab(source));
         return new Built(source, clips);
     }
 

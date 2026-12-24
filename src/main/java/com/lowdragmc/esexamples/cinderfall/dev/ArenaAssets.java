@@ -26,7 +26,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
@@ -303,9 +303,7 @@ public final class ArenaAssets {
                 .filter(part -> MAGMA.equals(material(part)))
                 .findFirst()
                 .orElseThrow());
-        if (!PrefabLoader.write(CinderfallExample.ARENA, root)) {
-            throw new IllegalStateException("could not write the prefab " + CinderfallExample.ARENA);
-        }
+        BladeAssets.writePrefab(CinderfallExample.ARENA, root);
         return new Built(List.of(lake, wind), materials, colliders, leftOut, meshColliders);
     }
 

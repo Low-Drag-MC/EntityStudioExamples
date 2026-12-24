@@ -68,6 +68,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimLayerOverlayComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ImportedIds;
 import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
@@ -87,6 +88,7 @@ import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
@@ -229,10 +231,8 @@ public final class BladeAssets {
                         moves.abilities(),
                         List.of(EffectEntry.of(weight), EffectEntry.of(StandardEffects.STAMINA_REGEN)),
                         List.of(BladeMoves.STAMINA_SET))));
-        if (!PrefabLoader.write(
-                HeldWeapons.ZUIJIN, prefab(source, skeleton, blade, rigBlueprint, stance, grants, moves.keys()))) {
-            throw new IllegalStateException("could not write the prefab " + HeldWeapons.ZUIJIN);
-        }
+        writePrefab(
+                HeldWeapons.ZUIJIN, prefab(source, skeleton, blade, rigBlueprint, stance, grants, moves.keys()));
         return new Built(source, clips, stance, rigBlueprint, grants);
     }
 
@@ -665,5 +665,15 @@ public final class BladeAssets {
         }
         AssetLookup.invalidate();
         return AssetFile.refFor(file);
+    }
+
+    /**
+     * The prefab {@code id}, written, its parts by the ids their names give: what a world has changed of one it keeps by
+     * those ids, and new ones each time would lose it.
+     */
+    static void writePrefab(ResourceLocation id, ESObject root) {
+        if (!PrefabLoader.write(id, ImportedIds.assign(root, id.toString()))) {
+            throw new IllegalStateException("could not write the prefab " + id);
+        }
     }
 }

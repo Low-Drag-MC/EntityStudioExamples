@@ -70,6 +70,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ImportedIds;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
@@ -951,8 +952,12 @@ public final class VehicleAssets {
         return AssetFile.refFor(AssetFolders.fileAt(NS + "/" + path));
     }
 
+    /**
+     * The prefab {@code id}, written, its parts by the ids their names give: what a world has changed of one it keeps by
+     * those ids, and new ones each time would lose it.
+     */
     static void writePrefab(ResourceLocation id, ESObject root) {
-        if (!PrefabLoader.write(id, root)) {
+        if (!PrefabLoader.write(id, ImportedIds.assign(root, id.toString()))) {
             throw new IllegalStateException("could not write the prefab " + id);
         }
     }
