@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.BowAim;
@@ -41,6 +42,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.photon.client.fx.FXPreloader;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -133,11 +135,13 @@ public class BowMovesScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        // before the bow is put in the hotbar: it is taken in hand once
+        s.step("an empty hand", ctx -> ctx.mc().player.getInventory().selected = EMPTY_SLOT);
+        s.timeoutMs(5_000).waitUntilServer("there too", sc -> sc.player().getInventory().selected == EMPTY_SLOT);
         s.setGameMode(GameType.SURVIVAL).server("level ground, a body in front and a wall behind it, the built-in"
                 + " player worn, the bow in the hotbar", BowMovesScenario::prepare);
         s.step("watch every frame, from behind", ctx -> {
             ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK);
-            ctx.mc().player.getInventory().selected = EMPTY_SLOT;
             Watch watch = new Watch();
             ctx.put(WATCH, watch);
             NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Post.class, watch);
@@ -149,10 +153,15 @@ public class BowMovesScenario implements UIScenario {
             return missing.isEmpty();
         });
         s.timeoutMs(5_000).waitUntil("the body in front is here", ctx -> target(ctx) != null);
+        // loaded as the world is entered: a frame long enough to load in can pass over a whole quick take
+        s.timeoutMs(60_000).waitUntil("what the bow plays loaded",
+                ctx -> ESPreload.client().isPreloaded(HeldWeapons.XINGQI)
+                        && ESPreload.client().pendingJobs() + FXPreloader.pendingJobs() == 0);
 
         s.step("take the bow", ctx -> ctx.mc().player.getInventory().selected = BOW_SLOT);
         s.timeoutMs(15_000).waitUntil("the bow's moves given here", ctx -> given(ctx.mc().player));
         s.timeoutMs(5_000).waitUntilServer("and there", sc -> given(sc.player()));
+
         s.timeoutMs(3_000).waitUntil("⭐ taken in hand", ctx -> watch(ctx).seen(BowMoves.EQUIP_MONTAGE) == 1);
         s.ticks(3);
         heard(s, Map.of("equip", 1));

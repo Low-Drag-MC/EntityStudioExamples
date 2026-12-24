@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
@@ -42,6 +43,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXHelper;
+import com.lowdragmc.photon.client.fx.FXPreloader;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.ShaderGraphMaterial;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import java.util.HashSet;
@@ -216,6 +218,10 @@ public class BladeMovesScenario implements UIScenario {
             placeAll(sc);
         });
         s.step("listen", ctx -> ctx.put(HEARD, new SoundsHeard()));
+        // loaded as the world is entered: a frame long enough to load in can pass over a whole blow
+        s.timeoutMs(60_000).waitUntil("what the blade plays loaded",
+                ctx -> ESPreload.client().isPreloaded(HeldWeapons.ZUIJIN)
+                        && ESPreload.client().pendingJobs() + FXPreloader.pendingJobs() == 0);
         s.step("hold the blade", ctx -> ctx.mc().player.getInventory().selected = BLADE_SLOT);
         // the body's blueprint runs while the body is drawn, and a blow is what the player watched land
         s.step("watch from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
