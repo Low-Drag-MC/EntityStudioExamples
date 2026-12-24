@@ -1,12 +1,17 @@
 package com.lowdragmc.esexamples.cinderfall;
 
+import java.util.List;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
@@ -38,22 +43,10 @@ public final class CinderfallItems {
             AttributeModifier.Operation.ADD_VALUE);
 
     /** The blade ZuiJin. */
-    public static final DeferredHolder<Item, Item> ZUIJIN = ITEMS.register(
-            "zuijin",
-            () -> new Item(new Item.Properties()
-                    .stacksTo(1)
-                    .attributes(ItemAttributeModifiers.builder()
-                            .add(Attributes.ATTACK_DAMAGE, NO_PUNCH, EquipmentSlotGroup.MAINHAND)
-                            .build())));
+    public static final DeferredHolder<Item, Item> ZUIJIN = ITEMS.register("zuijin", () -> new Weapon(NO_PUNCH, 5));
 
     /** The bow Xingqi. */
-    public static final DeferredHolder<Item, Item> XINGQI = ITEMS.register(
-            "xingqi",
-            () -> new Item(new Item.Properties()
-                    .stacksTo(1)
-                    .attributes(ItemAttributeModifiers.builder()
-                            .add(Attributes.ATTACK_DAMAGE, NO_BOW_PUNCH, EquipmentSlotGroup.MAINHAND)
-                            .build())));
+    public static final DeferredHolder<Item, Item> XINGQI = ITEMS.register("xingqi", () -> new Weapon(NO_BOW_PUNCH, 6));
 
     private CinderfallItems() {}
 
@@ -65,5 +58,28 @@ public final class CinderfallItems {
                 event.accept(XINGQI.get());
             }
         });
+    }
+
+    /** One whose tooltip says which key does what: {@code <its description>.move.1} and on. */
+    private static final class Weapon extends Item {
+
+        private final int moves;
+
+        private Weapon(AttributeModifier noPunch, int moves) {
+            super(new Properties()
+                    .stacksTo(1)
+                    .attributes(ItemAttributeModifiers.builder()
+                            .add(Attributes.ATTACK_DAMAGE, noPunch, EquipmentSlotGroup.MAINHAND)
+                            .build()
+                            .withTooltip(false)));
+            this.moves = moves;
+        }
+
+        @Override
+        public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+            for (int i = 1; i <= moves; i++) {
+                tooltip.add(Component.translatable(getDescriptionId() + ".move." + i).withStyle(ChatFormatting.GRAY));
+            }
+        }
     }
 }
