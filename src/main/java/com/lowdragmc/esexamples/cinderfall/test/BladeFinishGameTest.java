@@ -30,12 +30,14 @@ import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -53,16 +55,22 @@ public final class BladeFinishGameTest {
 
     private BladeFinishGameTest() {}
 
-    private static final int KILLED = 20;
+    static final int KILLED = 20;
 
-    /** The dragon still on its feet facing north, whoever holds the blade before its jaws. */
-    private record Scene(StudioLivingEntity dragon, ServerPlayer striker, Vec3 middle) {
+    /** The weapon a finish is of: its item, the effect of a blow of its, and the finish's ability. */
+    record Weapon(Supplier<Item> item, String damage, String finish) {}
 
-        /** The last blow, with one of the blade's effects. */
+    private static final Weapon BLADE =
+            new Weapon(CinderfallItems.ZUIJIN, BladeMoves.DAMAGE, BladeFinish.ID);
+
+    /** The dragon still on its feet facing north, whoever holds the weapon before its jaws. */
+    record Scene(StudioLivingEntity dragon, ServerPlayer striker, Vec3 middle, Weapon weapon) {
+
+        /** The last blow, with one of the weapon's effects. */
         void cut() {
             AbilitySystemComponent by = AbilitySystems.of(striker);
             AbilitySystems.of(dragon).applyEffect(
-                    by.makeOutgoingSpec(GameplayAssets.get(ESAssetKinds.EFFECT, by, BladeMoves.DAMAGE), 1,
+                    by.makeOutgoingSpec(GameplayAssets.get(ESAssetKinds.EFFECT, by, weapon.damage()), 1,
                                     EffectContext.from(striker, striker))
                             .setByCaller(EsGameplayTags.DATA_DAMAGE, 1e5f),
                     striker.getId());
@@ -74,7 +82,7 @@ public final class BladeFinishGameTest {
         }
 
         boolean finishes() {
-            return AbilitySystems.of(striker).isAbilityActive(BladeFinish.ID);
+            return AbilitySystems.of(striker).isAbilityActive(weapon.finish());
         }
 
         void putsItAway() {
@@ -84,26 +92,32 @@ public final class BladeFinishGameTest {
     }
 
     @FunctionalInterface
-    private interface Each {
+    interface Each {
         boolean test(Scene scene, int sinceKilled);
     }
 
     private static void killed(GameTestHelper helper, BiConsumer<Scene, Integer> before, Each each) {
+        killed(helper, BLADE, 5, before, each);
+    }
+
+    /** The weapon held {@code far} before the dragon; {@code before} each tick till it is killed, {@code each} from then on. */
+    static void killed(
+            GameTestHelper helper, Weapon weapon, double far, BiConsumer<Scene, Integer> before, Each each) {
         Vec3 middle = floor(helper, Blocks.STONE.defaultBlockState());
         StudioLivingEntity dragon = dragon(helper, middle);
         ServerPlayer striker = player(helper);
-        put(striker, middle, 0, 5);
+        put(striker, middle, 0, far);
         canBeFought(striker);
         IESEntity.of(striker).addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
-        striker.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CinderfallItems.ZUIJIN.get()));
+        striker.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(weapon.item().get()));
         striker.doTick();
         ESLevelRuntime.tick(striker);
         ESLevelRuntime.tick(striker);
-        Scene scene = new Scene(dragon, striker, middle);
+        Scene scene = new Scene(dragon, striker, middle, weapon);
         everyTick(helper, dragon, List.of(striker), middle, t -> {
             if (t == 2) {
                 standsStill(dragon);
-                assertTrue(helper, "the blade held", ESEntityRuntime.instance(striker, HeldWeapons.MOUNT) != null);
+                assertTrue(helper, "the weapon held", ESEntityRuntime.instance(striker, HeldWeapons.MOUNT) != null);
             }
             if (t > 2 && t <= KILLED) {
                 before.accept(scene, t);
@@ -112,7 +126,7 @@ public final class BladeFinishGameTest {
         });
     }
 
-    private static void cutAt(Scene scene, int t) {
+    static void cutAt(Scene scene, int t) {
         if (t == KILLED) {
             scene.cut();
         }
@@ -162,7 +176,7 @@ public final class BladeFinishGameTest {
         });
     }
 
-    private static boolean hurts(ServerPlayer striker) {
+    static boolean hurts(ServerPlayer striker) {
         float health = striker.getHealth();
         striker.hurt(striker.damageSources().lava(), 1f);
         return striker.getHealth() < health;
@@ -194,7 +208,7 @@ public final class BladeFinishGameTest {
         });
     }
 
-    private static void takesOff(GameTestHelper helper, Scene scene) {
+    static void takesOff(GameTestHelper helper, Scene scene) {
         assertTrue(helper, "it starts", AbilitySystems.of(scene.dragon).tryActivateAbilitiesByTag(
                 GameplayTagContainer.of(DragonMoves.TAKE_OFF.ability()), true));
     }
@@ -229,7 +243,7 @@ public final class BladeFinishGameTest {
     }
 
     /** A square of them over the floor, the two inside it. */
-    private static void walls(GameTestHelper helper, Vec3 middle, BlockState of) {
+    static void walls(GameTestHelper helper, Vec3 middle, BlockState of) {
         BlockPos at = BlockPos.containing(middle);
         for (BlockPos each : BlockPos.betweenClosed(at.offset(-11, 0, -11), at.offset(11, 4, 11))) {
             if (Math.max(Math.abs(each.getX() - at.getX()), Math.abs(each.getZ() - at.getZ())) == 11) {
@@ -306,7 +320,7 @@ public final class BladeFinishGameTest {
         });
     }
 
-    private static boolean itsOwnDeath(GameTestHelper helper, Scene scene) {
+    static boolean itsOwnDeath(GameTestHelper helper, Scene scene) {
         assertTrue(helper, "⭐ no sequence", scene.sequence() == null && !scene.finishes());
         assertTrue(helper, "⭐ its own death: " + playing(scene.dragon), playing(scene.dragon).contains("dreadmaw_death"));
         return true;

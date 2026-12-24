@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
 
 import com.lowdragmc.esexamples.cinderfall.BladeFinish;
+import com.lowdragmc.esexamples.cinderfall.BowFinish;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.DragonEntrance;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -97,7 +98,8 @@ public class CinderfallEditorScenario implements UIScenario {
 
         s.settleMs(400).step("an empty prefab", ctx -> ESEditor.current().loadProject(new ESPrefabProject(), null));
         awaitOpen(s, "the empty prefab", () -> ESEditor.current().prefabRoot() != null);
-        for (String sequence : List.of(DragonEntrance.SEQUENCE, BladeFinish.SEQUENCE)) {
+        for (String sequence : List.of(DragonEntrance.SEQUENCE, BladeFinish.SEQUENCE,
+                BowFinish.Fall.THROWN.sequence(), BowFinish.Fall.SHOT_DOWN.sequence())) {
             var path = IResourcePath.parse(sequence);
             String name = sequence.substring(sequence.lastIndexOf('/') + 1);
             s.settleMs(400).step("open " + name, ctx -> SequenceProviderContainer.open(ESEditor.current(), path));

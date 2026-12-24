@@ -56,6 +56,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
@@ -1442,7 +1443,7 @@ public final class BladeMovesGameTest {
         before = target.getHealth();
         player.attack(target);
         assertEq(helper, "⭐ the blade's click: nothing", before, target.getHealth(), 1e-6);
-        leave(helper, player);
+        over(helper, player);
         helper.succeed();
     }
 
@@ -1661,12 +1662,12 @@ public final class BladeMovesGameTest {
                 }
                 if (each.test(t)) {
                     done[0] = true;
-                    leave(helper, body);
+                    over(helper, body);
                     helper.succeed();
                 }
             } catch (RuntimeException | AssertionError e) {
                 done[0] = true;
-                leave(helper, body);
+                over(helper, body);
                 throw e;
             }
         });
@@ -1709,6 +1710,13 @@ public final class BladeMovesGameTest {
     private static String section(Entity body) {
         MontageInstance active = active(body);
         return active == null ? "" : active.currentSection();
+    }
+
+    /** The body, and whoever stood there to be struck: a later test's area reaches over this one's. */
+    private static void over(GameTestHelper helper, Entity body) {
+        leave(helper, body);
+        AABB area = AABB.ofSize(helper.absoluteVec(STAND), 24, 12, 24);
+        helper.getLevel().getEntitiesOfClass(Mob.class, area).forEach(Entity::discard);
     }
 
     private static void leave(GameTestHelper helper, Entity body) {
