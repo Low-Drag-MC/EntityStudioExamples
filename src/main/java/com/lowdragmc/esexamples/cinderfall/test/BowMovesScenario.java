@@ -23,7 +23,9 @@ import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.BowAim;
 import com.lowdragmc.esexamples.cinderfall.BowMoves;
+import com.lowdragmc.esexamples.cinderfall.BowSounds;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
+import com.lowdragmc.esexamples.cinderfall.CinderfallSounds;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.Stamina;
 import com.lowdragmc.esexamples.cinderfall.StarArrowComponent;
@@ -47,12 +49,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
@@ -74,7 +80,8 @@ import org.jetbrains.annotations.Nullable;
  * they play first, and on the server, which hurts what they hit: how many frames after a press the body moves, that an
  * arrow is there in the frame the string is let go, and that it ends where the crosshair was; the string of three, an
  * arrow drawn in full at three pitches, the closer view, the dodge that neither turns the body nor lets the string
- * down, a blow dodged as it lands and its counter, the hunt, the rain, and the bow put away with nothing of it left.
+ * down, a blow dodged as it lands and its counter, the hunt, the rain, and the bow put away with nothing of it left;
+ * and of each of these every sound of the bow's that is asked for, as often as it should be and no other.
  */
 @LDLRegisterClient(
         name = "es_examples_cinderfall_bow",
@@ -90,6 +97,7 @@ public class BowMovesScenario implements UIScenario {
     private static final String BLOWS = "xingqi.blows";
     private static final String EAR = "xingqi.ear";
     private static final String WATCH = "xingqi.watch";
+    private static final String HEARD = "xingqi.heard";
     private static final String FROM = "xingqi.from";
     private static final String CAMERA_WAS = "xingqi.camera_was";
 
@@ -133,6 +141,12 @@ public class BowMovesScenario implements UIScenario {
             Watch watch = new Watch();
             ctx.put(WATCH, watch);
             NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Post.class, watch);
+            ctx.put(HEARD, new SoundsHeard());
+        });
+        s.check("the bow's sounds are registered, without which its takes and its string are silent", ctx -> {
+            List<String> missing = BowMovesScenario.missingSounds();
+            ctx.log("missing " + missing);
+            return missing.isEmpty();
         });
         s.timeoutMs(5_000).waitUntil("the body in front is here", ctx -> target(ctx) != null);
 
@@ -140,6 +154,8 @@ public class BowMovesScenario implements UIScenario {
         s.timeoutMs(15_000).waitUntil("the bow's moves given here", ctx -> given(ctx.mc().player));
         s.timeoutMs(5_000).waitUntilServer("and there", sc -> given(sc.player()));
         s.timeoutMs(3_000).waitUntil("⭐ taken in hand", ctx -> watch(ctx).seen(BowMoves.EQUIP_MONTAGE) == 1);
+        s.ticks(3);
+        heard(s, Map.of("equip", 1));
         back(s, 0f);
 
         facesTheCamera(s);
@@ -162,6 +178,10 @@ public class BowMovesScenario implements UIScenario {
             Watch watch = ctx.get(WATCH);
             if (watch != null) {
                 NeoForge.EVENT_BUS.unregister(watch);
+            }
+            SoundsHeard heard = ctx.get(HEARD);
+            if (heard != null) {
+                heard.close();
             }
         });
         s.teardownServer("the body in front, the bow, the body, the difficulty", BowMovesScenario::clear);
@@ -219,6 +239,7 @@ public class BowMovesScenario implements UIScenario {
                     && watch(ctx).landings().stream().allMatch(each -> each.offLine() < OFF_LINE
                             && target(ctx).getBoundingBox().inflate(0.2).contains(each.at()));
         });
+        heard(s, Map.of("draw", 3, "loose_light", 3, "fly", 3, "hit_flesh", 3));
     }
 
     /**
@@ -272,6 +293,7 @@ public class BowMovesScenario implements UIScenario {
         });
         s.timeoutMs(2_000).waitUntil("the string let down", ctx -> playing(me(ctx)).isEmpty());
         s.check("⭐ one arrow", ctx -> watch(ctx).landings().size() == 1);
+        heard(s, Map.of("draw", 1, "draw_full", 1, "hold", 1, "loose_perfect", 1, "fly", 1, "hit_stone", 1));
     }
 
     /** The other button brings the view closer over the shoulder, and lets it back. */
@@ -370,6 +392,9 @@ public class BowMovesScenario implements UIScenario {
         s.timeoutMs(3_000).waitUntil("⭐ the echo gone", ctx -> count(ctx, StarEchoComponent.class) == 0);
         s.check("⭐ two arrows drawn", ctx -> watch(ctx).landings().size() == 2);
         s.timeoutMs(3_000).waitUntil("over", ctx -> playing(me(ctx)).isEmpty() && !bow(ctx).mayCounter());
+        heard(s, Map.of(
+                "dodge", 1, "perfect_dodge", 1, "hold", 1, "loose_perfect", 1, "loose_heavy", 1, "fly", 2,
+                "hit_heavy", 1, "hit_flesh", 1));
     }
 
     // ---- the skills
@@ -391,8 +416,14 @@ public class BowMovesScenario implements UIScenario {
                 sc -> blows(sc).size() == StarHuntComponent.RAYS);
         s.check("⭐ cooling down, as its slot shows", ctx -> system(ctx)
                 .cooldownTimeRemaining(system(ctx).abilityNamed(BowMoves.HUNT).handle()).remaining() > 5f);
+        s.step("press again, too soon", ctx -> ClientKeys.hold(HUNT, 1f));
+        s.ticks(3);
+        s.step("let go", ctx -> ClientKeys.hold(HUNT, 0f));
         s.timeoutMs(6_000).waitUntil("⭐ nothing of it left",
                 ctx -> count(ctx, StarHuntComponent.class) == 0 && playing(me(ctx)).isEmpty());
+        heard(s, Map.of(
+                "hunt_draw", 1, "hunt_loose", 1, "hunt_split", 1, "hunt_hit", StarHuntComponent.RAYS - 1,
+                "hit_heavy", 1, "deny", 1));
     }
 
     /** The rain: a circle where the crosshair is while the key is held, and what falls in it once let go. */
@@ -421,6 +452,10 @@ public class BowMovesScenario implements UIScenario {
                 sc -> blows(sc).size() == StarRainComponent.WAVES + 1);
         s.timeoutMs(6_000).waitUntil("⭐ nothing of it left",
                 ctx -> count(ctx, StarRainComponent.class) == 0 && playing(me(ctx)).isEmpty());
+        heard(s, Map.of(
+                "draw", 1, "rain_cast", 1, "rain_open", 1, "rain_arrow", StarRainComponent.WAVES,
+                "rain_land", StarRainComponent.WAVES, "rain_spear", 1, "rain_verdict", 1,
+                "hit_flesh", StarRainComponent.WAVES, "hit_heavy", 1));
     }
 
     // ---- away
@@ -442,6 +477,30 @@ public class BowMovesScenario implements UIScenario {
                 && !system(ctx).hasTag(BowMoves.HELD)
                 && !system(ctx).hasTag(EsGameplayTags.STATE_MOVEMENT_STOPPED));
         s.checkServer("⭐ nobody hurt", sc -> blows(sc).isEmpty());
+    }
+
+    // ---- what is heard
+
+    private static List<String> missingSounds() {
+        return Stream.of(BowSounds.DRAW, BowSounds.DRAW_FULL, BowSounds.HOLD, BowSounds.FLY, BowSounds.DODGE,
+                        BowSounds.HUNT_DRAW, BowSounds.EQUIP)
+                .filter(each -> !BuiltInRegistries.SOUND_EVENT.containsKey(ResourceLocation.parse(each)))
+                .toList();
+    }
+
+    /** That these of the bow's sounds have been asked for since {@link #back}, each so many times, and no others. */
+    private static void heard(ScenarioBuilder s, Map<String, Integer> sounds) {
+        s.check("⭐ heard: " + new TreeMap<>(sounds), ctx -> {
+            Map<String, Integer> asked = new TreeMap<>();
+            String prefix = CinderfallSounds.id("bow.");
+            for (ResourceLocation each : ctx.<SoundsHeard>get(HEARD).all()) {
+                if (each.toString().startsWith(prefix)) {
+                    asked.merge(each.toString().substring(prefix.length()), 1, Integer::sum);
+                }
+            }
+            ctx.log("asked for " + asked);
+            return asked.equals(sounds);
+        });
     }
 
     // ---- what is watched
@@ -635,6 +694,7 @@ public class BowMovesScenario implements UIScenario {
         s.step("watch from here", ctx -> {
             watch(ctx).begin();
             watch(ctx).forgetLandings();
+            ctx.<SoundsHeard>get(HEARD).clear();
         });
     }
 
