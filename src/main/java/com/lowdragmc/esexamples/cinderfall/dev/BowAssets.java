@@ -132,9 +132,6 @@ public final class BowAssets {
     static final String HOLD = "xq_hold_full";
     static final String LET_GO = "xq_release_full";
 
-    /** The takes' names for the eight ways, and the way each goes, degrees from ahead round to the right. */
-    private static final Map<String, Float> WAYS = Map.of(
-            "f", 0f, "fr", 45f, "r", 90f, "br", 135f, "bl", -135f, "l", -90f, "fl", -45f);
 
     /** Seconds from one stance to another. */
     private static final float TO_DRAWN = 0.15f;
@@ -607,13 +604,11 @@ public final class BowAssets {
             String fast,
             XingqiStanceUpdate.Steps fastSteps) {
         List<BlendSpace.Sample> samples = new ArrayList<>();
-        WAYS.forEach((way, degrees) -> {
-            samples.add(new BlendSpace.Sample(take(clips, slow + way), degrees, slowSteps.speed()));
-            samples.add(new BlendSpace.Sample(take(clips, fast + way), degrees, fastSteps.speed()));
-        });
-        for (float back : new float[] {-180f, 180f}) {
-            samples.add(new BlendSpace.Sample(take(clips, slow + "b"), back, slowSteps.speed()));
-            samples.add(new BlendSpace.Sample(take(clips, fast + "b"), back, fastSteps.speed()));
+        // from straight back, by the left, round to straight back again
+        for (int eighth = -4; eighth <= 4; eighth++) {
+            String way = BowMoves.WAYS[Math.floorMod(eighth, BowMoves.WAYS.length)];
+            samples.add(new BlendSpace.Sample(take(clips, slow + way), eighth * 45f, slowSteps.speed()));
+            samples.add(new BlendSpace.Sample(take(clips, fast + way), eighth * 45f, fastSteps.speed()));
         }
         BlendSpace space = new BlendSpace(
                 name,
