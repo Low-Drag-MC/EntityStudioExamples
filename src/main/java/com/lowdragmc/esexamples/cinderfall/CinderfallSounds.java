@@ -188,15 +188,6 @@ public final class CinderfallSounds {
     /** How long that is. */
     public static final float MUSIC_VICTORY_SECONDS = 50.19f;
 
-    static {
-        for (String bow : new String[] {
-            "draw", "draw_full", "hold", "loose_light", "loose_heavy", "loose_perfect", "fly", "hit_flesh", "hit_stone",
-            "hit_heavy", "dodge", "perfect_dodge", "hunt_draw", "hunt_loose", "hunt_split", "hunt_hit", "rain_cast",
-            "rain_open", "rain_arrow", "rain_land", "rain_spear", "rain_verdict", "equip", "deny"
-        }) {
-            sound("bow." + bow);
-        }
-    }
 
     private CinderfallSounds() {}
 
@@ -210,13 +201,14 @@ public final class CinderfallSounds {
         return Objects.requireNonNull(BuiltInRegistries.SOUND_EVENT.get(ResourceLocation.parse(id)), id);
     }
 
-    private static String sound(String name) {
+    static String sound(String name) {
         String id = id(name);
         SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(ResourceLocation.parse(id)));
         return id;
     }
 
     static void register(IEventBus modBus) {
+        BowSounds.define();
         SOUNDS.register(modBus);
     }
 }

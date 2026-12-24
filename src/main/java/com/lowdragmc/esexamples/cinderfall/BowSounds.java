@@ -33,6 +33,9 @@ public final class BowSounds {
     private BowSounds() {}
 
     private static String id(String name) {
-        return CinderfallExample.NS + ":bow." + name;
+        return CinderfallSounds.sound("bow." + name);
     }
+
+    /** Has the ids above made known, which the class does as it is first used. */
+    static void define() {}
 }
