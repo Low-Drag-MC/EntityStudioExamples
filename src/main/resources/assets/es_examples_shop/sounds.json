@@ -1,0 +1,667 @@
+{
+  "talk": {
+    "subtitle": "es_examples_shop.subtitle.talk",
+    "sounds": [
+      {
+        "name": "es_examples_shop:talk1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:talk2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:talk3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:talk4",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:talk5",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:talk6",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:talk7",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:talk8",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:talk9",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:talk10",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:talk11",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:talk12",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "hoot_greet": {
+    "subtitle": "es_examples_shop.subtitle.hoot_greet",
+    "sounds": [
+      {
+        "name": "es_examples_shop:hoot_greet1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_shop:hoot_greet2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "hoot_think": {
+    "subtitle": "es_examples_shop.subtitle.hoot_think",
+    "sounds": [
+      {
+        "name": "es_examples_shop:hoot_think1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:hoot_think2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "hoot_laugh": {
+    "subtitle": "es_examples_shop.subtitle.hoot_laugh",
+    "sounds": [
+      {
+        "name": "es_examples_shop:hoot_laugh1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_shop:hoot_laugh2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "hoot_pleased": {
+    "subtitle": "es_examples_shop.subtitle.hoot_pleased",
+    "sounds": [
+      {
+        "name": "es_examples_shop:hoot_pleased1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:hoot_pleased2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "hoot_offended": {
+    "subtitle": "es_examples_shop.subtitle.hoot_offended",
+    "sounds": [
+      {
+        "name": "es_examples_shop:hoot_offended1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_shop:hoot_offended2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "hoot_shock": {
+    "subtitle": "es_examples_shop.subtitle.hoot_shock",
+    "sounds": [
+      {
+        "name": "es_examples_shop:hoot_shock1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_shop:hoot_shock2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "screech": {
+    "subtitle": "es_examples_shop.subtitle.screech",
+    "sounds": [
+      {
+        "name": "es_examples_shop:screech1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_shop:screech2",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "hoot_sleep": {
+    "subtitle": "es_examples_shop.subtitle.hoot_sleep",
+    "sounds": [
+      {
+        "name": "es_examples_shop:hoot_sleep1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:hoot_sleep2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:hoot_sleep3",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "beak_clack": {
+    "subtitle": "es_examples_shop.subtitle.beak_clack",
+    "sounds": [
+      {
+        "name": "es_examples_shop:beak_clack1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:beak_clack2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:beak_clack3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "hoot_sad": {
+    "subtitle": "es_examples_shop.subtitle.hoot_sad",
+    "sounds": [
+      {
+        "name": "es_examples_shop:hoot_sad",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "talon_step": {
+    "subtitle": "es_examples_shop.subtitle.talon_step",
+    "sounds": [
+      {
+        "name": "es_examples_shop:talon_step1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:talon_step2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:talon_step3",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:talon_step4",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:talon_step5",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "wing_flap": {
+    "subtitle": "es_examples_shop.subtitle.wing_flap",
+    "sounds": [
+      {
+        "name": "es_examples_shop:wing_flap1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_shop:wing_flap2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_shop:wing_flap3",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_shop:wing_flap4",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_shop:wing_flap5",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "take_off": {
+    "subtitle": "es_examples_shop.subtitle.take_off",
+    "sounds": [
+      {
+        "name": "es_examples_shop:take_off1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_shop:take_off2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "land": {
+    "subtitle": "es_examples_shop.subtitle.land",
+    "sounds": [
+      {
+        "name": "es_examples_shop:land1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_shop:land2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "ruffle": {
+    "subtitle": "es_examples_shop.subtitle.ruffle",
+    "sounds": [
+      {
+        "name": "es_examples_shop:ruffle1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:ruffle2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:ruffle3",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "puff": {
+    "subtitle": "es_examples_shop.subtitle.puff",
+    "sounds": [
+      {
+        "name": "es_examples_shop:puff1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:puff2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "whoosh_dive": {
+    "subtitle": "es_examples_shop.subtitle.whoosh_dive",
+    "sounds": [
+      {
+        "name": "es_examples_shop:whoosh_dive1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_shop:whoosh_dive2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "grab": {
+    "subtitle": "es_examples_shop.subtitle.grab",
+    "sounds": [
+      {
+        "name": "es_examples_shop:grab1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:grab2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "door_chime": {
+    "subtitle": "es_examples_shop.subtitle.door_chime",
+    "sounds": [
+      {
+        "name": "es_examples_shop:door_chime1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:door_chime2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "counter_bell": {
+    "subtitle": "es_examples_shop.subtitle.counter_bell",
+    "sounds": [
+      {
+        "name": "es_examples_shop:counter_bell1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_shop:counter_bell2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "goods_take": {
+    "subtitle": "es_examples_shop.subtitle.goods_take",
+    "sounds": [
+      {
+        "name": "es_examples_shop:goods_take1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:goods_take2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:goods_take3",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:goods_take4",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "goods_put": {
+    "subtitle": "es_examples_shop.subtitle.goods_put",
+    "sounds": [
+      {
+        "name": "es_examples_shop:goods_put1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:goods_put2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:goods_put3",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:goods_put4",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "goods_turn": {
+    "subtitle": "es_examples_shop.subtitle.goods_turn",
+    "sounds": [
+      {
+        "name": "es_examples_shop:goods_turn1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:goods_turn2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:goods_turn3",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "coins": {
+    "subtitle": "es_examples_shop.subtitle.coins",
+    "sounds": [
+      {
+        "name": "es_examples_shop:coins1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:coins2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:coins3",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:coins4",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "coins_big": {
+    "subtitle": "es_examples_shop.subtitle.coins_big",
+    "sounds": [
+      {
+        "name": "es_examples_shop:coins_big",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "paper": {
+    "subtitle": "es_examples_shop.subtitle.paper",
+    "sounds": [
+      {
+        "name": "es_examples_shop:paper1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:paper2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:paper3",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "stamp": {
+    "subtitle": "es_examples_shop.subtitle.stamp",
+    "sounds": [
+      {
+        "name": "es_examples_shop:stamp",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "sign_flip": {
+    "subtitle": "es_examples_shop.subtitle.sign_flip",
+    "sounds": [
+      {
+        "name": "es_examples_shop:sign_flip",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "candle_out": {
+    "subtitle": "es_examples_shop.subtitle.candle_out",
+    "sounds": [
+      {
+        "name": "es_examples_shop:candle_out",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "trough_splash": {
+    "subtitle": "es_examples_shop.subtitle.trough_splash",
+    "sounds": [
+      {
+        "name": "es_examples_shop:trough_splash1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_shop:trough_splash2",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "drip": {
+    "subtitle": "es_examples_shop.subtitle.drip",
+    "sounds": [
+      {
+        "name": "es_examples_shop:drip1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_shop:drip2",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "heart_beat": {
+    "subtitle": "es_examples_shop.subtitle.heart_beat",
+    "sounds": [
+      {
+        "name": "es_examples_shop:heart_beat",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "noticed": {
+    "subtitle": "es_examples_shop.subtitle.noticed",
+    "sounds": [
+      {
+        "name": "es_examples_shop:noticed",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "safe": {
+    "subtitle": "es_examples_shop.subtitle.safe",
+    "sounds": [
+      {
+        "name": "es_examples_shop:safe",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "errand_begin": {
+    "subtitle": "es_examples_shop.subtitle.errand_begin",
+    "sounds": [
+      {
+        "name": "es_examples_shop:errand_begin",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "got_one": {
+    "subtitle": "es_examples_shop.subtitle.got_one",
+    "sounds": [
+      {
+        "name": "es_examples_shop:got_one",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "errand_won": {
+    "subtitle": "es_examples_shop.subtitle.errand_won",
+    "sounds": [
+      {
+        "name": "es_examples_shop:errand_won",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "errand_lost": {
+    "subtitle": "es_examples_shop.subtitle.errand_lost",
+    "sounds": [
+      {
+        "name": "es_examples_shop:errand_lost",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "star": {
+    "subtitle": "es_examples_shop.subtitle.star",
+    "sounds": [
+      {
+        "name": "es_examples_shop:star1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:star2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_shop:star3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "star1": {
+    "subtitle": "es_examples_shop.subtitle.star",
+    "sounds": [
+      {
+        "name": "es_examples_shop:star1",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "star2": {
+    "subtitle": "es_examples_shop.subtitle.star",
+    "sounds": [
+      {
+        "name": "es_examples_shop:star2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "star3": {
+    "subtitle": "es_examples_shop.subtitle.star",
+    "sounds": [
+      {
+        "name": "es_examples_shop:star3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "ui_hover": {
+    "subtitle": "es_examples_shop.subtitle.ui_hover",
+    "sounds": [
+      {
+        "name": "es_examples_shop:ui_hover",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "ui_click": {
+    "subtitle": "es_examples_shop.subtitle.ui_click",
+    "sounds": [
+      {
+        "name": "es_examples_shop:ui_click",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "ui_offer": {
+    "subtitle": "es_examples_shop.subtitle.ui_offer",
+    "sounds": [
+      {
+        "name": "es_examples_shop:ui_offer",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "ambience": {
+    "subtitle": "es_examples_shop.subtitle.ambience",
+    "sounds": [
+      {
+        "name": "es_examples_shop:ambience",
+        "stream": true
+      }
+    ]
+  },
+  "music_shop": {
+    "subtitle": "es_examples_shop.subtitle.music_shop",
+    "sounds": [
+      {
+        "name": "es_examples_shop:music_shop",
+        "stream": true
+      }
+    ]
+  },
+  "music_chase": {
+    "subtitle": "es_examples_shop.subtitle.music_chase",
+    "sounds": [
+      {
+        "name": "es_examples_shop:music_chase",
+        "stream": true
+      }
+    ]
+  }
+}

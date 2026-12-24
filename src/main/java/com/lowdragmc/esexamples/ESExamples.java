@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples;
 
 import com.lowdragmc.esexamples.chess.ChessExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
+import com.lowdragmc.esexamples.shop.ShopExample;
 import com.lowdragmc.esexamples.vehicle.VehicleExample;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
@@ -23,5 +24,6 @@ public final class ESExamples {
         VehicleExample.init(modBus);
         CinderfallExample.init(modBus);
         ChessExample.init(modBus);
+        ShopExample.init(modBus);
     }
 }
