@@ -1,0 +1,624 @@
+{
+  "pulse": {
+    "subtitle": "es_examples_gravity.subtitle.pulse",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:pulse1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_gravity:pulse2",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_gravity:pulse3",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "pulse_hit": {
+    "subtitle": "es_examples_gravity.subtitle.pulse_hit",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:pulse_hit1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_gravity:pulse_hit2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_gravity:pulse_hit3",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "orb": {
+    "subtitle": "es_examples_gravity.subtitle.orb",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:orb",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "orb_burst": {
+    "subtitle": "es_examples_gravity.subtitle.orb_burst",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:orb_burst",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "orb_ready": {
+    "subtitle": "es_examples_gravity.subtitle.orb_ready",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:orb_ready",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "tether_take": {
+    "subtitle": "es_examples_gravity.subtitle.tether_take",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:tether_take",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "tether_loop": {
+    "subtitle": "es_examples_gravity.subtitle.tether_loop",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:tether_loop",
+        "attenuation_distance": 24,
+        "stream": false
+      }
+    ]
+  },
+  "tether_throw": {
+    "subtitle": "es_examples_gravity.subtitle.tether_throw",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:tether_throw",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "tether_miss": {
+    "subtitle": "es_examples_gravity.subtitle.tether_miss",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:tether_miss",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "draw": {
+    "subtitle": "es_examples_gravity.subtitle.draw",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:draw1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_gravity:draw2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_gravity:draw3",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "panel": {
+    "subtitle": "es_examples_gravity.subtitle.panel",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:panel",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "turn": {
+    "subtitle": "es_examples_gravity.subtitle.turn",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:turn",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "landed": {
+    "subtitle": "es_examples_gravity.subtitle.landed",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:landed",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "charged": {
+    "subtitle": "es_examples_gravity.subtitle.charged",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:charged",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "room_loop": {
+    "subtitle": "es_examples_gravity.subtitle.room_loop",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:room_loop",
+        "stream": false
+      }
+    ]
+  },
+  "gust_loop": {
+    "subtitle": "es_examples_gravity.subtitle.gust_loop",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:gust_loop",
+        "attenuation_distance": 32,
+        "stream": false
+      }
+    ]
+  },
+  "step": {
+    "subtitle": "es_examples_gravity.subtitle.step",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:step1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_gravity:step2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_gravity:step3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_gravity:step4",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "windup": {
+    "subtitle": "es_examples_gravity.subtitle.windup",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:windup",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "strike": {
+    "subtitle": "es_examples_gravity.subtitle.strike",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:strike",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "tumble": {
+    "subtitle": "es_examples_gravity.subtitle.tumble",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:tumble1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_gravity:tumble2",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_gravity:tumble3",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "crack": {
+    "subtitle": "es_examples_gravity.subtitle.crack",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:crack1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_gravity:crack2",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_gravity:crack3",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "smash": {
+    "subtitle": "es_examples_gravity.subtitle.smash",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:smash1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_gravity:smash2",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_gravity:smash3",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_gravity:smash4",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "rise": {
+    "subtitle": "es_examples_gravity.subtitle.rise",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:rise",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "teapot_loop": {
+    "subtitle": "es_examples_gravity.subtitle.teapot_loop",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:teapot_loop",
+        "attenuation_distance": 20,
+        "stream": false
+      }
+    ]
+  },
+  "whistle": {
+    "subtitle": "es_examples_gravity.subtitle.whistle",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:whistle",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "spit": {
+    "subtitle": "es_examples_gravity.subtitle.spit",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:spit1",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_gravity:spit2",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "scald": {
+    "subtitle": "es_examples_gravity.subtitle.scald",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:scald1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_gravity:scald2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "teapot_smash": {
+    "subtitle": "es_examples_gravity.subtitle.teapot_smash",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:teapot_smash1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_gravity:teapot_smash2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "urn_step": {
+    "subtitle": "es_examples_gravity.subtitle.urn_step",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:urn_step1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_gravity:urn_step2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "urn_roar": {
+    "subtitle": "es_examples_gravity.subtitle.urn_roar",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:urn_roar",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "urn_slam": {
+    "subtitle": "es_examples_gravity.subtitle.urn_slam",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:urn_slam",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "urn_crack": {
+    "subtitle": "es_examples_gravity.subtitle.urn_crack",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:urn_crack1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_gravity:urn_crack2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "urn_smash": {
+    "subtitle": "es_examples_gravity.subtitle.urn_smash",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:urn_smash",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "crate": {
+    "subtitle": "es_examples_gravity.subtitle.crate",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:crate1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_gravity:crate2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_gravity:crate3",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "barrel": {
+    "subtitle": "es_examples_gravity.subtitle.barrel",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:barrel1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_gravity:barrel2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "fuse_loop": {
+    "subtitle": "es_examples_gravity.subtitle.fuse_loop",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:fuse_loop",
+        "attenuation_distance": 32,
+        "stream": false
+      }
+    ]
+  },
+  "firework": {
+    "subtitle": "es_examples_gravity.subtitle.firework",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:firework1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_gravity:firework2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "shards": {
+    "subtitle": "es_examples_gravity.subtitle.shards",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:shards1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_gravity:shards2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_gravity:shards3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "hurt": {
+    "subtitle": "es_examples_gravity.subtitle.hurt",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:hurt1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_gravity:hurt2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "down": {
+    "subtitle": "es_examples_gravity.subtitle.down",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:down",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "heal": {
+    "subtitle": "es_examples_gravity.subtitle.heal",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:heal",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "jump": {
+    "subtitle": "es_examples_gravity.subtitle.jump",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:jump",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "land": {
+    "subtitle": "es_examples_gravity.subtitle.land",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:land1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_gravity:land2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "wave": {
+    "subtitle": "es_examples_gravity.subtitle.wave",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:wave"
+      }
+    ]
+  },
+  "clear": {
+    "subtitle": "es_examples_gravity.subtitle.clear",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:clear"
+      }
+    ]
+  },
+  "won": {
+    "subtitle": "es_examples_gravity.subtitle.won",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:won"
+      }
+    ]
+  },
+  "lost": {
+    "subtitle": "es_examples_gravity.subtitle.lost",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:lost"
+      }
+    ]
+  },
+  "hit": {
+    "sounds": [
+      {
+        "name": "es_examples_gravity:hit",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "kill": {
+    "sounds": [
+      {
+        "name": "es_examples_gravity:kill",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "gravity_kill": {
+    "sounds": [
+      {
+        "name": "es_examples_gravity:gravity_kill",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "count": {
+    "sounds": [
+      {
+        "name": "es_examples_gravity:count",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "music_calm": {
+    "sounds": [
+      {
+        "name": "es_examples_gravity:music_calm",
+        "stream": false
+      }
+    ]
+  },
+  "music_fight": {
+    "sounds": [
+      {
+        "name": "es_examples_gravity:music_fight",
+        "stream": false
+      }
+    ]
+  },
+  "music_danger": {
+    "sounds": [
+      {
+        "name": "es_examples_gravity:music_danger",
+        "stream": false
+      }
+    ]
+  },
+  "draw_pulse": {
+    "subtitle": "es_examples_gravity.subtitle.draw",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:draw1",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "draw_orb": {
+    "subtitle": "es_examples_gravity.subtitle.draw",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:draw2",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "draw_tether": {
+    "subtitle": "es_examples_gravity.subtitle.draw",
+    "sounds": [
+      {
+        "name": "es_examples_gravity:draw3",
+        "attenuation_distance": 16
+      }
+    ]
+  }
+}

@@ -10,6 +10,7 @@ copy from.
 | [Living chess](#living-chess) | A whole game of chess, against the computer or a friend, whose pieces are statues that walk to their squares and fight for them: 12 animated figures performed by each client from one line of game state, a camera that films every duel, effects, sound, and an interface over the world |
 | [The owl's shop](#the-owls-shop) | A shop in a hollow stump, kept by an owl that thinks for itself: it fetches what it is asked for, haggles face to face, listens and looks about, and flies after thieves; a face driven bone by bone, a camera and an interface at the counter, and an entity that carries players off |
 | [Croak & Roll](#croak--roll) | A concert in a swamp that one plays along with, by oneself or with three friends: notes judged by the clock of the sound card, four monsters whose clips are laid to the beat of any song, a crowd of dozens, a light show in the shaders of the stage, and an interface with posters and a results paper |
+| [This Side Up](#this-side-up) | A shooter in first person in a crate full of living china, where shooting a sign on a wall makes that wall the floor for everybody: gravity in six directions for players, foes and loose things, three guns, five waves and a boss, china that breaks into real pieces, a room with a light and mirrors of its own, and a delivery slip at the end |
 
 Each example stands alone and shares nothing with another, so one can be read, or copied out, by itself:
 
@@ -397,6 +398,85 @@ recordings from free libraries, nearly all of them CC0, and FluidR3 GM (MIT):
 the posters *Rye*, *Creepster*, *Monoton* and *Metal Mania*, all under the SIL Open Font License
 ([text](src/main/resources/assets/es_examples_band/font/bungee_license.txt)).
 
+## This Side Up
+
+You are packed into a crate the size of a house with a shipment of living china, and it does not mean to arrive whole. Six sides,
+six colours, and on each the sign *This side down*: shoot one, and that is where down is. Everything in the crate falls there, the
+vases with their cleavers, the teapots, the barrels of fireworks, and you, who land on your feet. China does not.
+
+### Try it
+
+1. Go to a flat place with about 15 blocks free each way and put the crate down.
+
+   ```
+   /es spawn es_examples_gravity:arena
+   ```
+
+2. Press the **using key** (right click) on it from outside. You are in, with three guns, and the first of five waves is on its way.
+
+| Key | |
+| --- | --- |
+| **Left click** | Shoot |
+| **1 2 3**, or the wheel | *Pulse*, quick and exact: the one for the signs. *Glue Orbs*, which fall as everything does, and burst. *Chopsticks*, which take a crate or a barrel by a gold thread, and at the next click throw it |
+| **Right click** | Let go of what the chopsticks hold |
+| **R** | Again, once it is over |
+| **X** | Leave. You are put back where you were |
+
+A gun kills for a hundred points, a fall for two hundred, and each more that breaks in the same turn is worth more still, and mends
+you a little. A crate or a barrel that falls on somebody counts as well. It takes two and a half seconds until another sign
+answers.
+
+The last wave has the General Urn in it. No gun does more than glance off. It has to fall three times, and after the first it knows
+what is coming and holds on to the ground: turn the room while both its hands are busy, or shake it loose with a glue orb. Its
+fists send a ring over the ground: jump.
+
+Others can come in at any time, and more foes come for more players. Whoever breaks is put together again at the next wave, if
+somebody is still up.
+
+Things to try: break eight with one turn; throw a barrel into a crowd; stand behind one of the lacquered blocks while the crates
+rain past; do without the guns altogether.
+
+### How it is made
+
+- The gravity is real. Nothing rotates the room: EntityStudio's movement and MineBox3D's bodies are told another down, and players,
+  walkers, crates and shards fall there, walk there and stand upright there. The view comes over by itself, about what it looks at.
+- The server has one component for the crate, one for each player's kit and one for each foe. What clients see and hear of it are
+  cues, one line each; what is drawn, from the streak of a shot to the last splinter, each client makes by itself.
+- What a shot hits is found on the shooter's machine, at once, and the server checks that it can have been.
+- All light in the crate comes from its own shader graph: eight lanterns that swing where they are thrown, the six walls lighting
+  each other, the signs, every flash and shadow. It is told all that by one picture of 64 pixels, written anew each frame. Glaze
+  and gold mirror the room as the box it is, so nothing has to be rendered twice.
+- The china really is in pieces: Blender breaks each model into shards once, with clay on the edges, and they fall by a small
+  simulation of their own, to whichever side is down.
+- The guns in view hang on springs: they lag behind the look, kick, float up in a fall and dip with the landing.
+
+### Where things are
+
+The code is in `com.lowdragmc.esexamples.gravity`, the files in `assets/es_examples_gravity/`.
+
+| | |
+| --- | --- |
+| `GravityExample` | What the example registers, and where it starts |
+| `ArenaComponent`, `Round`, `Door` | The crate, the game that goes on in it, and going in and out |
+| `KitComponent`, `KitInput`, `Keys` | What a player wears while they play: health, guns, keys |
+| `WalkerComponent`, `DroneComponent`, `GeneralComponent` | The foes, each a `FoeComponent` |
+| `LooseComponent`, `BoltComponent` | Crates, barrels and orbs, as rigid bodies; and what the teapots spit |
+| `rules/` | The room's measures, waves, points, harm and aiming, as plain Java, tested without a game |
+| `client/ArenaLook`, `Show`, `Lanterns`, `Lights`, `Board` | What is seen of the crate, one cue at a time, and the light in it |
+| `client/KitLook`, `Hands`, `Eyes`, `Turn` | The guns in view, the camera, and what a turn does to the picture |
+| `client/FoeLook`, `GeneralLook`, `Figure`, `Shards` | The foes, and what is left of them |
+| `client/Hud`, `Slip`, `Notices` | The interface, and the delivery slip at the end |
+| `dev/` | The code that made the files: the import, the shader graphs, the effects, the prefabs; and a bot that plays the game. Not in the jar |
+| `test/` | Its GameTests, and the test with a server and two clients |
+| `tools/gravity/` | The Blender scripts that model, paint, animate and break the china and build the crate, the scripts that make the pictures, and in `sound/` those that make the sounds and the music |
+
+### Credits
+
+The models, textures, animations, effects, music and sounds are all made by those scripts; the recordings some of the sounds are
+put together from are CC0, and [`tools/gravity/sound/SOURCES.md`](tools/gravity/sound/SOURCES.md) names each. The lettering is
+*Saira Stencil One* by Hector Gatti and Omnibus-Type, and *ZCOOL QingKe HuangYou* by the ZCOOL team, both under the SIL Open Font
+License ([text](src/main/resources/assets/es_examples_gravity/font/stencil_license.txt)).
+
 ## Requirements
 
 | | |
@@ -418,15 +498,18 @@ The tests:
 
 | | |
 | --- | --- |
-| `./gradlew test` | The car's model, the rules of chess, and haggling and stealing as plain Java |
-| `./gradlew runGameTestServer` | The car, its seats and the driver, the chess table, and the owl's shop in a server |
+| `./gradlew test` | The car's model, the rules of chess, haggling and stealing, judging a song, and the crate's waves, points and measures, as plain Java |
+| `./gradlew runGameTestServer` | The car, its seats and the driver, the chess table, the owl's shop, the band's stage, and the crate that turns over, in a server |
 | `./gradlew runClient -PldTest=es_examples_vehicle_assets -PldTestHeadless` | Makes the car's files again, then drives the car in a client; the report and screenshots go to `build/ldlib2-uitest/` |
 | `./gradlew runClient -PldTest=es_examples_chess_assets -PldTestHeadless` | Makes the chess set's files again from the models; effects are found by the game at its next start |
 | `./gradlew runClient -PldTest=es_examples_chess_play -PldTestHeadless` | Plays chess in a client with the mouse: the menu, moves, a promotion, a mate, and a move on foot |
 | `./gradlew runClient -PldRecord=es_examples_chess_duels -PldTestHeadless` | Films every kind of duel, to `build/ldlib2-recordings/`; needs `ffmpeg` |
 | `./gradlew runClient -PldTest=es_examples_shop_assets -PldTestHeadless` | Makes the shop's files again from the models |
 | `./gradlew runClient -PldTest=es_examples_shop_play,es_examples_shop_hunt -PldTestHeadless` | Buys a breakfast with the mouse, from the door to the receipt; and steals the jam, is caught, and gets away with it later |
-| `./gradlew runMpTest -PldMpTest=group:es_examples -PldTestHeadless` | A dedicated server and two clients: the car with each backend, one driving, the other watching, then riding along; a game of chess between the two; and one buying from the owl while the other steals |
+| `./gradlew runClient -PldTest=es_examples_gravity_assets -PldTestHeadless` | Makes the files of This Side Up again from the models; effects are found by the game at its next start |
+| `./gradlew runClient -PldTest=es_examples_gravity_game,es_examples_gravity_turns -PldTestHeadless` | A bot plays all five waves by keys and mouse, loses once and begins again; and the room is turned onto each side and walked on |
+| `./gradlew runClient -PldRecord=es_examples_gravity_fight -PldTestHeadless` | Films that bot from the third wave to the delivery slip; needs `ffmpeg` |
+| `./gradlew runMpTest -PldMpTest=group:es_examples -PldTestHeadless` | A dedicated server and two clients: the car with each backend, one driving, the other watching, then riding along; a game of chess between the two; one buying from the owl while the other steals; a show; and the two in the crate as it turns |
 
 ## Depending on EntityStudio in your own mod
 
