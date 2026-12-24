@@ -118,7 +118,8 @@ public class LairComponent extends ESComponent {
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
         super.defineState(builder);
         builder.as(LairComponent.class)
-                .custom("home", ESStateField.SAVE, LairComponent::writeHome, LairComponent::readHome)
+                // told as well: a client hears the music of its ground ({@link BattleMusicComponent})
+                .custom("home", ESStateField.SAVE | ESStateField.NET, LairComponent::writeHome, LairComponent::readHome)
                 .bool("entered", ESStateField.SAVE, lair -> lair.entered, (lair, entered) -> lair.entered = entered);
     }
 
@@ -192,15 +193,21 @@ public class LairComponent extends ESComponent {
     /**
      * Where it lives: where it stands now, when it lives nowhere yet, or somewhere it has been carried off from — another
      * dimension, or further than it strays by itself. A saved one is read back a tick after its tree starts, so what
-     * this says on a body's first tick may not hold on its second.
+     * this says on a body's first tick may not hold on its second. On a client it is what the server says, and zero until
+     * it has ({@link #isSettled}).
      */
     public Vec3 home() {
         Entity host = hostEntity();
-        if (host != null && (home == null || !homeIn.equals(dimension(host))
+        if (host != null && !host.level().isClientSide() && (home == null || !homeIn.equals(dimension(host))
                 || !holds(host, leashRadius + STRAYS, height + STRAYS))) {
             settle(host.position(), host.getYRot());
         }
         return home == null ? Vec3.ZERO : home;
+    }
+
+    /** Whether it lives anywhere yet, as far as is known here. */
+    public boolean isSettled() {
+        return home != null;
     }
 
     private static String dimension(Entity body) {
@@ -227,6 +234,9 @@ public class LairComponent extends ESComponent {
     }
 
     private Vec3 middle() {
+        if (home == null) {
+            return Vec3.ZERO;
+        }
         // the centre is in its home's own space, its front −Z
         double yaw = Math.toRadians(homeYaw);
         double cos = Math.cos(yaw);
@@ -238,8 +248,17 @@ public class LairComponent extends ESComponent {
         this.wakeRadius = Math.max(0f, wakeRadius);
     }
 
+    public float leashRadius() {
+        return leashRadius;
+    }
+
     public void setLeashRadius(float leashRadius) {
         this.leashRadius = Math.max(0f, leashRadius);
+    }
+
+    /** How far over and under the middle of it its ground reaches. */
+    public float height() {
+        return height;
     }
 
     public void setHeight(float height) {

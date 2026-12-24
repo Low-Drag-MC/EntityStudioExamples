@@ -1,6 +1,7 @@
 package com.lowdragmc.esexamples.cinderfall;
 
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.ability.TagReplicationState;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
@@ -979,7 +980,9 @@ public final class DragonBrain {
             if (playing == null) {
                 return StateTreeRunStatus.FAILED;
             }
-            context.getExternalData(abilities).addLooseTag(EsGameplayTags.STATE_INVULNERABLE);
+            AbilitySystemComponent body = context.getExternalData(abilities);
+            body.addLooseTag(EsGameplayTags.STATE_INVULNERABLE);
+            body.addLooseTag(DragonMoves.ENTERING, 1, TagReplicationState.TAG_ONLY);
             return StateTreeRunStatus.RUNNING;
         }
 
@@ -1000,7 +1003,9 @@ public final class DragonBrain {
                 data.playing.stop();
             }
             data.playing = null;
-            context.getExternalData(abilities).removeLooseTag(EsGameplayTags.STATE_INVULNERABLE);
+            AbilitySystemComponent body = context.getExternalData(abilities);
+            body.removeLooseTag(EsGameplayTags.STATE_INVULNERABLE);
+            body.removeLooseTag(DragonMoves.ENTERING, 1, TagReplicationState.TAG_ONLY);
         }
     }
 

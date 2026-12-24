@@ -2,6 +2,8 @@ package com.lowdragmc.esexamples.cinderfall;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
+import com.lowdragmc.lowdraglib2.syncdata.accessor.direct.CustomDirectAccessor;
 import java.util.Objects;
 
 /**
@@ -33,6 +35,7 @@ public final class CinderfallTypes {
     public static ESComponentType starEcho;
     public static ESComponentType starHunt;
     public static ESComponentType starRain;
+    public static ESComponentType battleMusic;
 
     private CinderfallTypes() {}
 
@@ -81,9 +84,22 @@ public final class CinderfallTypes {
         starRain = ESComponents.register(ESComponentType.of(StarRainComponent.TYPE, StarRainComponent::new)
                 .category(WEAPON_CATEGORY)
                 .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
+        if (battleMusic == null) {
+            // a row of its list: saved and copied as a whole; mutable, as the Inspector edits it in place
+            AccessorRegistries.registerAccessor(
+                    CustomDirectAccessor.builder(MusicStage.class)
+                            .codec(MusicStage.CODEC)
+                            .streamCodec(MusicStage.STREAM_CODEC)
+                            .copyMark(stage -> stage == null ? null : stage.copy())
+                            .build(),
+                    100);
+        }
+        battleMusic = ESComponents.register(
+                ESComponentType.of(BattleMusicComponent.TYPE, BattleMusicComponent::new).category(BEAST_CATEGORY));
         Objects.requireNonNull(OnTheWingNotify.TYPE);
         Objects.requireNonNull(ImpactNotify.TYPE);
         Objects.requireNonNull(JoltNotify.TYPE);
+        Objects.requireNonNull(HeldSoundNotify.TYPE);
         DragonBrain.register();
         DreadmawAnimUpdate.register();
         XingqiStanceUpdate.register();

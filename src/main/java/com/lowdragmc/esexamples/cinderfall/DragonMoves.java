@@ -87,6 +87,10 @@ public final class DragonMoves {
     public static final GameplayTag ASLEEP = GameplayTag.of("state.dreadmaw.asleep");
     /** Held all through its second phase, until it rests. */
     public static final GameplayTag ABLAZE = GameplayTag.of("state.dreadmaw.ablaze");
+    /** Crouched and gathering its fire; {@link #ABLAZE} comes on in the middle of it. */
+    public static final GameplayTag KINDLING = GameplayTag.of("state.dreadmaw.kindling");
+    /** Making its entrance ({@link DragonEntrance}). */
+    public static final GameplayTag ENTERING = GameplayTag.of("state.dreadmaw.entering");
     /** Dead and lying there, its body burns away ({@link BurnsAwayComponent}). */
     public static final GameplayTag BURNING_AWAY = GameplayTag.of("state.dreadmaw.burning_away");
 
@@ -440,7 +444,7 @@ public final class DragonMoves {
         return settings(
                 GameplayTagContainer.of(KINDLE),
                 asks(GameplayTagContainer.EMPTY, GameplayTagContainer.of(ABLAZE)),
-                GameplayTagContainer.of(EsGameplayTags.STATE_ACTING, EsGameplayTags.STATE_INVULNERABLE),
+                GameplayTagContainer.of(EsGameplayTags.STATE_ACTING, EsGameplayTags.STATE_INVULNERABLE, KINDLING),
                 GameplayTagContainer.of(ATTACKS, MOVES),
                 List.of());
     }

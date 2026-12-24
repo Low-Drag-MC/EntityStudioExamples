@@ -62,6 +62,7 @@ public final class CinderfallClient {
         Crosshair.register();
         SkillSlots.register();
         BowView.register();
+        BossMusic.register(NeoForge.EVENT_BUS);
     }
 
     /**
