@@ -2,6 +2,7 @@
 //
 //   ./gradlew runClient -PldTest=group:es_examples -PldTestHeadless     scenarios in one client
 //   ./gradlew runMpTest -PldMpTest=group:es_examples -PldTestHeadless   a dedicated server and two clients
+//   ./gradlew runClient -PldRecord=group:es_examples -PldTestHeadless   videos of what a script does (needs ffmpeg)
 //
 // LDLib2 ships the same wiring for NeoGradle (gradle/ldlib2-uitest.gradle, gradle/ldlib2-mptest.gradle in its
 // repository); this is that wiring in ModDevGradle's terms, cut to what this project uses. How a scenario is written:
@@ -10,7 +11,14 @@
 def testOut = layout.buildDirectory.dir('ldlib2-uitest').get().asFile
 def mpOut = layout.buildDirectory.dir('ldlib2-mptest').get().asFile
 def mpHub = (findProperty('ldMpHub') ?: '').toString()
+def recordOut = layout.buildDirectory.dir('ldlib2-recordings').get().asFile
 def headless = hasProperty('ldTestHeadless')
+def testing = hasProperty('ldTest')
+def recording = hasProperty('ldRecord')
+
+if (testing && recording) {
+    throw new GradleException('-PldTest runs tests and -PldRecord makes videos: one or the other.')
+}
 
 if (headless) {
     // No window is shown. FML's early window stays on, which needs a display: on a machine with none, add
@@ -18,11 +26,20 @@ if (headless) {
     neoForge.runs.configureEach { run -> run.systemProperty 'ldlib2.uitest.headless', 'true' }
 }
 
-if (hasProperty('ldTest')) {
+if (testing || recording) {
     neoForge.runs.matching { it.name == 'client' }.configureEach { run ->
-        run.systemProperty 'ldlib2.uitest.run', property('ldTest').toString()
+        if (recording) {
+            run.systemProperty 'ldlib2.uitest.recordings', property('ldRecord').toString() ?: 'all'
+            run.systemProperty 'ldlib2.uitest.recordingsOut', recordOut.absolutePath
+            run.systemProperty 'ldlib2.uitest.recordFps', (findProperty('ldRecordFps') ?: '60').toString()
+            run.systemProperty 'ldlib2.uitest.recordFfmpeg', (findProperty('ldRecordFfmpeg') ?: '').toString()
+            run.systemProperty 'ldlib2.uitest.recordCodec', (findProperty('ldRecordCodec') ?: 'auto').toString()
+            run.systemProperty 'ldlib2.uitest.recordQuality', (findProperty('ldRecordQuality') ?: '18').toString()
+        } else {
+            run.systemProperty 'ldlib2.uitest.run', property('ldTest').toString()
+        }
         run.systemProperty 'ldlib2.uitest.exclude', (findProperty('ldTestExclude') ?: '').toString()
-        run.systemProperty 'ldlib2.uitest.out', testOut.absolutePath
+        run.systemProperty 'ldlib2.uitest.out', (recording ? recordOut : testOut).absolutePath
         run.systemProperty 'ldlib2.uitest.guiScale', (findProperty('ldTestGuiScale') ?: '2').toString()
         run.systemProperty 'ldlib2.uitest.window', (findProperty('ldTestWindow') ?: '').toString()
         run.systemProperty 'ldlib2.uitest.inputMode', 'SYNTHETIC'
@@ -74,14 +91,14 @@ def verifyReport = { File reportFile, String what ->
     }
 }
 
-def testing = hasProperty('ldTest')
 tasks.register('ldlib2CleanUiTestReport') {
-    onlyIf { testing }
-    doLast { testOut.deleteDir() }
+    onlyIf { testing || recording }
+    // the videos of other recordings stay
+    doLast { testing ? testOut.deleteDir() : new File(recordOut, 'report.json').delete() }
 }
 tasks.register('verifyUiTest') {
-    onlyIf { testing }
-    doLast { verifyReport(new File(testOut, 'report.json'), 'LDLib2 UI test') }
+    onlyIf { testing || recording }
+    doLast { verifyReport(new File(testing ? testOut : recordOut, 'report.json'), testing ? 'LDLib2 UI test' : 'LDLib2 recording') }
 }
 tasks.matching { it.name == 'runClient' }.configureEach {
     dependsOn 'ldlib2CleanUiTestReport'
