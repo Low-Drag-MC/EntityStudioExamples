@@ -132,8 +132,9 @@ public final class FlameFx {
     }
 
     /**
-     * Has the particles, meshes whose picture goes from 0 to 1 along them, be fire {@code pages} of the row long. It is
-     * hardly there within {@code gone} blocks of the eye and whole from {@code whole} on; however near at 0 and 0.
+     * Has the particles, meshes whose picture goes from 0 to 1 along them, be fire {@code pages} of the row long. From
+     * behind it is hardly there within {@code gone} blocks of the eye and whole from {@code whole} on; at 0 and 0 it is
+     * as much there from either side.
      */
     static void along(ParticleConfig config, float pages, float sinks, float bright, float gone, float whole) {
         apart(config);
