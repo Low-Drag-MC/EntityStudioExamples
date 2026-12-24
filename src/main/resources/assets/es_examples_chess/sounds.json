@@ -1,0 +1,342 @@
+{
+  "step_light": {
+    "subtitle": "es_examples_chess.subtitle.step_light",
+    "sounds": [
+      {
+        "name": "es_examples_chess:step_light1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:step_light2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:step_light3",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:step_light4",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:step_light5",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "step_heavy": {
+    "subtitle": "es_examples_chess.subtitle.step_heavy",
+    "sounds": [
+      {
+        "name": "es_examples_chess:step_heavy1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:step_heavy2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:step_heavy3",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:step_heavy4",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "hoof": {
+    "subtitle": "es_examples_chess.subtitle.hoof",
+    "sounds": [
+      {
+        "name": "es_examples_chess:hoof1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:hoof2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:hoof3",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:hoof4",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "glide": {
+    "subtitle": "es_examples_chess.subtitle.glide",
+    "sounds": [
+      {
+        "name": "es_examples_chess:glide",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "armour": {
+    "subtitle": "es_examples_chess.subtitle.armour",
+    "sounds": [
+      {
+        "name": "es_examples_chess:armour1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:armour2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:armour3",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "draw": {
+    "subtitle": "es_examples_chess.subtitle.draw",
+    "sounds": [
+      {
+        "name": "es_examples_chess:draw1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:draw2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "swing": {
+    "subtitle": "es_examples_chess.subtitle.swing",
+    "sounds": [
+      {
+        "name": "es_examples_chess:swing1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:swing2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:swing3",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "slash": {
+    "subtitle": "es_examples_chess.subtitle.slash",
+    "sounds": [
+      {
+        "name": "es_examples_chess:slash1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:slash2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "bash": {
+    "subtitle": "es_examples_chess.subtitle.bash",
+    "sounds": [
+      {
+        "name": "es_examples_chess:bash1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:bash2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "shatter": {
+    "subtitle": "es_examples_chess.subtitle.shatter",
+    "sounds": [
+      {
+        "name": "es_examples_chess:shatter1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_chess:shatter2",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_chess:shatter3",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_chess:shatter4",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "rubble": {
+    "subtitle": "es_examples_chess.subtitle.rubble",
+    "sounds": [
+      {
+        "name": "es_examples_chess:rubble1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:rubble2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "quake": {
+    "subtitle": "es_examples_chess.subtitle.quake",
+    "sounds": [
+      {
+        "name": "es_examples_chess:quake1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_chess:quake2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "rise": {
+    "subtitle": "es_examples_chess.subtitle.rise",
+    "sounds": [
+      {
+        "name": "es_examples_chess:rise1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:rise2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_chess:rise3",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "charge": {
+    "subtitle": "es_examples_chess.subtitle.charge",
+    "sounds": [
+      {
+        "name": "es_examples_chess:charge",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "levitate": {
+    "subtitle": "es_examples_chess.subtitle.levitate",
+    "sounds": [
+      {
+        "name": "es_examples_chess:levitate",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "light_burst": {
+    "subtitle": "es_examples_chess.subtitle.light_burst",
+    "sounds": [
+      {
+        "name": "es_examples_chess:light_burst",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "promote": {
+    "subtitle": "es_examples_chess.subtitle.promote",
+    "sounds": [
+      {
+        "name": "es_examples_chess:promote",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "bell_check": {
+    "subtitle": "es_examples_chess.subtitle.bell_check",
+    "sounds": [
+      {
+        "name": "es_examples_chess:bell_check",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "horn_start": {
+    "subtitle": "es_examples_chess.subtitle.horn_start",
+    "sounds": [
+      {
+        "name": "es_examples_chess:horn_start",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "horn_win": {
+    "subtitle": "es_examples_chess.subtitle.horn_win",
+    "sounds": [
+      {
+        "name": "es_examples_chess:horn_win",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "horn_draw": {
+    "subtitle": "es_examples_chess.subtitle.horn_draw",
+    "sounds": [
+      {
+        "name": "es_examples_chess:horn_draw",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "king_falls": {
+    "subtitle": "es_examples_chess.subtitle.king_falls",
+    "sounds": [
+      {
+        "name": "es_examples_chess:king_falls",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "pick": {
+    "subtitle": "es_examples_chess.subtitle.pick",
+    "sounds": [
+      {
+        "name": "es_examples_chess:pick",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "place": {
+    "subtitle": "es_examples_chess.subtitle.place",
+    "sounds": [
+      {
+        "name": "es_examples_chess:place",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "refuse": {
+    "subtitle": "es_examples_chess.subtitle.refuse",
+    "sounds": [
+      {
+        "name": "es_examples_chess:refuse",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "hover": {
+    "subtitle": "es_examples_chess.subtitle.hover",
+    "sounds": [
+      {
+        "name": "es_examples_chess:hover",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "ambience": {
+    "subtitle": "es_examples_chess.subtitle.ambience",
+    "sounds": [
+      {
+        "name": "es_examples_chess:ambience",
+        "attenuation_distance": 32,
+        "stream": true
+      }
+    ]
+  }
+}

@@ -1,5 +1,6 @@
 package com.lowdragmc.esexamples;
 
+import com.lowdragmc.esexamples.chess.ChessExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.vehicle.VehicleExample;
 import com.mojang.logging.LogUtils;
@@ -21,5 +22,6 @@ public final class ESExamples {
     public ESExamples(IEventBus modBus, ModContainer container) {
         VehicleExample.init(modBus);
         CinderfallExample.init(modBus);
+        ChessExample.init(modBus);
     }
 }
