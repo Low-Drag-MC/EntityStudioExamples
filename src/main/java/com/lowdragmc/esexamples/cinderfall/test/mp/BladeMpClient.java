@@ -68,9 +68,15 @@ public final class BladeMpClient {
         ctx.mc().options.keyRight.setDown(down);
     }
 
+    /** Minecraft's own jump key. */
+    public static void holdJump(TestContext ctx, boolean down) {
+        ctx.mc().options.keyJump.setDown(down);
+    }
+
     public static void letGoOfEverything(TestContext ctx) {
         ClientKeys.clearOverrides();
         ctx.mc().options.keyRight.setDown(false);
+        ctx.mc().options.keyJump.setDown(false);
     }
 
     public static void select(TestContext ctx, int slot) {
@@ -295,14 +301,4 @@ public final class BladeMpClient {
         }
         return new float[] {most, away, played, first};
     }
-
-    /** Which way the wielder's body faced on the first tick a montage played on it; NaN when none did. */
-    public static float facingAtTheStart(TestContext ctx, String key) {
-        for (double[] each : ctx.<Watch>get(key).path) {
-            if (each[4] >= 0) {
-                return (float) each[3];
-            }
-        }
-        return Float.NaN;
-    }
-}
+}

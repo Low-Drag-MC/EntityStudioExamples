@@ -284,7 +284,7 @@ public class DragonAssetsScenario implements UIScenario {
             float poise = system.attribute(AttributeSets.POISE);
             sc.log("its poise from " + sc.get(POISE) + " to " + poise);
             return sc.<Float>get(POISE) == DragonMoves.POISE
-                    && poise == DragonMoves.POISE - BladeMoves.CLEAVE_POISE
+                    && poise == DragonMoves.POISE - BladeMoves.REND_POISE
                     && !system.hasTag(EsGameplayTags.STATE_CC_STAGGERED);
         });
     }

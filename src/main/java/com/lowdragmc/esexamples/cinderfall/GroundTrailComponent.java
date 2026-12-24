@@ -1,7 +1,6 @@
 package com.lowdragmc.esexamples.cinderfall;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
-import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -153,9 +152,11 @@ public class GroundTrailComponent extends ESComponent {
         if (at == null || host == null || !host.level().isClientSide()) {
             return;
         }
-        boolean wanted = drawn(host) && !host.isPassenger() && walking(host) && !moving(host);
-        // a walk that stops for a moment is the same walk; lifted off the ground, the trail ends there and then
-        boolean grounded = (wanted || laying) && toTheGround(self, parent, at, host);
+        boolean swept = moving(host);
+        boolean wanted = drawn(host) && !host.isPassenger() && walking(host) && !swept;
+        // a walk that stops for a moment is the same walk; lifted off the ground or swept up by a move, the trail
+        // ends there and then
+        boolean grounded = (wanted || laying && !swept) && toTheGround(self, parent, at, host);
         sinceOn = wanted && grounded ? 0f : sinceOn + deltaSeconds;
         lay(self.getComponent(FxPlayer.class), grounded && (wanted || sinceOn < GRACE_SECONDS));
         if (!grounded) {
@@ -256,18 +257,16 @@ public class GroundTrailComponent extends ESComponent {
         return Math.sqrt(dx * dx + dz * dz) * 20.0 > minSpeed;
     }
 
-    /** Whether one of the wearer's moves is playing on their body: its own effects show it. */
+    /**
+     * Whether one of the wearer's moves is playing on their body, until it has blended out: its own effects show it,
+     * and a trail laid under a point still on its way back from it is flung along the ground.
+     */
     private static boolean moving(Entity host) {
         PrefabInstance body = ESEntityRuntime.instance(host, ESMount.BODY);
         AnimationBlueprintComponent animation = body == null ? null : MontagePlays.blueprintOf(body.root());
         if (animation == null) {
             return false;
         }
-        for (MontageInstance each : animation.montages().instances()) {
-            if (each.isActive()) {
-                return true;
-            }
-        }
-        return false;
+        return !animation.montages().instances().isEmpty();
     }
 }

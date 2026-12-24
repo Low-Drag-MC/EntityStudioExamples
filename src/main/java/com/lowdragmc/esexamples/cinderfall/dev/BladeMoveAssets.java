@@ -3,6 +3,7 @@ package com.lowdragmc.esexamples.cinderfall.dev;
 import com.lowdragmc.entitystudio.client.notify.FxDrive;
 import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
+import com.lowdragmc.entitystudio.client.notify.PlaySoundNotify;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
@@ -11,13 +12,12 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
-import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
-import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.combo.ComboTiming;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectCue;
@@ -38,6 +38,7 @@ import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.warp.WarpRotationMethod;
 import com.lowdragmc.entitystudio.core.warp.WarpRotationType;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument;
@@ -65,9 +66,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
-import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
-import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify;
 import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
@@ -83,17 +82,21 @@ import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.esexamples.cinderfall.BladeAim;
 import com.lowdragmc.esexamples.cinderfall.BladeFinish;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.GroundRiftComponent;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
+import com.lowdragmc.esexamples.cinderfall.ImpactNotify;
+import com.lowdragmc.esexamples.cinderfall.JoltNotify;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -112,20 +115,20 @@ import org.joml.Vector3f;
  * and what their hits look like, the guard's looks, stamina, and the keys. Written by {@link BladeAssets#build}, which
  * puts the keys on the prefab and the abilities, the stamina and its regeneration in the blade's ability set.
  *
- * <p>A move's montage says, on its own timeline (seconds):
+ * <p>A blow's montage says, on its own timeline (seconds):
  *
  * <ul>
- *   <li>where the blade cuts ({@code Attack Window}: the blade's length as a capsule on {@code grip_r}, swept between
- *       ticks along the pose, each body once a swing) — about the span its tip goes faster than 15 blocks a second;
- *   <li>how the body turns: toward the keys at the blade's own rate before the cut, held from the cut on;
- *   <li>from where another move may cut it ({@code Interruptible Window}), and until where jumping and crouching are
- *       held ({@code Input Lock Window});
- *   <li>its FX, on the blade where the art puts them, or on the ground under and before the body.
+ *   <li>when the blade cuts ({@code Attack Window}: the blade's length as a capsule on {@code grip_r}, swept between
+ *       ticks along the pose, each body once a swing) and what that feels like ({@link ImpactNotify});
+ *   <li>where it goes ({@link BladeAim}): the body turned to where it is aimed until the blade cuts, then held; its step
+ *       bent to end where the blade reaches what it is aimed at;
+ *   <li>when the next blow goes on and until when a press is one, when another move may cut it ({@code Interruptible
+ *       Window}), and until when jumping, crouching and walking on are held ({@code Input Lock Window});
+ *   <li>its FX, on the blade where the art puts them, or on the ground under and before the body, and its sounds.
  * </ul>
  *
- * <p>Where the takes join was found frame by frame on the model: {@code zj_light_1} at 1.16 s is {@code zj_light_2}'s
- * first frame from the hips up (its legs blend in over a quarter second), {@code zj_light_2} at 0.95 s is nearest
- * {@code zj_chain_3}'s first frame, and the charge's wind-up ends where its hold and its release begin.
+ * <p>The takes are made for this ({@code tools/cinderfall/zuijin_moves.py}): each blow of the string starts in the pose
+ * the one before it ends in, held for a moment there so that the next one takes over from it.
  */
 public final class BladeMoveAssets {
 
@@ -162,112 +165,135 @@ public final class BladeMoveAssets {
      * guard FX were made at ({@code Parry01}: the blade model's {@code (1.21, 0.346, 0)}, the blade bone's
      * {@code (0, 1.04, 0.10)}), with the body in the guard's pose, which its loop and its hit hold.
      */
-    static final Vector3f GUARD_CONTACT = new Vector3f(-0.635f, 0.718f, -1.012f);
+    static final Vector3f GUARD_CONTACT = new Vector3f(-0.539f, 1.012f, -0.748f);
 
     /** An FX made with its +Z ahead, turned to the body's front. */
     static final Vector3f FACING_FRONT = new Vector3f(0f, 180f, 0f);
 
-    /**
-     * Where the blade's tip lands on the ground, in the body's space where the moon drop started: where its crack
-     * starts. Measured on the model at its impact frame (0.5 s), the take's travel included; the crack goes where the
-     * body has got to by then, so the travel so far comes off ({@link #landsFrom}).
-     */
-    static final Vector3f RELEASE_LANDS = new Vector3f(0.03f, 0f, -3.17f);
+    // ---- the moves' timelines, seconds of their takes (tools/cinderfall/zuijin_moves.py)
 
-    // ---- the moves' timelines
+    /** A span of a montage. */
+    record Span(float from, float to) {}
 
     /**
-     * Each move: its take, how long it plays, how fast the montage blends in, and its windows. The slash is the blade's
-     * stroke, from where the art's slash starts to where the tip stops (measured on the tip in the game, the swing
-     * played through), which the slash's trails follow ({@link #slash}).
+     * A blow of the blade: its take, played once, and what happens when on it.
+     *
+     * @param blendIn how fast it comes in: a blow of the string starts in the pose the one before it ends in
+     * @param cuts    when the blade goes through what it meets, each of them once a body
+     * @param cancel  from where the next blow, waiting, goes on
+     * @param walk    from where the movement keys, held, end it: later than the next blow, so the string is not walked
+     *                out of between two presses
+     * @param next    when a press is the next blow; after it, the string starts over
+     * @param stroke  when the blade is swung, from drawn back to through, which its slash follows
+     * @param steps   until where it has gone its way ({@link BladeAim.Step})
      */
     record Swing(
+            String name,
             String clip,
             float length,
             float blendIn,
-            float cutFrom,
-            float cutTo,
-            float cancelAt,
-            float nextTo,
-            float slashFrom,
-            float slashTo) {}
+            List<Span> cuts,
+            float cancel,
+            float walk,
+            Span next,
+            Span stroke,
+            float steps) {
+
+        float cutsFrom() {
+            return cuts.getFirst().from();
+        }
+    }
 
     /**
-     * What a blow does to whoever it lands on.
+     * What a blow does to whoever it lands on, and what it feels like.
      *
      * @param stagger seconds
      * @param poise   how much of theirs it wears
+     * @param hold    seconds the blade is held in what it strikes
+     * @param shake   how hard the view is jolted
      */
-    private record Blow(String effect, float damage, float stagger, float poise) {}
+    private record Blow(
+            String effect, float damage, float stagger, float poise, float hold, float shake, String swings, String hits) {}
 
-    static final Swing CLEAVE = new Swing("zj_light_1", 2.55f, 0.08f, 0.76f, 1.04f, 1.16f, 1.45f, 0.60f, 1.12f);
-    /** Its stroke goes on past the cut, the blade brought down from over the head to the ground. */
-    static final Swing REVERSE = new Swing("zj_light_2", 1.85f, 0.25f, 0.46f, 0.70f, 0.95f, 1.20f, 0.34f, 1.15f);
-    /** The finisher: no next; its "cancel point" is its recovery, from where another move may cut it. */
-    static final Swing CRASH = new Swing("zj_chain_3", 3.3f, 0.2f, 1.46f, 1.68f, 2.49f, 0f, 1.25f, 1.68f);
+    static final Swing REND = new Swing(BladeMoves.REND, "zj_rend", 1.30f, 0.07f,
+            List.of(new Span(0.17f, 0.30f)), 0.40f, 0.54f, new Span(0.05f, 0.72f), new Span(0.15f, 0.32f), 0.36f);
+    static final Swing REVERSE = new Swing(BladeMoves.REVERSE, "zj_reverse", 1.10f, 0.06f,
+            List.of(new Span(0.155f, 0.29f)), 0.39f, 0.53f, new Span(0.05f, 0.70f), new Span(0.13f, 0.31f), 0.36f);
+    /** Twice round: the blade ahead in each. */
+    static final Swing WHIRL = new Swing(BladeMoves.WHIRL, "zj_whirl", 1.25f, 0.06f,
+            List.of(new Span(0.15f, 0.31f), new Span(0.41f, 0.57f)), 0.66f, 0.82f, new Span(0.20f, 0.95f),
+            new Span(0.12f, 0.57f), 0.50f);
+    static final Swing CRASH = new Swing(BladeMoves.CRASH, "zj_crash", 1.65f, 0.07f,
+            List.of(new Span(0.375f, 0.48f)), 0.86f, 1.02f, new Span(0.30f, 1.40f), new Span(0.355f, 0.48f), 0.47f);
+    static final Swing LUNGE = new Swing(BladeMoves.LUNGE, "zj_lunge", 1.15f, 0.06f,
+            List.of(new Span(0.14f, 0.29f)), 0.42f, 0.56f, new Span(0.05f, 0.75f), new Span(0.12f, 0.30f), 0.34f);
+    static final Swing AIR = new Swing(BladeMoves.AIR, "zj_air", 0.70f, 0.06f,
+            List.of(new Span(0.165f, 0.29f)), 0.42f, 0.50f, new Span(0.05f, 0.70f), new Span(0.16f, 0.29f), 0f);
+    static final Swing RIPOSTE = new Swing(BladeMoves.RIPOSTE, "zj_riposte", 1.35f, 0.04f,
+            List.of(new Span(0.185f, 0.29f)), 0.62f, 0.78f, new Span(0.10f, 1.10f), new Span(0.17f, 0.29f), 0.33f);
+    static final Swing DROP = new Swing(BladeMoves.DROP, "zj_release", 1.45f, 0.06f,
+            List.of(new Span(0.26f, 0.36f)), 0.74f, 0.90f, new Span(0.20f, 1.25f), new Span(0.235f, 0.35f), 0.36f);
+    static final Swing FULL_DROP = new Swing(BladeMoves.FULL_DROP, DROP.clip(), DROP.length(), DROP.blendIn(),
+            DROP.cuts(), DROP.cancel(), DROP.walk(), DROP.next(), DROP.stroke(), DROP.steps());
 
-    static final Swing RELEASE = new Swing("zj_release", 2.15f, 0.15f, 0.31f, 0.53f, 1.34f, 0f, 0f, 0.53f);
+    /** When the blade of a drop, and of the crash, is in the ground. */
+    static final float DROP_LANDS = 0.345f;
+
+    static final float CRASH_LANDS = 0.475f;
 
     /** The blend out of a swing: its recovery comes back to the stance over it. */
-    static final float SWING_BLEND_OUT = 0.3f;
+    static final float SWING_BLEND_OUT = 0.22f;
+    /** After its cancel point, so that a blow waiting for that goes first. */
+    private static final float GUARD_AGAIN_AFTER = 0.05f;
 
     static final String CHARGE_CLIP = "zj_charge";
     static final String CHARGE_HOLD_CLIP = "zj_charge_hold";
-    public static final float CHARGE_WINDUP = 1.5f;
+    /** Drawn back; the drop starts in this pose, so one let go before it is waits for it. */
+    public static final float CHARGE_WINDUP = 0.50f;
+
     static final float CHARGE_HOLD = 1.2f;
-    static final float CHARGE_BLEND_IN = 0.12f;
+    static final float CHARGE_BLEND_IN = 0.10f;
+    /** Degrees a second the charging body turns after the view. */
+    static final float CHARGE_TURN_RATE = 540f;
 
     static final String DASH_CLIP = "zj_dash";
-    /** The take's length; the dash plays it at {@link #DASH_RATE}, so it lasts this over the rate. */
-    static final float DASH_LENGTH = 1.05f;
-    /**
-     * The take played faster than made: at its own pace the dash read as slow. Every time of the dash below is the
-     * montage's, the take's moments over this.
-     */
-    public static final float DASH_RATE = 1.3f;
+    static final float DASH_LENGTH = 0.62f;
+    static final float DASH_BLEND_IN = 0.04f;
+    static final float DASH_BLEND_OUT = 0.15f;
+    /** Out of reach of blows from its start, for as long as it goes fast. */
+    public static final float DASH_UNTOUCHABLE_TO = 0.28f;
+    /** From here on an attack, the guard or another dash may cut the dash: it has all but stopped. */
+    public static final float DASH_CUT_FROM = 0.34f;
+    /** And moving goes on from it. */
+    private static final float DASH_WALK_FROM = 0.44f;
+    /** Until here the body turns to the way the keys are held: a tick turns it all the way round, another is to spare. */
+    public static final float DASH_TURN_UNTIL = 0.10f;
 
-    /** How many times as far as the take the dash goes: it has a dragon's blows to get clear of. */
-    public static final float DASH_STRIDE = 2.2f;
+    public static final float DASH_TURN_RATE = 3600f;
 
-    static final float DASH_BLEND_IN = 0.05f;
-    static final float DASH_BLEND_OUT = 0.2f;
-    /** Out of reach of blows from the take's 0.1 s, for four ticks as at its own pace: ticks 2 to 5. */
-    public static final float DASH_UNTOUCHABLE_FROM = 0.10f / DASH_RATE;
-
-    public static final float DASH_UNTOUCHABLE_TO = DASH_UNTOUCHABLE_FROM + 0.20f;
-    /** From here on an attack, the guard or another dash may cut the dash: the take's 0.55 s, tick 9. */
-    public static final float DASH_CUT_FROM = 0.55f / DASH_RATE;
-    /**
-     * Until here the body turns to the way the keys are held, at {@link #DASH_TURN_RATE}; after it, held. The take
-     * stands still until its 0.167 s (0.128 s here) and is slow for a little after, so a turn of up to 180° is
-     * through before the dash has gone anywhere much. A tick longer than a half turn takes: shut at its fourth tick, a
-     * dash back went off at 135°.
-     */
-    public static final float DASH_TURN_UNTIL = 0.25f;
-    /** Degrees a second: a quarter turn in a tenth of a second, a half one in a fifth. */
-    public static final float DASH_TURN_RATE = 900f;
-
-    static final String[] GUARD_CLIPS = {"zj_guard_in", "zj_guard", "zj_guard_hit", "zj_guard_out"};
-    static final float GUARD_IN = 0.85f;
-    /**
-     * The raise played faster than the take: as made, the blade first draws back and is up only at 0.7 s (measured on
-     * the take); at this rate, a third of a second sooner.
-     */
-    static final float GUARD_RAISE_RATE = 1.5f;
-
+    static final float GUARD_IN = 0.20f;
     static final float GUARD_LOOP = 2.4f;
-    static final float GUARD_HIT = 0.8f;
-    static final float GUARD_OUT = 1.0f;
-    static final float GUARD_BLEND_IN = 0.1f;
-    static final float GUARD_BLEND_OUT = 0.25f;
-    /** Degrees a second the guarding body turns after the view. */
-    static final float GUARD_TURN_RATE = 540f;
-
+    static final float GUARD_HIT = 0.50f;
+    static final float PARRY = 0.42f;
+    static final float GUARD_OUT = 0.30f;
+    /** Into a parry the guard goes on parrying for this long: a beast's second claw comes right after its first. */
+    static final float PARRY_AGAIN = 0.25f;
     /**
-     * The body's own turn toward the keys before a swing cuts, degrees a second: twice the walk's ({@link
-     * BladeAssets#TURNING_RATE}), a swing being aimed.
+     * How far inside its section whatever belongs to its start begins: what sits on the boundary itself is crossed at the
+     * end of the section before it as well, each time round.
      */
-    static final float SWING_TURN_RATE = 360f;
+    private static final float INSIDE = 0.005f;
+
+    static final float GUARD_BLEND_IN = 0.05f;
+    static final float GUARD_BLEND_OUT = 0.15f;
+    /** Degrees a second the guarding body turns after the view. */
+    static final float GUARD_TURN_RATE = 720f;
+
+    static final String DRAW_CLIP = "zj_draw";
+    static final float DRAW = 0.55f;
+
+    /** Degrees a second a blow turns to where it is aimed, before it cuts: half round in under a sixth of a second. */
+    static final float AIM_TURN_RATE = 1150f;
 
     // ---- the keys
 
@@ -275,8 +301,6 @@ public final class BladeMoveAssets {
     public static final String GUARD_KEY = "key.mouse.right";
     /** Left Alt, which Minecraft leaves free. */
     public static final String DODGE_KEY = "key.keyboard.left.alt";
-    /** Where a tap ends and a hold begins. */
-    public static final float HOLD_SECONDS = 0.3f;
     /** Over the player's own controls, which keep the walk, the jump, the sprint and the sneak. */
     static final int KEYS_PRIORITY = 10;
 
@@ -297,29 +321,41 @@ public final class BladeMoveAssets {
         expect(BladeMoves.STAMINA_SET, write("ability/stamina.es_attribute_set.nbt", AttributeSetCodec.TYPE,
                 AttributeSetCodec.write(stamina())));
 
-        montage(BladeMoves.CLEAVE_MONTAGE, "zuijin_cleave", swing(clips, blade, "zuijin_cleave", CLEAVE, new Blow(damage,
-                BladeMoves.CLEAVE_DAMAGE, BladeMoves.CLEAVE_STAGGER, BladeMoves.CLEAVE_POISE)));
-        montage(BladeMoves.REVERSE_MONTAGE, "zuijin_reverse", swing(clips, blade, "zuijin_reverse", REVERSE,
-                new Blow(damage, BladeMoves.REVERSE_DAMAGE, BladeMoves.REVERSE_STAGGER, BladeMoves.REVERSE_POISE)));
-        montage(BladeMoves.CRASH_MONTAGE, "zuijin_crash", swing(clips, blade, "zuijin_crash", CRASH, new Blow(heavy,
-                BladeMoves.CRASH_DAMAGE, BladeMoves.CRASH_STAGGER, BladeMoves.CRASH_POISE)));
-        montage(BladeMoves.CHARGE_MONTAGE, "zuijin_charge", charge(clips, blade));
-        montage(BladeMoves.RELEASE_MONTAGE, "zuijin_release", release(clips, blade, false));
-        montage(BladeMoves.FULL_RELEASE_MONTAGE, "zuijin_release_full", release(clips, blade, true));
+        blow(clips, blade, REND, new Blow(damage, BladeMoves.REND_DAMAGE, BladeMoves.STAGGER,
+                BladeMoves.REND_POISE, 0.05f, 0.6f, "swing_light", "hit"));
+        blow(clips, blade, REVERSE, new Blow(damage, BladeMoves.REVERSE_DAMAGE, BladeMoves.STAGGER,
+                BladeMoves.REVERSE_POISE, 0.05f, 0.6f, "swing_wide", "hit"));
+        blow(clips, blade, WHIRL, new Blow(damage, BladeMoves.WHIRL_DAMAGE, BladeMoves.STAGGER,
+                BladeMoves.WHIRL_POISE, 0.04f, 0.6f, "swing_spin", "hit"));
+        blow(clips, blade, CRASH, new Blow(heavy, BladeMoves.CRASH_DAMAGE, BladeMoves.HEAVY_STAGGER,
+                BladeMoves.CRASH_POISE, 0.10f, 1.4f, "swing_heavy", "hit_heavy"));
+        blow(clips, blade, LUNGE, new Blow(damage, BladeMoves.LUNGE_DAMAGE, BladeMoves.STAGGER,
+                BladeMoves.LUNGE_POISE, 0.07f, 0.9f, "swing_wide", "hit"));
+        blow(clips, blade, AIR, new Blow(damage, BladeMoves.AIR_DAMAGE, BladeMoves.STAGGER,
+                BladeMoves.AIR_POISE, 0.06f, 0.8f, "swing_light", "hit"));
+        blow(clips, blade, RIPOSTE, new Blow(heavy, BladeMoves.RIPOSTE_DAMAGE, BladeMoves.HEAVY_STAGGER,
+                BladeMoves.RIPOSTE_POISE, 0.12f, 1.7f, "riposte", "hit_heavy"));
+        blow(clips, blade, DROP, new Blow(heavy, BladeMoves.DROP_DAMAGE, BladeMoves.HEAVY_STAGGER,
+                BladeMoves.DROP_POISE, 0.10f, 1.4f, "release", "hit_heavy"));
+        blow(clips, blade, FULL_DROP, new Blow(heavy, BladeMoves.FULL_DROP_DAMAGE, BladeMoves.HEAVY_STAGGER,
+                BladeMoves.FULL_DROP_POISE, 0.14f, 2.2f, "release", "hit_heavy"));
+        montage(BladeMoves.montage(BladeMoves.CHARGE), "zuijin_charge", charge(clips, blade));
+        montage(BladeMoves.montage(BladeMoves.CHARGED), "zuijin_charged", charged(clips, blade));
         rift(underfoot);
         montage(BladeMoves.GUARD_MONTAGE, "zuijin_guard", guard(clips));
         montage(BladeMoves.DASH_MONTAGE, "zuijin_dash", dash(clips));
+        montage(BladeMoves.DRAW_MONTAGE, "zuijin_draw", draw(clips));
         montage(BladeFinish.STRIKER_MONTAGE, "zuijin_finish", finish(clips, blade));
         expect(BladeMoves.MOVES_GRAPH, write("ability/zuijin_moves.es_combo_graph.nbt", ComboGraphCodec.TYPE,
-                ComboGraphCodec.write(string())));
+                ComboGraphCodec.write(graph())));
 
         String keys = keys();
         List<AbilitySetDef.Entry> abilities = List.of(
                 new AbilitySetDef.Entry(BladeMoves.MOVES, BladeMoves.ATTACK_INPUT),
-                new AbilitySetDef.Entry(BladeMoves.CHARGE, BladeMoves.CHARGE_INPUT),
                 new AbilitySetDef.Entry(BladeMoves.GUARD, BladeMoves.GUARD_INPUT),
                 new AbilitySetDef.Entry(BladeMoves.GUARD_HIT),
                 new AbilitySetDef.Entry(BladeMoves.DODGE, BladeMoves.DODGE_INPUT),
+                new AbilitySetDef.Entry(BladeMoves.DRAW),
                 new AbilitySetDef.Entry(BladeFinish.ID));
         return new Built(keys, abilities);
     }
@@ -392,6 +428,7 @@ public final class BladeMoveAssets {
     private static final int TURNS = 3;
     private static final int STATES = 4;
     private static final int FX = 5;
+    private static final int SOUNDS = 6;
 
     /** Builds notify events, numbered in order. */
     private static final class Notifies {
@@ -406,56 +443,110 @@ public final class BladeMoveAssets {
         }
     }
 
-    /** A swing of the string, or the crash that ends it: one take, played once. */
-    private static Timeline swing(Map<String, String> clips, Matrix4f blade, String name, Swing swing, Blow blow) {
+    /** The combo windows: a press for the next blow, the button still down for the charge, and long enough for a full one. */
+    static final String NEXT = "next";
+
+    static final String HOLD = "hold";
+    static final String FULL = "full";
+    /** How long each of the last two is open: more than a tick, which is how often a held button is looked at. */
+    private static final float HELD_WINDOW = 0.12f;
+
+    /**
+     * A blow. Before the blade goes through, a dash or the guard cuts it as at any time after; while it does, only the
+     * guard. The button still down as the next blow could go on, it is a charge.
+     */
+    private static void blow(Map<String, String> clips, Matrix4f blade, Swing swing, Blow blow) {
+        String name = "zuijin_" + swing.name();
         Notifies notifies = new Notifies();
-        AttackNotify cut = attack(blade, name);
-        cut.actions()
-                .effect(blow.effect())
-                .setByCaller(EsGameplayTags.DATA_DAMAGE, blow.damage())
-                .effect(StandardEffects.STAGGER)
-                .setByCaller(EsGameplayTags.DATA_DURATION, blow.stagger())
-                .effect(StandardEffects.POISE_DAMAGE)
-                .setByCaller(EsGameplayTags.DATA_POISE_DAMAGE, blow.poise());
-        notifies.state(swing.cutFrom(), swing.cutTo(), ATTACKS, cut);
-        boolean finisher = swing.nextTo() <= 0f;
-        if (!finisher) {
-            notifies.state(swing.cutFrom(), swing.nextTo(), COMBO, ComboWindowNotify.named(NEXT));
-            notifies.instant(swing.cancelAt(), COMBO, new ComboCancelPointNotify());
+        float cutFrom = 0f;
+        for (Span cut : swing.cuts()) {
+            AttackNotify attack = attack(blade, name);
+            attack.actions()
+                    .effect(blow.effect())
+                    .setByCaller(EsGameplayTags.DATA_DAMAGE, blow.damage())
+                    .effect(StandardEffects.STAGGER)
+                    .setByCaller(EsGameplayTags.DATA_DURATION, blow.stagger())
+                    .effect(StandardEffects.POISE_DAMAGE)
+                    .setByCaller(EsGameplayTags.DATA_POISE_DAMAGE, blow.poise());
+            // before the window it listens to: one opened on a body already touching the blade strikes it at once
+            notifies.state(cut.from(), cut.to() + 0.02f, ATTACKS,
+                    new ImpactNotify(blow.hold(), blow.shake(), sound(blow.hits())));
+            notifies.state(cut.from(), cut.to(), ATTACKS, attack);
+            notifies.state(cutFrom, cut.from(), CUTS, cutBy(EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_BLOCK));
+            notifies.state(cut.from(), cut.to(), CUTS, cutBy(EsGameplayTags.ABILITY_BLOCK));
+            cutFrom = cut.to();
         }
-        guardCutsAll(notifies, swing.cancelAt());
-        notifies.state(swing.cancelAt(), swing.length(), CUTS, new InterruptWindowNotify(List.of(
-                EsGameplayTags.ABILITY_DODGE.name(),
-                EsGameplayTags.ABILITY_BLOCK.name(),
-                EsGameplayTags.ABILITY_ATTACK_HEAVY.name())));
-        notifies.state(0f, swing.cancelAt(), CUTS, lock());
-        turns(notifies, swing);
-        notifies.state(swing.slashFrom(), swing.slashTo(), FX, slash(blade, swing.slashFrom(), swing.slashTo()));
-        return once(clips, swing, notifies);
+        notifies.state(cutFrom, swing.length(), CUTS, cutBy(EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_BLOCK));
+        notifies.state(0f, swing.walk(), CUTS, jumpAndCrouch(true));
+
+        notifies.state(swing.next().from(), swing.next().to(), COMBO, ComboWindowNotify.named(NEXT));
+        notifies.instant(swing.cancel(), COMBO, new ComboCancelPointNotify());
+        notifies.state(swing.cancel() - 0.02f, swing.cancel() - 0.02f + HELD_WINDOW, COMBO,
+                ComboWindowNotify.named(HOLD));
+        notifies.instant(swing.cancel() + GUARD_AGAIN_AFTER, COMBO, new MontageNotify(BladeMoves.GUARD_NOTIFY));
+
+        notifies.state(0f, swing.cutsFrom(), TURNS,
+                new TurnWindowNotify(TurnMode.WARP_TARGET, AIM_TURN_RATE).setWarpTarget(BladeAim.AIM));
+        notifies.state(swing.cutsFrom(), swing.length(), TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
+        String take = rooted(clips, swing.clip(), swing.length());
+        BladeAim.Step step = BladeMoves.STEPS.get(swing.name());
+        if (swing.steps() > 0f) {
+            float way = way(take, swing.steps());
+            if (Math.abs(way - step.way()) > 0.06f) {
+                throw new IllegalStateException(swing.clip() + " goes " + way + " by " + swing.steps() + " s, and "
+                        + swing.name() + " is said to go " + step.way() + " (BladeMoves.STEPS)");
+            }
+            notifies.state(0f, swing.steps(), TURNS, new MotionWarpNotify(BladeAim.REACH).setWarpRotation(false));
+        }
+
+        notifies.state(swing.stroke().from(), swing.stroke().to(), FX,
+                slash(blade, swing.stroke().from(), swing.stroke().to(), blow.hold()));
+        notifies.instant(Math.max(0f, swing.stroke().from() - 0.03f), SOUNDS, new PlaySoundNotify(sound(blow.swings())));
+        switch (swing.name()) {
+            case BladeMoves.CRASH -> lands(notifies, CRASH_LANDS, 0.8f);
+            case BladeMoves.RIPOSTE -> lands(notifies, swing.cuts().getFirst().to(), 0.6f);
+            case BladeMoves.DROP, BladeMoves.FULL_DROP -> {
+                PlayPhotonFxNotify burst = bladeFx(blade, "charge_release");
+                burst.setAttached(false);
+                notifies.instant(0f, FX, burst);
+                notifies.instant(0f, FX, groundFx("charge_release_ground", new Vector3f()));
+                boolean full = swing.name().equals(BladeMoves.FULL_DROP);
+                lands(notifies, DROP_LANDS, full ? 2f : 1f);
+                if (full) {
+                    notifies.instant(DROP_LANDS, FX, groundFx(RIFT_FX, new Vector3f(BladeMoves.RIFT_AT)));
+                    notifies.instant(DROP_LANDS, CUTS, new MontageNotify(BladeMoves.RIFT_NOTIFY));
+                    notifies.instant(DROP_LANDS, SOUNDS, new PlaySoundNotify(sound("rift")));
+                }
+            }
+            default -> {}
+        }
+        montage(BladeMoves.montage(swing.name()), name, new Timeline(
+                PlayerAnimLayers.SLOT_FULL_BODY,
+                List.of(new MontageSegment(take, 0f, 0f, swing.length(), 1f, 1)),
+                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
+                swing.blendIn(),
+                SWING_BLEND_OUT,
+                notifies.events));
     }
 
-    /**
-     * The guard cuts a move from its first frame: up to its cancel point only the guard, from there what its recovery
-     * lets in (which lists the guard too).
-     */
-    private static void guardCutsAll(Notifies notifies, float cancelAt) {
-        notifies.state(0f, cancelAt, CUTS, new InterruptWindowNotify(List.of(EsGameplayTags.ABILITY_BLOCK.name())));
+    /** The blade in the ground: heard, and felt by whoever stands near. */
+    private static void lands(Notifies notifies, float at, float shake) {
+        notifies.instant(at, SOUNDS, new PlaySoundNotify(sound("slam")));
+        notifies.instant(at, SOUNDS, new JoltNotify(shake));
     }
 
-    /**
-     * {@code lands}, measured from where the move started, from where the body is at {@code at}: the take's travel so
-     * far taken off, along the ground.
-     */
-    private static Vector3f landsFrom(Map<String, String> clips, Swing swing, float at, Vector3f lands) {
-        Clip take = AssetLookup.findByRef(ClipResource.INSTANCE, clip(clips, swing.clip(), swing.length()));
-        Vector3f travel = take.rootMotion() == null
-                ? new Vector3f()
-                : take.rootMotion().deltaBetween(0f, at, false, new Vector3f());
-        if (travel.z > 0.01f || -travel.z > -lands.z) {
-            throw new IllegalStateException(swing.clip() + " travels " + travel + " by " + at
-                    + " s: not forward, or past where its blade lands");
-        }
-        return new Vector3f(lands.x - travel.x, lands.y, lands.z - travel.z);
+    private static String sound(String name) {
+        return NS + ":blade." + name;
+    }
+
+    private static InterruptWindowNotify cutBy(GameplayTag... abilities) {
+        return new InterruptWindowNotify(Stream.of(abilities).map(GameplayTag::name).toList());
+    }
+
+    /** How far {@code take} goes along the ground by {@code at}, ahead of where it starts. */
+    private static float way(String take, float at) {
+        Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, take);
+        return -clip.rootMotion().deltaBetween(0f, at, false, new Vector3f()).z;
     }
 
     /**
@@ -465,137 +556,67 @@ public final class BladeMoveAssets {
      * on every import), hence the copy.
      */
     private static String rooted(Map<String, String> clips, String name, float length) {
-        return rooted(clips, name, length, 1f);
-    }
-
-    /** {@code stride} times as far as the take goes along the ground. */
-    private static String rooted(Map<String, String> clips, String name, float length, float stride) {
         Clip take = AssetLookup.findByRef(ClipResource.INSTANCE, clip(clips, name, length));
-        if (stride != 1f) {
-            Track[] tracks = new Track[take.trackCount()];
-            for (int i = 0; i < tracks.length; i++) {
-                tracks[i] = take.track(i);
-            }
-            take = take.withTracks(tracks, take.duration(), lengthened(take.rootMotion(), stride));
-        }
         return write("anim/clips/" + name + "." + ClipResource.INSTANCE.getName() + ".nbt",
                 ClipResource.INSTANCE.getName(), ClipCodec.write(take.withRootMotionEnabled(true)));
     }
 
-    private static RootMotionTrack lengthened(RootMotionTrack way, float stride) {
-        Track place = way.position();
-        if (place.interp() == Interpolation.CUBIC) {
-            throw new IllegalStateException("a take's way with tangents: they would have to be lengthened too");
-        }
-        float[] xyz = place.copyValues();
-        for (int i = 3; i < xyz.length; i++) {
-            if (i % 3 != 1) {
-                xyz[i] = xyz[i % 3] + (xyz[i] - xyz[i % 3]) * stride;
-            }
-        }
-        return new RootMotionTrack(
-                new Track(place.jointName(), place.path(), place.interp(), place.copyTimes(), xyz),
-                way.rotation(),
-                way.duration());
-    }
-
-    /** The combo window every link of the string opens in. */
-    static final String NEXT = "next";
-
-    /** Toward the keys before the cut, at the blade's rate; held from the cut on. */
-    private static void turns(Notifies notifies, Swing swing) {
-        notifies.state(0f, swing.cutFrom(), TURNS, new TurnWindowNotify(TurnMode.MOVEMENT, SWING_TURN_RATE));
-        notifies.state(swing.cutFrom(), swing.length(), TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
-    }
-
     /**
-     * Jumping and crouching held up to a move's cancel point; moving after it walks out of the move. The walk is not
-     * held: the move's travel carries the body whatever the keys ask, and the keys still turn it ({@link #turns}).
+     * Jumping and crouching held; {@code walksOut}, moving once it is over ends the move. The walk is not held: the
+     * move's travel carries the body whatever the keys ask.
      */
-    private static InputLockWindowNotify lock() {
-        return jumpAndCrouch(true);
-    }
-
-    /** Jumping and crouching held; {@code walksOut}, moving once it is over ends the move. */
     private static InputLockWindowNotify jumpAndCrouch(boolean walksOut) {
         return new InputLockWindowNotify(List.of(CharacterIntentBlock.JUMP, CharacterIntentBlock.CROUCH), walksOut);
     }
 
-    private static Timeline once(Map<String, String> clips, Swing swing, Notifies notifies) {
-        return new Timeline(
-                PlayerAnimLayers.SLOT_FULL_BODY,
-                List.of(new MontageSegment(rooted(clips, swing.clip(), swing.length()), 0f, 0f, swing.length(), 1f, 1)),
-                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
-                swing.blendIn(),
-                SWING_BLEND_OUT,
-                notifies.events);
-    }
-
     /**
-     * The charge: its wind-up, then its hold looping until the key is let go. The wind-up's FX, on the blade and on the
-     * ground, stop as it ends. The hold's are one burst each (the art's), so each lap of the hold makes them again, a
-     * tick into it: on its start they would also come with a drop that takes over just as the wind-up ends.
+     * The charge: drawn back, then held for as long as the button is down, until it is a full one ({@link #charged}).
+     * Let go, the drop goes from the end of the wind-up on. Nothing in it says what may cut it: anything may.
      */
     private static Timeline charge(Map<String, String> clips, Matrix4f blade) {
         float held = CHARGE_WINDUP + CHARGE_HOLD;
         Notifies notifies = new Notifies();
-        notifies.state(0f, held, STATES, new TagWindowNotify(EsGameplayTags.STATE_CHARGING));
-        notifies.state(0f, held, TURNS, new TurnWindowNotify(TurnMode.MOVEMENT, SWING_TURN_RATE));
-        notifies.state(0f, held, CUTS, jumpAndCrouch(false));
-        notifies.state(0f, CHARGE_WINDUP, FX, timedBladeFx(blade, "charge"));
-        notifies.state(0f, CHARGE_WINDUP, FX, timedGroundFx("charge_ground"));
-        float lap = CHARGE_WINDUP + ONE_TICK;
-        notifies.instant(lap, FX, bladeFx(blade, "charge_hold"));
-        notifies.instant(lap, FX, followingGroundFx("charge_hold_ground"));
+        notifies.instant(CHARGE_WINDUP - 0.05f, COMBO, new ComboCancelPointNotify());
+        notifies.state(BladeMoves.FULL_CHARGE_SECONDS, BladeMoves.FULL_CHARGE_SECONDS + HELD_WINDOW, COMBO,
+                ComboWindowNotify.named(FULL));
+        charging(notifies, held);
+        notifies.state(0f, BladeMoves.FULL_CHARGE_SECONDS, FX, timedBladeFx(blade, "charge"));
+        notifies.state(0f, BladeMoves.FULL_CHARGE_SECONDS, FX, timedGroundFx("charge_ground"));
+        notifies.instant(0f, SOUNDS, new PlaySoundNotify(sound("charge")));
         return new Timeline(
                 PlayerAnimLayers.SLOT_FULL_BODY,
                 List.of(
                         new MontageSegment(rooted(clips, CHARGE_CLIP, CHARGE_WINDUP), 0f, 0f, CHARGE_WINDUP, 1f, 1),
                         new MontageSegment(
                                 rooted(clips, CHARGE_HOLD_CLIP, CHARGE_HOLD), CHARGE_WINDUP, 0f, CHARGE_HOLD, 1f, 1)),
-                List.of(
-                        new MontageSection(BladeMoves.CHARGE_WINDUP, 0f, BladeMoves.CHARGE_HOLD),
-                        new MontageSection(BladeMoves.CHARGE_HOLD, CHARGE_WINDUP, BladeMoves.CHARGE_HOLD)),
+                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
                 CHARGE_BLEND_IN,
                 SWING_BLEND_OUT,
                 notifies.events);
     }
 
-    /**
-     * The moon drop: its window tells the charge each body it struck, which puts the blow on as hard as the charge was
-     * long; the window itself carries no number. Charged in full ({@code full}), it splits the ground as the blade
-     * lands: the crack's FX, and the notify the server raises the crack's hurting parts at ({@link #rift}), both at
-     * {@link BladeMoves#RIFT_AT}.
-     */
-    private static Timeline release(Map<String, String> clips, Matrix4f blade, boolean full) {
+    /** The charge full, told by a flash as it is, and held on: the hold's FX are one burst each, made again every lap. */
+    private static Timeline charged(Map<String, String> clips, Matrix4f blade) {
         Notifies notifies = new Notifies();
-        AttackNotify cut = attack(blade, full ? "zuijin_release_full" : "zuijin_release");
-        cut.actions().eventToInstigator(BladeMoves.RELEASE_STRUCK);
-        notifies.state(RELEASE.cutFrom(), RELEASE.cutTo(), ATTACKS, cut);
-        guardCutsAll(notifies, RELEASE.cancelAt());
-        notifies.state(RELEASE.cancelAt(), RELEASE.length(), CUTS, new InterruptWindowNotify(List.of(
-                EsGameplayTags.ABILITY_DODGE.name(),
-                EsGameplayTags.ABILITY_BLOCK.name(),
-                EsGameplayTags.ABILITY_ATTACK.name())));
-        notifies.state(0f, RELEASE.cancelAt(), CUTS, lock());
-        notifies.state(0f, RELEASE.length(), TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
-        notifies.state(RELEASE.slashFrom(), RELEASE.slashTo(), FX,
-                slash(blade, RELEASE.slashFrom(), RELEASE.slashTo()));
-        PlayPhotonFxNotify burst = bladeFx(blade, "charge_release");
-        burst.setAttached(false);
-        notifies.instant(0f, FX, burst);
-        notifies.instant(0f, FX, groundFx("charge_release_ground", new Vector3f()));
-        if (full) {
-            float lands = RELEASE.cutTo() - 0.02f;
-            Vector3f at = landsFrom(clips, RELEASE, lands, RELEASE_LANDS);
-            if (at.distance(new Vector3f(BladeMoves.RIFT_AT)) > 0.01f) {
-                throw new IllegalStateException("the drop's blade lands at " + at + " in the body's space, but the"
-                        + " crack is raised at " + BladeMoves.RIFT_AT + " (BladeMoves.RIFT_AT)");
-            }
-            notifies.instant(lands, FX, groundFx(RIFT_FX, at));
-            notifies.instant(lands, CUTS, new MontageNotify(BladeMoves.RIFT_NOTIFY));
-        }
-        return once(clips, RELEASE, notifies);
+        charging(notifies, CHARGE_HOLD);
+        notifies.instant(0f, FX, bladeFx(blade, "charge_hold"));
+        notifies.instant(0f, FX, followingGroundFx("charge_hold_ground"));
+        notifies.instant(0f, SOUNDS, new PlaySoundNotify(sound("charge_full")));
+        return new Timeline(
+                PlayerAnimLayers.SLOT_FULL_BODY,
+                List.of(new MontageSegment(
+                        rooted(clips, CHARGE_HOLD_CLIP, CHARGE_HOLD), 0f, 0f, CHARGE_HOLD, 1f, 1)),
+                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f, Montage.DEFAULT_SECTION)),
+                CHARGE_BLEND_IN,
+                SWING_BLEND_OUT,
+                notifies.events);
+    }
+
+    /** What every part of a charge is: turned after the view, and neither jumped nor crouched out of. */
+    private static void charging(Notifies notifies, float until) {
+        notifies.state(0f, until, STATES, new TagWindowNotify(EsGameplayTags.STATE_CHARGING));
+        notifies.state(0f, until, TURNS, new TurnWindowNotify(TurnMode.CONTROL_ROTATION, CHARGE_TURN_RATE));
+        notifies.state(0f, until, CUTS, jumpAndCrouch(false));
     }
 
     /** The crack's FX: the art's sunder, which runs out along the ground and fades back from where it started. */
@@ -650,33 +671,47 @@ public final class BladeMoveAssets {
 
     /**
      * The guard on the upper body, over whatever the legs do: raised, then held in its loop until let go; a blow taken
-     * plays its hit and goes back to the loop ({@link BladeMoves#GUARD_HIT}). Raising it opens the parry, and it blocks
-     * until it is lowered. The body turns after the view, so walking back keeps its front to what it guards against.
+     * plays its hit and goes back to the loop, one parried its own ({@link BladeMoves#GUARD_HIT}), with the riposte
+     * open for as long. Raising it opens the parry, and it blocks until it is lowered. The body turns after the view,
+     * so walking back keeps its front to what it guards against.
      */
     private static Timeline guard(Map<String, String> clips) {
-        float loop = GUARD_IN / GUARD_RAISE_RATE;
+        float loop = GUARD_IN;
         float hit = loop + GUARD_LOOP;
-        float out = hit + GUARD_HIT;
+        float parry = hit + GUARD_HIT;
+        float out = parry + BladeMoves.RIPOSTE_SECONDS;
+        float ends = out + GUARD_OUT;
         Notifies notifies = new Notifies();
-        notifies.state(0f, BladeMoves.PARRY_SECONDS, STATES,
+        TagWindowNotify parries = new TagWindowNotify(EsGameplayTags.STATE_GUARD_PARRY_WINDOW);
+        notifies.state(0f, BladeMoves.PARRY_SECONDS, STATES, parries);
+        notifies.state(parry + INSIDE, parry + PARRY_AGAIN, STATES,
                 new TagWindowNotify(EsGameplayTags.STATE_GUARD_PARRY_WINDOW));
         notifies.state(0f, out, STATES, new TagWindowNotify(EsGameplayTags.STATE_GUARD_BLOCKING));
         notifies.state(0f, out, TURNS, new TurnWindowNotify(TurnMode.CONTROL_ROTATION, GUARD_TURN_RATE));
-        float[] starts = {0f, loop, hit, out};
-        float[] lengths = {GUARD_IN, GUARD_LOOP, GUARD_HIT, GUARD_OUT};
-        float[] rates = {GUARD_RAISE_RATE, 1f, 1f, 1f};
-        List<MontageSegment> segments = new ArrayList<>();
-        for (int i = 0; i < GUARD_CLIPS.length; i++) {
-            segments.add(new MontageSegment(
-                    clip(clips, GUARD_CLIPS[i], lengths[i]), starts[i], 0f, lengths[i], rates[i], 1));
-        }
+        // raised afresh only once it has done what it does: not while it is raised or held
+        notifies.state(0f, parry, CUTS, cutBy(EsGameplayTags.ABILITY_ATTACK, EsGameplayTags.ABILITY_DODGE));
+        notifies.state(parry + INSIDE, ends, CUTS, cutBy(
+                EsGameplayTags.ABILITY_ATTACK, EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_BLOCK));
+        notifies.instant(0f, SOUNDS, new PlaySoundNotify(sound("guard_up")));
+        notifies.instant(hit + INSIDE, SOUNDS, new PlaySoundNotify(sound("guard_hit")));
+        notifies.instant(hit + INSIDE, SOUNDS, new JoltNotify(0.6f, true));
+        notifies.instant(parry + INSIDE, SOUNDS, new PlaySoundNotify(sound("parry")));
+        String held = clip(clips, "zj_guard", GUARD_LOOP);
+        float heldOn = BladeMoves.RIPOSTE_SECONDS - PARRY;
         return new Timeline(
                 PlayerAnimLayers.SLOT_UPPER_BODY,
-                segments,
+                List.of(
+                        new MontageSegment(clip(clips, "zj_guard_in", GUARD_IN), 0f, 0f, GUARD_IN, 1f, 1),
+                        new MontageSegment(held, loop, 0f, GUARD_LOOP, 1f, 1),
+                        new MontageSegment(clip(clips, "zj_guard_hit", GUARD_HIT), hit, 0f, GUARD_HIT, 1f, 1),
+                        new MontageSegment(clip(clips, "zj_parry", PARRY), parry, 0f, PARRY, 1f, 1),
+                        new MontageSegment(held, parry + PARRY, 0f, heldOn, 1f, 1),
+                        new MontageSegment(clip(clips, "zj_guard_out", GUARD_OUT), out, 0f, GUARD_OUT, 1f, 1)),
                 List.of(
                         new MontageSection(BladeMoves.GUARD_IN, 0f, BladeMoves.GUARD_LOOP),
                         new MontageSection(BladeMoves.GUARD_LOOP, loop, BladeMoves.GUARD_LOOP),
                         new MontageSection(BladeMoves.GUARD_HIT_SECTION, hit, BladeMoves.GUARD_LOOP),
+                        new MontageSection(BladeMoves.GUARD_PARRY, parry, BladeMoves.GUARD_LOOP),
                         new MontageSection(BladeMoves.GUARD_OUT, out, "")),
                 GUARD_BLEND_IN,
                 GUARD_BLEND_OUT,
@@ -684,39 +719,48 @@ public final class BladeMoveAssets {
     }
 
     /**
-     * The dash, forward along the way the body is turned to, the take's travel carrying it: at its start the body turns
-     * to the way the keys are held, quickly but not at once, then holds that way whatever the keys do. Out of reach of
-     * blows at its start; its FX where the art times them, at the feet.
+     * The dash, off at once: the body turned to the way the keys are held as it starts, then held that way whatever
+     * the keys do, the take's travel carrying it. Out of reach of blows while it goes fast; its FX at the feet.
      */
     private static Timeline dash(Map<String, String> clips) {
-        float length = DASH_LENGTH / DASH_RATE;
         Notifies notifies = new Notifies();
-        notifies.state(DASH_UNTOUCHABLE_FROM, DASH_UNTOUCHABLE_TO, STATES,
-                new TagWindowNotify(EsGameplayTags.STATE_INVULNERABLE));
+        notifies.state(0f, DASH_LENGTH, STATES, new TagWindowNotify(BladeMoves.DASHING));
+        notifies.state(0f, DASH_UNTOUCHABLE_TO, STATES, new TagWindowNotify(EsGameplayTags.STATE_INVULNERABLE));
         notifies.state(0f, DASH_TURN_UNTIL, TURNS, new TurnWindowNotify(TurnMode.MOVEMENT, DASH_TURN_RATE));
-        notifies.state(DASH_TURN_UNTIL, length, TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
-        // ability.attack is the charge's ability.attack.heavy as well
-        notifies.state(DASH_CUT_FROM, length, CUTS, new InterruptWindowNotify(List.of(
-                EsGameplayTags.ABILITY_DODGE.name(),
-                EsGameplayTags.ABILITY_BLOCK.name(),
-                EsGameplayTags.ABILITY_ATTACK.name())));
-        // the jump and the crouch held all through: a dash is not walked out of, only cut by a move; the walk is left
-        // free, for the turn at its start and for a dash pressed again in its tail to go the way the keys are held
-        notifies.state(0f, length, CUTS, jumpAndCrouch(false));
-        notifies.instant(0.16f / DASH_RATE, FX, groundFx("dash_launch", new Vector3f()));
-        notifies.instant(0.20f / DASH_RATE, FX, groundFx("dash_ghost", new Vector3f()));
+        notifies.state(DASH_TURN_UNTIL, DASH_LENGTH, TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
+        notifies.state(DASH_CUT_FROM, DASH_LENGTH, CUTS, cutBy(
+                EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_BLOCK, EsGameplayTags.ABILITY_ATTACK));
+        // the walk is left free, for the turn at its start and for a dash pressed again in its tail to go the way the
+        // keys are held; moving as it has stopped goes on from it
+        notifies.state(0f, DASH_WALK_FROM, CUTS, jumpAndCrouch(true));
+        notifies.instant(DASH_CUT_FROM + GUARD_AGAIN_AFTER, COMBO, new MontageNotify(BladeMoves.GUARD_NOTIFY));
+        notifies.instant(0.02f, FX, groundFx("dash_launch", new Vector3f()));
+        notifies.instant(0.06f, FX, groundFx("dash_ghost", new Vector3f()));
         PlayPhotonFxNotify wisp = groundFx("dash_wisp", new Vector3f());
         wisp.setAttached(true);
-        notifies.instant(0.20f / DASH_RATE, FX, wisp);
-        notifies.instant(0.34f / DASH_RATE, FX, groundFx("dash_echo", new Vector3f()));
-        notifies.instant(0.64f / DASH_RATE, FX, groundFx("dash_brake", new Vector3f()));
+        notifies.instant(0.04f, FX, wisp);
+        notifies.instant(0.18f, FX, groundFx("dash_echo", new Vector3f()));
+        notifies.instant(0.37f, FX, groundFx("dash_brake", new Vector3f()));
+        notifies.instant(0f, SOUNDS, new PlaySoundNotify(sound("dash")));
         return new Timeline(
                 PlayerAnimLayers.SLOT_FULL_BODY,
-                List.of(new MontageSegment(
-                        rooted(clips, DASH_CLIP, DASH_LENGTH, DASH_STRIDE), 0f, 0f, DASH_LENGTH, DASH_RATE, 1)),
+                List.of(new MontageSegment(rooted(clips, DASH_CLIP, DASH_LENGTH), 0f, 0f, DASH_LENGTH, 1f, 1)),
                 List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
                 DASH_BLEND_IN,
                 DASH_BLEND_OUT,
+                notifies.events);
+    }
+
+    /** The blade taken out, on the arms, whatever the legs do. */
+    private static Timeline draw(Map<String, String> clips) {
+        Notifies notifies = new Notifies();
+        notifies.instant(0f, SOUNDS, new PlaySoundNotify(sound("equip")));
+        return new Timeline(
+                PlayerAnimLayers.SLOT_UPPER_BODY,
+                List.of(new MontageSegment(clip(clips, DRAW_CLIP, DRAW), 0f, 0f, DRAW, 1f, 1)),
+                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
+                0.05f,
+                GUARD_BLEND_OUT,
                 notifies.events);
     }
 
@@ -736,7 +780,9 @@ public final class BladeMoveAssets {
     /** How slow it goes for the moment the blade is in the neck. */
     private static final float LEAP_SLOWED = 0.3f;
     /** Where the drop's take has the pose the leap lands in, and goes on from. */
-    private static final float LEAP_ENDS_IN_RELEASE = 0.5f;
+    private static final float LEAP_ENDS_IN_DROP = 0.40f;
+    /** How long it gathers itself before the leap: the wind-up and most of the hold. */
+    private static final float GATHERING = 1.5f;
 
     /**
      * Stands and faces it while it is thrown back and goes down, charges the blade, leaps, and cuts: at the moment the
@@ -746,11 +792,11 @@ public final class BladeMoveAssets {
     private static Timeline finish(Map<String, String> clips, Matrix4f blade) {
         float cut = DragonMoveAssets.FINISH_CUT - BladeFinishStage.STRIKER_FROM;
         float leap = cut - LEAP_SLOWS - (LEAP_CUTS - LEAP_SLOWS) / LEAP_SLOWED;
-        float charge = leap - CHARGE_WINDUP;
+        float charge = leap - GATHERING;
         float slows = leap + LEAP_SLOWS;
         float lands = slows + (LEAP_LANDS - LEAP_SLOWS) / LEAP_SLOWED;
         float rises = lands + LEAP - LEAP_LANDS;
-        float stands = rises + RELEASE.length() - LEAP_ENDS_IN_RELEASE;
+        float stands = rises + DROP.length() - LEAP_ENDS_IN_DROP;
         float over = stands + IDLE;
         String idle = rooted(clips, IDLE_CLIP, IDLE);
         String leaping = rooted(clips, LEAP_CLIP, LEAP);
@@ -769,7 +815,7 @@ public final class BladeMoveAssets {
         burst.setAttached(false);
         notifies.instant(leap + LEAP_LEAVES, FX, burst);
         notifies.instant(leap + LEAP_LEAVES, FX, groundFx("charge_release_ground", new Vector3f()));
-        notifies.state(leap + LEAP_SWINGS, lands, FX, slash(blade, leap + LEAP_SWINGS, lands));
+        notifies.state(leap + LEAP_SWINGS, lands, FX, slash(blade, leap + LEAP_SWINGS, lands, 0f));
         // landed as the drop lands
         notifies.instant(lands, FX, groundFx(RIFT_FX, new Vector3f(BladeMoves.RIFT_AT)));
         return new Timeline(
@@ -777,11 +823,13 @@ public final class BladeMoveAssets {
                 List.of(
                         new MontageSegment(idle, 0f, IDLE - charge, IDLE, 1f, 1),
                         new MontageSegment(rooted(clips, CHARGE_CLIP, CHARGE_WINDUP), charge, 0f, CHARGE_WINDUP, 1f, 1),
+                        new MontageSegment(rooted(clips, CHARGE_HOLD_CLIP, CHARGE_HOLD), charge + CHARGE_WINDUP, 0f,
+                                GATHERING - CHARGE_WINDUP, 1f, 1),
                         new MontageSegment(leaping, leap, 0f, LEAP_SLOWS, 1f, 1),
                         new MontageSegment(leaping, slows, LEAP_SLOWS, LEAP_LANDS, LEAP_SLOWED, 1),
                         new MontageSegment(leaping, lands, LEAP_LANDS, LEAP, 1f, 1),
-                        new MontageSegment(rooted(clips, RELEASE.clip(), RELEASE.length()), rises, LEAP_ENDS_IN_RELEASE,
-                                RELEASE.length(), 1f, 1),
+                        new MontageSegment(rooted(clips, DROP.clip(), DROP.length()), rises, LEAP_ENDS_IN_DROP,
+                                DROP.length(), 1f, 1),
                         new MontageSegment(idle, stands, 0f, IDLE, 1f, 1)),
                 List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
                 0.25f,
@@ -789,12 +837,14 @@ public final class BladeMoveAssets {
                 notifies.events);
     }
 
+    private static final float FACING_RATE = 360f;
+
     private static MotionWarpNotify facing(String target) {
         return new MotionWarpNotify(target)
                 .setWarpTranslation(false)
                 .setRotationType(WarpRotationType.FACING)
                 .setRotationMethod(WarpRotationMethod.CONSTANT_RATE)
-                .setWarpMaxRotationRate(SWING_TURN_RATE);
+                .setWarpMaxRotationRate(FACING_RATE);
     }
 
     /**
@@ -843,12 +893,15 @@ public final class BladeMoveAssets {
      * last half a second, as a short stroke does; a longer one would leave the blade going on without them. Each is
      * stretched by the same share, so the art's stagger between them stays, and so does the run of its colour, which
      * the trail's shader reads as how far through its life the trail is.
+     *
+     * <p>They go by the clock and the blade does not: {@code held} in what it strikes ({@link ImpactNotify}), it
+     * finishes its stroke that much later, and a trail that had not counted on it would end in mid-air.
      */
-    private static TimedPhotonFxNotify slash(Matrix4f blade, float from, float to) {
+    private static TimedPhotonFxNotify slash(Matrix4f blade, float from, float to, float held) {
         TimedPhotonFxNotify notify = timedBladeFx(blade, SLASH_FX);
         Map<String, Integer> trails = slashTrails();
         int longest = trails.values().stream().max(Integer::compare).orElseThrow();
-        float share = (to - from) * TICKS_PER_SECOND / longest;
+        float share = (float) Math.ceil((to - from + held) * TICKS_PER_SECOND) / longest;
         List<FxDrive> drives = new ArrayList<>();
         trails.forEach((name, ticks) -> drives.add(FxPropertyDrive.seeded(
                 name, "config.duration", new float[] {Math.max(1, Math.round(ticks * share))}, Interpolation.STEP)));
@@ -955,32 +1008,65 @@ public final class BladeMoveAssets {
                 document.toFileTag()));
     }
 
-    // ---- the string
+    // ---- the graph
 
     /**
-     * Cleave, reverse cut, ground crash: each next one only when the attack is pressed inside the move's window — before
-     * its cancel point it waits for it, after it it goes at once — and a press after the window does nothing, the move
-     * playing out its own recovery. The crash ends it.
+     * The left button's blows. What a press starts goes by what the body is doing, the first of the entry's ways that
+     * holds; every blow has a next, the string going round for as long as it is pressed, and a charge with the button
+     * kept down.
      */
-    static ComboGraph string() {
+    static ComboGraph graph() {
         ComboGraph graph = new ComboGraph();
-        ComboMove cleave = graph.addMove(move(BladeMoves.CLEAVE, BladeMoves.CLEAVE_MONTAGE).setPosition(0f, 0f));
-        ComboMove reverse = graph.addMove(move(BladeMoves.REVERSE, BladeMoves.REVERSE_MONTAGE).setPosition(220f, 0f));
-        ComboMove crash = graph.addMove(
-                move(BladeMoves.CRASH, BladeMoves.CRASH_MONTAGE).setFinisher(true).setPosition(440f, 0f));
-        graph.addLink(new ComboLink(null, cleave.id()).setInput(BladeMoves.ATTACK_INPUT));
-        graph.addLink(new ComboLink(cleave.id(), reverse.id()).setInput(BladeMoves.ATTACK_INPUT).setWindow(NEXT));
-        graph.addLink(new ComboLink(reverse.id(), crash.id()).setInput(BladeMoves.ATTACK_INPUT).setWindow(NEXT));
+        ComboMove rend = move(graph, BladeMoves.REND, 1, 0);
+        ComboMove reverse = move(graph, BladeMoves.REVERSE, 2, 0);
+        ComboMove whirl = move(graph, BladeMoves.WHIRL, 3, 0);
+        ComboMove crash = move(graph, BladeMoves.CRASH, 4, 0);
+        ComboMove lunge = move(graph, BladeMoves.LUNGE, 1, 1);
+        ComboMove air = move(graph, BladeMoves.AIR, 1, 2).setMixMode(MoveMixMode.ADDITIVE_VELOCITY);
+        ComboMove riposte = move(graph, BladeMoves.RIPOSTE, 1, 3);
+        ComboMove charge = move(graph, BladeMoves.CHARGE, 5, 1);
+        ComboMove charged = move(graph, BladeMoves.CHARGED, 6, 2);
+        ComboMove drop = move(graph, BladeMoves.DROP, 6, 1);
+        ComboMove fullDrop = move(graph, BladeMoves.FULL_DROP, 7, 2);
+
+        graph.addLink(press(null, riposte).setRequirements(holding(BladeMoves.PARRIED)));
+        graph.addLink(press(null, air).setRequirements(holding(BladeMoves.AIRBORNE)));
+        graph.addLink(press(null, lunge).setRequirements(holding(BladeMoves.RUNNING)));
+        graph.addLink(press(null, rend));
+
+        graph.addLink(press(rend, reverse).setWindow(NEXT));
+        graph.addLink(press(reverse, whirl).setWindow(NEXT));
+        graph.addLink(press(whirl, crash).setWindow(NEXT));
+        graph.addLink(press(lunge, reverse).setWindow(NEXT));
+        for (ComboMove last : List.of(crash, air, riposte, drop, fullDrop)) {
+            graph.addLink(press(last, rend).setWindow(NEXT));
+        }
+        for (ComboMove blow : List.of(rend, reverse, whirl, crash, lunge, riposte, drop, fullDrop)) {
+            graph.addLink(press(blow, charge).setTiming(ComboTiming.HOLD).setWindow(HOLD));
+        }
+        graph.addLink(press(charge, charged).setTiming(ComboTiming.HOLD).setWindow(FULL));
+        graph.addLink(press(charge, drop).setTiming(ComboTiming.RELEASE));
+        // the charge full has no point to wait for: let go, it falls
+        graph.addLink(press(charged, fullDrop).setTiming(ComboTiming.RELEASE).setImmediate(true));
         return graph;
     }
 
-    private static ComboMove move(String name, String montage) {
-        return new ComboMove()
+    private static ComboLink press(@Nullable ComboMove from, ComboMove to) {
+        return new ComboLink(from == null ? null : from.id(), to.id()).setInput(BladeMoves.ATTACK_INPUT);
+    }
+
+    private static GameplayTagRequirements holding(GameplayTag tag) {
+        return new GameplayTagRequirements(GameplayTagContainer.of(tag), GameplayTagContainer.EMPTY, null);
+    }
+
+    private static ComboMove move(ComboGraph graph, String name, int column, int row) {
+        return graph.addMove(new ComboMove()
                 .setName(name)
-                .setMontage(montage)
-                .setLatePress(ComboLatePress.NOTHING)
+                .setMontage(BladeMoves.montage(name))
+                .setLatePress(ComboLatePress.ENTRY)
                 .setMixMode(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY)
-                .setTurn(RootMotionTurn.MOVER_SETTING);
+                .setTurn(RootMotionTurn.MOVER_SETTING)
+                .setPosition(column * 220f, row * 130f));
     }
 
     // ---- damage and what it looks like
@@ -1042,26 +1128,18 @@ public final class BladeMoveAssets {
     // ---- the keys
 
     /**
-     * The blade's keys over the player's own: the left button tapped (let go inside {@link #HOLD_SECONDS}) or held past
-     * it, the right button for as long as it is down, Left Alt as it goes down. Minecraft's clicks are taken from both
-     * buttons while it is held — breaking, hitting, using — in either perspective; picking a block is left.
+     * The blade's keys over the player's own: both buttons for as long as they are down, Left Alt as it goes down.
+     * Minecraft's clicks are taken from both buttons while it is held — breaking, hitting, using — in either
+     * perspective; picking a block is left.
      */
     private static String keys() {
         String attack = action("zuijin_attack", BladeMoves.ATTACK_INPUT);
-        String charge = action("zuijin_charge", BladeMoves.CHARGE_INPUT);
         String guard = action("zuijin_guard", BladeMoves.GUARD_INPUT);
         String dodge = action("zuijin_dodge", BladeMoves.DODGE_INPUT);
-        TapTrigger tap = new TapTrigger();
-        tap.releaseSeconds = HOLD_SECONDS;
-        // held: triggering from the threshold for as long as it is held, so its tag comes up as the button does
-        HoldTrigger hold = new HoldTrigger();
-        hold.holdSeconds = HOLD_SECONDS;
-        hold.oneShot = false;
         InputContextDef context = new InputContextDef()
                 .priority(KEYS_PRIORITY)
-                .bind(new InputBinding(KeySpec.raw(ATTACK_KEY), new InputMappingDef(attack).trigger(tap)))
-                .bind(new InputBinding(KeySpec.raw(ATTACK_KEY), new InputMappingDef(charge).trigger(hold)))
-                // no trigger: down is the guard raised, up lowered
+                // no trigger: the first blow as the button goes down, a charge while it stays down, let go as it comes up
+                .bind(new InputBinding(KeySpec.raw(ATTACK_KEY), new InputMappingDef(attack)))
                 .bind(new InputBinding(KeySpec.raw(GUARD_KEY), new InputMappingDef(guard)))
                 .bind(new InputBinding(KeySpec.raw(DODGE_KEY), new InputMappingDef(dodge).trigger(new PressedTrigger())))
                 .suppressing(

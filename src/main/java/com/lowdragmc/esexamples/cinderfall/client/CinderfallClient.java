@@ -1,10 +1,13 @@
 package com.lowdragmc.esexamples.cinderfall.client;
 
+import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
 import com.lowdragmc.entitystudio.core.effects.EffectQuery;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.camera.CameraShakes;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
+import com.lowdragmc.esexamples.cinderfall.Jolts;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -26,6 +29,11 @@ public final class CinderfallClient {
     private static final EffectQuery WEIGHT =
             new EffectQuery(null, null, null, null, null, null, HeldWeapons.ZUIJIN_WEIGHT, List.of(), null);
 
+    /** A blow is felt in full this near, and no more from the second on; blocks. */
+    private static final float FELT_WITHIN = 3f;
+
+    private static final float FELT_UP_TO = 14f;
+
     private CinderfallClient() {}
 
     public static void init(IEventBus modBus) {
@@ -40,6 +48,13 @@ public final class CinderfallClient {
                 },
                 CinderfallItems.ZUIJIN.get()));
         NeoForge.EVENT_BUS.addListener(ComputeFovModifierEvent.class, CinderfallClient::unweighted);
+        Jolts.install((at, shake, scale) -> {
+            Player player = Minecraft.getInstance().player;
+            if (player != null && !player.isSpectator()) {
+                float off = (float) player.position().distanceTo(at);
+                ViewOverlays.shake(shake, scale * CameraShakes.falloff(off, FELT_WITHIN, FELT_UP_TO));
+            }
+        });
     }
 
     /**

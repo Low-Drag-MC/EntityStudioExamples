@@ -55,6 +55,8 @@ public final class CinderfallTypes {
         burnsAway = ESComponents.register(
                 ESComponentType.of(BurnsAwayComponent.TYPE, BurnsAwayComponent::new).category(BEAST_CATEGORY));
         Objects.requireNonNull(OnTheWingNotify.TYPE);
+        Objects.requireNonNull(ImpactNotify.TYPE);
+        Objects.requireNonNull(JoltNotify.TYPE);
         DragonBrain.register();
         DreadmawAnimUpdate.register();
         // abilities are looked up by id as they are granted and started: a second registration replaces the first

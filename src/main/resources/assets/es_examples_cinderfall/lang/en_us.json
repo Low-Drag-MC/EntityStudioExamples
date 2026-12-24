@@ -197,5 +197,17 @@
   "es_examples_cinderfall.state_tree.beyond.tips": "How far past Target it flies on, in blocks.",
   "es_examples_cinderfall.state_tree.shown": "Shown",
   "es_examples_cinderfall.state_tree.shown.tips": "On shows the bar, off hides it.",
-  "es.notify.type.es_examples_cinderfall.on_the_wing": "On The Wing"
+  "es.notify.type.es_examples_cinderfall.on_the_wing": "On The Wing",
+  "es.notify.type.es_examples_cinderfall.impact": "Impact",
+  "es_examples_cinderfall.impact.hold": "Hold",
+  "es_examples_cinderfall.impact.hold.tips": "Seconds the striker's move is all but held still when it first lands, so the blow is felt to meet something. Only on the striker's own screen; 0 for not at all.",
+  "es_examples_cinderfall.impact.shake": "Shake",
+  "es_examples_cinderfall.impact.shake.tips": "How hard the striker's own view is knocked when it first lands. 1 is a light blow; 0 for not at all.",
+  "es_examples_cinderfall.impact.sound": "Sound",
+  "es_examples_cinderfall.impact.sound.tips": "What is heard where it lands, on every client. Several bodies struck at once are heard as a few, not as one each.",
+  "es.notify.type.es_examples_cinderfall.jolt": "Jolt",
+  "es_examples_cinderfall.jolt.strength": "Strength",
+  "es_examples_cinderfall.jolt.strength.tips": "How hard the view of whoever is near is shaken. Full within a few blocks and fading out from there.",
+  "es_examples_cinderfall.jolt.own": "Own View Only",
+  "es_examples_cinderfall.jolt.own.tips": "Only the player whose body it is feels it, and nobody beside them: a blow taken on the guard."
 }

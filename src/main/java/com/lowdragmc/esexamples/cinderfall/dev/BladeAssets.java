@@ -140,10 +140,10 @@ public final class BladeAssets {
     static final float TRAIL_REACH = 0.5f;
 
     /**
-     * Blocks per second the feet keep to the ground at in the slow walk, the sneak's, played at its own speed (the
-     * art's motion sheet): the stance plays it faster or slower by the body's speed over it.
+     * Blocks per second the feet keep to the ground at in the slow walk, the sneak's, played at its own speed ({@code
+     * tools/cinderfall/zuijin_moves.py}): the stance plays it faster or slower by the body's speed over it.
      */
-    static final float WALK_SPEED = 1.18f;
+    static final float WALK_SPEED = 0.93f;
     /** The fastest a take is played, for a body pushed or flung along faster than it runs. */
     static final float MAX_RATE = 2f;
 
@@ -171,10 +171,10 @@ public final class BladeAssets {
     static final float SPRINTING = 5.612f * HeldWeapons.ZUIJIN_SPEED;
 
     /**
-     * How fast the wearer's body turns to its walk, degrees a second: much slower than the built-in player's 500, the
+     * How fast the wearer's body turns to its walk, degrees a second: slower than the built-in player's 500, the
      * blade being heavy and its tip, dragged a body's length behind, swept round with every turn.
      */
-    static final float TURNING_RATE = 180f;
+    static final float TURNING_RATE = 270f;
 
     /** The sync group the walk's legs, the run's upper body over them and the whole run keep one stride in. */
     static final String STRIDE = "stride";

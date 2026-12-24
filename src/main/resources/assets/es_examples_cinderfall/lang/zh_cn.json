@@ -197,5 +197,17 @@
   "es_examples_cinderfall.state_tree.beyond.tips": "飞过「目标」之后再往前飞多远，单位是方块。",
   "es_examples_cinderfall.state_tree.shown": "显示",
   "es_examples_cinderfall.state_tree.shown.tips": "开启为显示血条，关闭为隐藏。",
-  "es.notify.type.es_examples_cinderfall.on_the_wing": "飞行中"
+  "es.notify.type.es_examples_cinderfall.on_the_wing": "飞行中",
+  "es.notify.type.es_examples_cinderfall.impact": "打击感",
+  "es_examples_cinderfall.impact.hold": "停顿",
+  "es_examples_cinderfall.impact.hold.tips": "这一招第一次打中时，动作几乎停住多少秒，让人觉得刀真的砍到了东西。只在出招者自己的画面上；填 0 不停。",
+  "es_examples_cinderfall.impact.shake": "震动",
+  "es_examples_cinderfall.impact.shake.tips": "这一招第一次打中时，出招者自己的镜头被震多重。1 是一次轻击，填 0 不震。",
+  "es_examples_cinderfall.impact.sound": "音效",
+  "es_examples_cinderfall.impact.sound.tips": "打中的地方发出的声音，每个客户端都听得到。一次打中很多个时只响几声，不会一个响一声。",
+  "es.notify.type.es_examples_cinderfall.jolt": "震地",
+  "es_examples_cinderfall.jolt.strength": "强度",
+  "es_examples_cinderfall.jolt.strength.tips": "附近的人镜头震多重。几格以内最重，越远越轻。",
+  "es_examples_cinderfall.jolt.own": "只震自己",
+  "es_examples_cinderfall.jolt.own.tips": "只有这具身体的玩家自己感觉得到，旁边的人不震：比如格挡挨了一下。"
 }

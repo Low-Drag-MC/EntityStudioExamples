@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -271,7 +272,7 @@ public class CinderfallAssetsScenario implements UIScenario {
             return error < MATCH;
         });
 
-        s.step("watch the body", ctx -> ctx.put(FADE_IN, new Fade(ctx)));
+        s.step("watch the legs: the arms draw the blade the while", ctx -> ctx.put(FADE_IN, new Fade(ctx, LEGS)));
         s.step("take the blade", ctx -> ctx.mc().player.getInventory().selected = BLADE_SLOT);
         s.timeoutMs(10_000).waitUntil("frame by frame, until a while after the blade's stance is linked", ctx -> ctx
                 .<Fade>get(FADE_IN)
@@ -286,9 +287,11 @@ public class CinderfallAssetsScenario implements UIScenario {
             AnimationBlueprintComponent body = body(ctx.mc().player);
             return body != null && body.linkedLayerRefs().contains(ctx.<BladeAssets.Built>get(BUILT).stance());
         });
-        s.check("⭐ taking it, the body goes over to the stance across its fade, never in one frame", ctx ->
+        s.check("⭐ taking it, the legs go over to the stance across its fade, never in one frame", ctx ->
                 ctx.<Fade>get(FADE_IN).faded(ctx, "taking it"));
-        s.check("⭐ and is in the stance once the fade has had its time", ctx -> ctx.<Fade>get(FADE_IN).arrived(ctx));
+        s.check("⭐ and are in the stance once the fade has had its time", ctx -> ctx.<Fade>get(FADE_IN).arrived(ctx));
+        s.timeoutMs(3_000).waitUntil("the blade drawn", ctx -> !drawing(ctx.mc().player));
+        s.waitMs(200);
         s.check("⭐ standing: the body is the blade's idle", ctx -> {
             float error = nearest(ctx.mc().player, bladeClip(ctx, BladeAssets.IDLE), COMPARED);
             ctx.log(String.format(Locale.ROOT, "%.2f° from the idle at its nearest", Math.toDegrees(error)));
@@ -517,7 +520,7 @@ public class CinderfallAssetsScenario implements UIScenario {
         // walked off the ledge facing the view, so the built-in player's own way does not turn the body on the spot
         s.timeoutMs(5_000).waitUntil("standing", ctx -> base(ctx.mc().player) == BaseState.STAND);
         s.waitMs(500);
-        s.step("watch the body", ctx -> ctx.put(FADE_OUT, new Fade(ctx)));
+        s.step("watch the body", ctx -> ctx.put(FADE_OUT, new Fade(ctx, COMPARED)));
         s.step("put the blade away", ctx -> ctx.mc().player.getInventory().selected = EMPTY_SLOT);
         s.timeoutMs(10_000).waitUntil("frame by frame, until a while after the blade's stance is unlinked", ctx -> ctx
                 .<Fade>get(FADE_OUT)
@@ -787,6 +790,14 @@ public class CinderfallAssetsScenario implements UIScenario {
         throw new IllegalStateException("the take has no rotation for " + bone);
     }
 
+    /** Whether the draw is playing, blending out included. */
+    private static boolean drawing(Entity me) {
+        AnimationBlueprintComponent body = body(me);
+        return body != null
+                && body.montages().instances().stream()
+                        .anyMatch(each -> BladeMoves.DRAW_MONTAGE.equals(each.assetRef()));
+    }
+
     // ---- fading over
 
     /**
@@ -797,6 +808,9 @@ public class CinderfallAssetsScenario implements UIScenario {
     private static final class Fade {
         @Nullable
         private final AnimGraphInstance before;
+
+        /** The bones watched. */
+        private final List<String> bones;
 
         private final List<float[]> frames = new ArrayList<>();
         /** Seconds since the switch at each frame; NaN before it. */
@@ -811,12 +825,10 @@ public class CinderfallAssetsScenario implements UIScenario {
 
         private float errorAt = Float.NaN;
 
-        Fade(TestContext ctx) {
+        Fade(TestContext ctx, List<String> bones) {
+            this.bones = bones;
             before = linkedIdle(ctx.mc().player);
-            LocalPose pose = pose(ctx.mc().player);
-            if (pose != null) {
-                record(pose);
-            }
+            record(ctx.mc().player);
         }
 
         boolean sample(TestContext ctx, Clip target) {
@@ -828,27 +840,30 @@ public class CinderfallAssetsScenario implements UIScenario {
                 // the frame the switch is in counts, as it does to the fade
                 sinceSwitch += ESFrameDriver.lastDeltaSeconds();
             }
-            LocalPose pose = pose(me);
-            if (pose != null) {
-                record(pose);
-            }
+            record(me);
             if (node == null) {
                 node = inertialization(me);
             }
             if (Float.isNaN(error) && sinceSwitch >= BladeAssets.FADE) {
-                error = nearest(me, target, COMPARED);
+                error = nearest(me, target, bones);
                 errorAt = sinceSwitch;
             }
             return sinceSwitch >= BladeAssets.FADE + WATCHED_AFTER_FADE;
         }
 
-        private void record(LocalPose pose) {
-            float[] rotations = new float[pose.size() * 4];
-            for (int i = 0; i < pose.size(); i++) {
-                rotations[i * 4] = pose.rx(i);
-                rotations[i * 4 + 1] = pose.ry(i);
-                rotations[i * 4 + 2] = pose.rz(i);
-                rotations[i * 4 + 3] = pose.rw(i);
+        private void record(Entity me) {
+            LocalPose pose = pose(me);
+            AnimationBlueprintComponent body = body(me);
+            if (pose == null || body == null || body.poseSkeleton() == null) {
+                return;
+            }
+            float[] rotations = new float[bones.size() * 4];
+            for (int i = 0; i < bones.size(); i++) {
+                int joint = body.poseSkeleton().indexOf(bones.get(i));
+                rotations[i * 4] = pose.rx(joint);
+                rotations[i * 4 + 1] = pose.ry(joint);
+                rotations[i * 4 + 2] = pose.rz(joint);
+                rotations[i * 4 + 3] = pose.rw(joint);
             }
             // a frame that drew the pose the last one did was not posed again
             if (!frames.isEmpty() && Arrays.equals(frames.getLast(), rotations)) {
@@ -899,16 +914,13 @@ public class CinderfallAssetsScenario implements UIScenario {
                     arrived = since.get(i);
                 }
             }
-            AnimationBlueprintComponent body = body(ctx.mc().player);
-            Skeleton skeleton = body == null ? null : body.poseSkeleton();
-            String name = skeleton == null ? "joint " + joint : skeleton.joint(joint).name();
             ctx.log(String.format(
                     Locale.ROOT,
                     "%s: %s went %.1f°, at most %.1f° in one frame (any bone %.1f°), %d frames part of the way, from a"
                             + " tenth gone at %.3f s to a tenth left at %.3f s after the switch (%d frames watched);"
                             + " the Inertialization %s",
                     what,
-                    name,
+                    bones.get(joint),
                     travel,
                     biggest,
                     biggestAny,

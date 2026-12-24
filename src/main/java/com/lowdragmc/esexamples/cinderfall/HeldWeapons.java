@@ -45,10 +45,10 @@ public final class HeldWeapons {
     public static final ResourceLocation ZUIJIN = ResourceLocation.fromNamespaceAndPath(CinderfallExample.NS, "zuijin");
 
     /**
-     * How fast the blade lets its wearer move, of what they would: a walk of 2.37 blocks a second and a sprint of 3.09.
+     * How fast the blade lets its wearer move, of what they would: a walk of 2.68 blocks a second and a sprint of 3.48.
      * An effect its prefab grants while it is worn, on {@code es:move_speed}, which Minecraft's movement speed follows.
      */
-    public static final float ZUIJIN_SPEED = 0.55f;
+    public static final float ZUIJIN_SPEED = 0.62f;
 
     /** The effect that slows the blade's wearer by {@link #ZUIJIN_SPEED}, by reference. */
     public static final String ZUIJIN_WEIGHT =

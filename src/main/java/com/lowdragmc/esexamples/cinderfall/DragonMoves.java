@@ -293,7 +293,7 @@ public final class DragonMoves {
 
     // ---- the numbers
 
-    public static final float HEALTH = 400f;
+    public static final float HEALTH = 900f;
 
     public static final float BITE_DAMAGE = 10f;
     public static final float CLAW_DAMAGE = 7f;
@@ -313,7 +313,7 @@ public final class DragonMoves {
 
     public static final float BREATH_PERIOD = 0.5f;
     /** What it takes in blows, parries and running into stone before it goes down. */
-    public static final float POISE = 120f;
+    public static final float POISE = 220f;
 
     public static final float POISE_REGEN = 3f;
     public static final float POISE_REGEN_DELAY = 6f;

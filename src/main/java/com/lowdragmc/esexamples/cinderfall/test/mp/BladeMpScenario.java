@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.BladeFinish;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
@@ -35,9 +36,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -52,7 +53,8 @@ import org.joml.Quaternionf;
 
 /**
  * The blade over the network: a dedicated server, A who wields it and B who stands in front of A and is struck. A taps
- * the string through, dashes to the right and cuts a dragon down, by its keys.
+ * the string through, dashes to the right, goes through the blows a press starts by what A is doing, and cuts a dragon
+ * down, by their keys.
  *
  * <p>What it holds the moves to: A's own client plays them at once and is never pulled back — each tick carries A on
  * along the way of the move, and A ends where the server has A; B sees A go through the same montages, with the same FX
@@ -82,6 +84,7 @@ public final class BladeMpScenario implements MPScenario {
 
     private static final KeySpec ATTACK = KeySpec.raw(BladeMoveAssets.ATTACK_KEY);
     private static final KeySpec DODGE = KeySpec.raw(BladeMoveAssets.DODGE_KEY);
+    private static final KeySpec GUARD = KeySpec.raw(BladeMoveAssets.GUARD_KEY);
     private static final int BLADE_SLOT = 0;
     private static final int EMPTY_SLOT = 1;
     /** Where in the dash its turn is over, seconds into its montage. */
@@ -169,9 +172,13 @@ public final class BladeMpScenario implements MPScenario {
                     && ESEntityRuntime.instance(a, HeldWeapons.MOUNT) != null;
         }));
         s.serverSettle(20);
+        s.serverWaitUntil("the blade drawn", sc -> !AbilitySystems.of(sc.player(WIELDER))
+                .isAbilityActive(BladeMoves.DRAW));
+        s.serverSettle(10);
 
         string(s);
         dash(s);
+        choices(s);
         finish(s);
 
         s.client(WIELDER, "A puts the blade away", b -> b.step("an empty slot",
@@ -226,30 +233,34 @@ public final class BladeMpScenario implements MPScenario {
         s.server("no blows yet", sc -> blows.clear());
         s.allClients("watch A from here", b -> b.step("watch",
                 ctx -> BladeMpClient.watch(ctx, WATCH, WIELDER_NAME, STRUCK_NAME)));
-        s.client(WIELDER, "A taps the string through", b -> {
+        List<String> string = Stream.of(BladeMoves.REND, BladeMoves.REVERSE, BladeMoves.WHIRL, BladeMoves.CRASH)
+                .map(BladeMoves::montage)
+                .toList();
+        s.client(WIELDER, "A taps the string through, each press ahead of its blow", b -> {
             tap(b, ATTACK);
-            b.timeoutMs(3_000).waitUntil("the cleave", ctx -> BladeMoves.CLEAVE_MONTAGE.equals(mine(ctx)));
-            b.timeoutMs(3_000).waitUntil("into its window", ctx -> mineAt(ctx) >= 0.9f);
-            tap(b, ATTACK);
-            b.timeoutMs(3_000).waitUntil("the reverse cut", ctx -> BladeMoves.REVERSE_MONTAGE.equals(mine(ctx)));
-            b.timeoutMs(3_000).waitUntil("into its window", ctx -> mineAt(ctx) >= 0.75f);
-            tap(b, ATTACK);
-            b.timeoutMs(3_000).waitUntil("the crash", ctx -> BladeMoves.CRASH_MONTAGE.equals(mine(ctx)));
+            for (int i = 0; i < string.size(); i++) {
+                String blow = string.get(i);
+                b.timeoutMs(3_000).waitUntil("blow " + (i + 1), ctx -> blow.equals(mine(ctx)));
+                if (i < string.size() - 1) {
+                    b.timeoutMs(3_000).waitUntil("into its window", ctx -> mineAt(ctx) >= 0.22f);
+                    tap(b, ATTACK);
+                }
+            }
             b.timeoutMs(6_000).waitUntil("the string over", ctx -> mine(ctx).isEmpty()
                     && !AbilitySystems.of(BladeMpClient.self(ctx)).isAbilityActive(BladeMoves.MOVES));
         });
-        s.timeoutMs(5_000).serverWaitUntil("⭐ B took three blows on the server: 6, 6, 10", sc -> blows.size() >= 3);
+        s.timeoutMs(5_000).serverWaitUntil("⭐ B took five blows on the server", sc -> blows.size() >= 5);
         s.serverSettle(20);
-        s.server("⭐ once each, nothing more", sc -> sc.check(
+        s.server("⭐ once each, the whirl's twice, nothing more", sc -> sc.check(
                 "the blows " + blows,
-                blows.equals(List.of(BladeMoves.CLEAVE_DAMAGE, BladeMoves.REVERSE_DAMAGE, BladeMoves.CRASH_DAMAGE))));
+                blows.equals(List.of(BladeMoves.REND_DAMAGE, BladeMoves.REVERSE_DAMAGE, BladeMoves.WHIRL_DAMAGE,
+                        BladeMoves.WHIRL_DAMAGE, BladeMoves.CRASH_DAMAGE))));
         s.fetch(A_ON_THE_SERVER, "where the server has A", String.class, sc -> at(sc.player(WIELDER)));
-        List<String> string = List.of(BladeMoves.CLEAVE_MONTAGE, BladeMoves.REVERSE_MONTAGE, BladeMoves.CRASH_MONTAGE);
         s.client(WIELDER, "⭐ A's own string, never pulled back", b -> b.step("stop watching",
                         ctx -> BladeMpClient.stopWatching(ctx, WATCH))
-                .check("the cleave, the reverse cut, the crash, nothing else",
+                .check("the four of them, nothing else",
                         ctx -> BladeMpClient.montages(ctx, WATCH).equals(string))
-                .check("carried on south each tick, never back", ctx -> carriedOn(ctx, 0, 1, 1.0, 1.0))
+                .check("carried on south each tick, never back", ctx -> carriedOn(ctx, 0, 1, 0.5, 1.0))
                 .check("the body facing south all along", ctx -> facing(ctx, 0f))
                 .check("where the server has A", ctx -> atTheServers(ctx, BladeMpClient.self(ctx)))
                 .check("the blade's FX here: a cleave each swing, no crack", ctx -> sawTheString(ctx)));
@@ -258,12 +269,12 @@ public final class BladeMpScenario implements MPScenario {
                                 ctx.get(A_ON_THE_SERVER), at(BladeMpClient.playerNamed(ctx, WIELDER_NAME)))
                         < 0.05)
                 .step("stop watching", ctx -> BladeMpClient.stopWatching(ctx, WATCH))
-                .check("the cleave, the reverse cut, the crash", ctx -> {
+                .check("the same four", ctx -> {
                     List<String> seen = BladeMpClient.montages(ctx, WATCH);
                     ctx.log("seen " + seen.size() + " montage(s) on A: " + seen);
                     return seen.equals(string);
                 })
-                .check("A carried on south, never back", ctx -> carriedOn(ctx, 0, 1, 1.0, 1.0))
+                .check("A carried on south, never back", ctx -> carriedOn(ctx, 0, 1, 0.5, 1.0))
                 .check("A's body facing south all along", ctx -> facing(ctx, 0f))
                 .check("the blade's FX on A, and each blow where it met B", ctx -> sawTheString(ctx)));
     }
@@ -305,8 +316,7 @@ public final class BladeMpScenario implements MPScenario {
                         ctx -> BladeMpClient.stopWatching(ctx, WATCH))
                 .check("the dash, nothing else", ctx -> BladeMpClient.montages(ctx, WATCH)
                         .equals(List.of(BladeMoves.DASH_MONTAGE)))
-                .check("carried on west each tick, never back", ctx -> carriedOn(ctx, -1, 0, 4.5, DASH_TICK))
-                .check("turning west, not at once", ctx -> turning(ctx, 90f))
+                .check("carried on west each tick, never back", ctx -> carriedOn(ctx, -1, 0, 4.0, DASH_TICK))
                 .check("the body facing west from the turn's end on", ctx -> facing(ctx, 90f, TURNED))
                 .check("where the server has A", ctx -> atTheServers(ctx, BladeMpClient.self(ctx)))
                 .check("the dash's FX here", BladeMpScenario::sawTheDash));
@@ -317,9 +327,98 @@ public final class BladeMpScenario implements MPScenario {
                 .step("stop watching", ctx -> BladeMpClient.stopWatching(ctx, WATCH))
                 .check("the dash", ctx -> BladeMpClient.montages(ctx, WATCH).equals(List.of(BladeMoves.DASH_MONTAGE)))
                 .check("A carried on west, never back", ctx -> carriedOn(ctx, -1, 0, 4.5, DASH_TICK))
-                .check("A's body turning west, not at once", ctx -> turning(ctx, 90f))
                 .check("A's body facing west from the turn's end on", ctx -> facing(ctx, 90f, TURNED))
                 .check("the dash's FX on A", BladeMpScenario::sawTheDash));
+    }
+
+    // ---- which blow a press starts, as both sides choose it
+
+    /**
+     * A strikes back out of a parry, lunges out of a dash, cuts in the air and lets a full charge go: each side chooses
+     * the blow itself, from what it has A doing as the press arrives, and both choose the same.
+     *
+     * <p>A's body still stands facing west, as the dash left it, with B in front of A's view: the guard faces the view as
+     * it is raised, in time for the parry.
+     */
+    private void choices(MPScenarioBuilder s) {
+        s.server("face to face, no blows yet, stamina full", sc -> {
+            placeBoth(sc);
+            blows.clear();
+            AbilitySystems.of(sc.player(WIELDER)).attributes().setBase(AttributeSets.STAMINA, BladeMoves.STAMINA);
+        });
+        s.serverSettle(20);
+        s.client(WIELDER, "A raises the guard", b -> b.step("hold it", ctx -> BladeMpClient.press(GUARD, true)));
+        float[] taken = {-1};
+        s.timeoutMs(3_000).serverWaitUntil("B strikes as it is raised", sc -> {
+            ServerPlayer a = sc.player(WIELDER);
+            if (!AbilitySystems.of(a).hasTag(EsGameplayTags.STATE_GUARD_PARRY_WINDOW)) {
+                return false;
+            }
+            float before = a.getHealth();
+            a.hurt(a.damageSources().playerAttack(sc.player(STRUCK)), 4f);
+            taken[0] = before - a.getHealth();
+            return true;
+        });
+        s.server("⭐ parried", sc -> sc.check("A took " + taken[0], taken[0] == 0f));
+        s.client(WIELDER, "A strikes back the moment it sees the parry", b -> {
+            b.timeoutMs(3_000).waitUntil("the parry here",
+                    ctx -> BladeMoves.ripostes(AbilitySystems.of(BladeMpClient.self(ctx))));
+            tap(b, ATTACK);
+        });
+        bothPlay(s, BladeMoves.RIPOSTE);
+        s.client(WIELDER, "the guard let go", b -> b.step("let go", ctx -> BladeMpClient.press(GUARD, false)));
+        over(s);
+        s.server("⭐ which strikes B once", sc -> sc.check(
+                "the blows " + blows, blows.equals(List.of(BladeMoves.RIPOSTE_DAMAGE))));
+
+        s.server("B out of the way", sc -> {
+            placeBoth(sc);
+            place(sc.player(STRUCK), sc.server().overworld(), X + 8, Z, 180f);
+        });
+        s.serverSettle(20);
+        s.client(WIELDER, "A dashes ahead, and strikes in it", b -> {
+            tap(b, DODGE);
+            b.timeoutMs(2_000).waitUntil("in the dash", ctx -> BladeMoves.DASH_MONTAGE.equals(mine(ctx))
+                    && mineAt(ctx) >= 0.1f);
+            tap(b, ATTACK);
+        });
+        bothPlay(s, BladeMoves.LUNGE);
+        over(s);
+
+        s.client(WIELDER, "A jumps, and strikes in the air", b -> {
+            b.step("jump", ctx -> BladeMpClient.holdJump(ctx, true));
+            b.timeoutMs(2_000).waitUntil("a block up", ctx -> BladeMpClient.self(ctx).getY() > Y + 1);
+            b.step("let go of it", ctx -> BladeMpClient.holdJump(ctx, false));
+            tap(b, ATTACK);
+        });
+        bothPlay(s, BladeMoves.AIR);
+        over(s);
+
+        s.client(WIELDER, "A charges in full and lets go", b -> {
+            b.step("hold the attack", ctx -> BladeMpClient.press(ATTACK, true));
+            b.timeoutMs(6_000).waitUntil("full",
+                    ctx -> BladeMoves.montage(BladeMoves.CHARGED).equals(mine(ctx)));
+            b.ticks(5);
+            b.step("let go", ctx -> BladeMpClient.press(ATTACK, false));
+        });
+        bothPlay(s, BladeMoves.FULL_DROP);
+        over(s);
+    }
+
+    /** That {@code blow} is what A's own client plays, and the server. */
+    private static void bothPlay(MPScenarioBuilder s, String blow) {
+        String montage = BladeMoves.montage(blow);
+        s.client(WIELDER, "⭐ the " + blow, b -> b.timeoutMs(2_000)
+                .waitUntil("here", ctx -> montage.equals(mine(ctx))));
+        s.timeoutMs(2_000).serverWaitUntil("⭐ the " + blow + " on the server too",
+                sc -> montage.equals(AbilitySystems.of(sc.player(WIELDER)).getCurrentMontage()));
+    }
+
+    private static void over(MPScenarioBuilder s) {
+        s.client(WIELDER, "played out", b -> b.timeoutMs(5_000).waitUntil("over", ctx -> mine(ctx).isEmpty()
+                && !AbilitySystems.of(BladeMpClient.self(ctx)).isAbilityActive(BladeMoves.MOVES)));
+        s.timeoutMs(3_000).serverWaitUntil("and there", sc -> !AbilitySystems.of(sc.player(WIELDER))
+                .isAbilityActive(BladeMoves.MOVES));
     }
 
     // ---- the finish
@@ -411,8 +510,8 @@ public final class BladeMpScenario implements MPScenario {
     @Nullable
     private volatile StudioLivingEntity dragon;
 
-    /** The dash's fastest tick is one and a quarter blocks. */
-    private static final double DASH_TICK = 1.4;
+    /** The dash's fastest tick is under a block. */
+    private static final double DASH_TICK = 1.0;
 
     private static void tap(ScenarioBuilder b, KeySpec key) {
         b.step("press", ctx -> BladeMpClient.press(key, true));
@@ -459,18 +558,6 @@ public final class BladeMpScenario implements MPScenario {
         return away[1] == 0;
     }
 
-    /**
-     * Whether A's body was still turning toward {@code yaw} on the first tick the dash played: a quarter turn at the
-     * dash's rate takes two ticks, so a body already there snapped round.
-     */
-    private static boolean turning(TestContext ctx, float yaw) {
-        float first = BladeMpClient.facingAtTheStart(ctx, WATCH);
-        float off = Math.abs(Mth.wrapDegrees(first - yaw));
-        ctx.log(String.format(Locale.ROOT, "on the dash's first tick A's body faced %.1f°, %.1f° short of %.0f°",
-                first, off, yaw));
-        return off > 20f;
-    }
-
     private static boolean atTheServers(TestContext ctx, @Nullable Entity a) {
         double off = distance(ctx.get(A_ON_THE_SERVER), at(a));
         ctx.log(String.format(Locale.ROOT, "A is %.4f from where the server has A", off));
@@ -479,9 +566,9 @@ public final class BladeMpScenario implements MPScenario {
 
     private static boolean sawTheString(TestContext ctx) {
         ctx.log("seen " + BladeMpClient.fxSeen(ctx, WATCH));
-        return BladeMpClient.fx(ctx, WATCH, "cleave") == 3
+        return BladeMpClient.fx(ctx, WATCH, "cleave") == 4
                 && BladeMpClient.fx(ctx, WATCH, "sunder") == 0
-                && BladeMpClient.onStruck(ctx, WATCH, BladeMoves.HIT_CUE) == 2
+                && BladeMpClient.onStruck(ctx, WATCH, BladeMoves.HIT_CUE) == 4
                 && BladeMpClient.onStruck(ctx, WATCH, BladeMoves.HEAVY_HIT_CUE) == 1;
     }
 

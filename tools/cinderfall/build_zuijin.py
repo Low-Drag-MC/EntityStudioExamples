@@ -1,18 +1,14 @@
-"""Builds the blade ZuiJin for the Cinderfall example from the asset's in-place file and its motion sheet.
+"""Builds the blade ZuiJin for the Cinderfall example: the art's blade on the player's bones, with takes of its own.
 
-python tools/cinderfall/build_zuijin.py <ZuiJin_Overlay.glb> <motion.json> <out.glb>
+python tools/cinderfall/build_zuijin.py <ZuiJin_Overlay.glb> <out.glb>
 
-The asset turns the blade with its own bone ZuiJin (about 179 degrees from its rest in the idle, run and walk clips).
-Animation layers run on es:player's skeleton and a worn prefab only follows the bones es:player has, so those turns
-would be lost and the blade would flip whenever a clip from the blade is not the one playing. Here the turn moves to
-grip_r (an es:player bone, at its bind pose in every es:player clip): ZuiJin gets a fixed rest = its angle at the
-first frame of zj_idle (the hold), and grip_r carries the rest of the turn plus the translation that keeps ZuiJin's
-pivot where it was. The blade mesh is baked into the new rest so rest and bind stay the same.
+The asset turns the blade with its own bone ZuiJin (about 179 degrees from its rest as it is held). Animation layers run
+on es:player's skeleton and a worn prefab only follows the bones es:player has, so a turn there would be lost and the
+blade would flip whenever a take of the blade's is not the one playing. Here ZuiJin gets a fixed rest, its angle at the
+first frame of the asset's zj_idle, and grip_r (an es:player bone, at its bind pose in every es:player clip) carries
+whatever else the blade does. The blade mesh is baked into the new rest so rest and bind stay the same.
 
-The asset's clips are in place and its sheet lists how far each one moves along +Z. One-shots get that as root
-translation (played as root motion); loops stay in place because the movement layers move the player themselves.
-
-Last the one take the art has none for is added (zuijin_moves.py).
+The asset's own takes are left out: those of zuijin_moves.py are written instead, posed by blade_rig.py.
 
 Plain glTF edits instead of a round trip through Blender: Blender's importer re-orients bones, and the exported rest
 rotations would no longer match es:player's, which the clips are played on by bone name.
@@ -101,9 +97,6 @@ def add(a, b):
     return tuple(x + y for x, y in zip(a, b))
 
 
-def sub(a, b):
-    return tuple(x - y for x, y in zip(a, b))
-
 
 def compose(a, b):
     return add(a[0], qrot(a[1], b[0])), qmul(a[1], b[1])
@@ -185,30 +178,15 @@ def skinned_primitives(gltf):
 
 # ---- the rebuild
 
-def build(src, sheet_path, out_path):
+def build(src, out_path):
     gltf, binary = read_glb(src)
-    sheet = json.load(open(sheet_path, encoding='utf-8'))['actions']
     parent_of = parents(gltf)
     grip, blade, root = (node_index(gltf, n) for n in (GRIP, BLADE, ROOT))
     assert parent_of[blade] == grip
     assert rest(gltf['nodes'][root]) == ((0, 0, 0), (0, 0, 0, 1))
-    grip_rest, blade_rest = rest(gltf['nodes'][grip]), rest(gltf['nodes'][blade])
+    blade_rest = rest(gltf['nodes'][blade])
     rests = [rest(n) for n in gltf['nodes']]
-
-    channels = {}
-    for anim in gltf['animations']:
-        found = {}
-        for channel in anim['channels']:
-            sampler = anim['samplers'][channel['sampler']]
-            assert sampler.get('interpolation', 'LINEAR') == 'LINEAR'
-            assert channel['target']['path'] in ('translation', 'rotation'), channel['target']['path']
-            found[(channel['target']['node'], channel['target']['path'])] = (sampler['input'], sampler['output'])
-        channels[anim['name']] = found
-        assert (blade, 'translation') not in found and (grip, 'rotation') not in found
-        assert (grip, 'translation') not in found and (root, 'translation') not in found
-
-    _, hold_output = channels[HOLD_CLIP][(blade, 'rotation')]
-    hold = (blade_rest[0], qnormalize(read_accessor(gltf, binary, hold_output)[0]))
+    hold = (blade_rest[0], qnormalize(read_accessor(gltf, binary, hold_turn(gltf, blade))[0]))
 
     # the blade mesh baked into the new rest: every vertex on the blade's bones moves with the same rigid transform
     blade_joints = set(subtree(gltf, blade))
@@ -244,38 +222,7 @@ def build(src, sheet_path, out_path):
         attributes['POSITION'] = out.floats(positions, 'VEC3', bounds=True, target=34962)
         attributes['NORMAL'] = out.floats(normals, 'VEC3', target=34962)
 
-    report = []
-    for anim in gltf['animations']:
-        name, found = anim['name'], channels[anim['name']]
-        times_index, turns_index = found.pop((blade, 'rotation'))
-        turns = [qnormalize(q) for q in read_accessor(gltf, binary, turns_index)]
-        grip_t, grip_q, previous, widest = [], [], None, 0.0
-        for turn in turns:
-            q_rel = qmul(turn, qconj(hold[1]))
-            t, q = compose(grip_rest, (sub(blade_rest[0], qrot(q_rel, blade_rest[0])), q_rel))
-            q = qnormalize(q)
-            if previous is not None and sum(a * b for a, b in zip(q, previous)) < 0:
-                q = tuple(-c for c in q)
-            previous = q
-            grip_t.append(t)
-            grip_q.append(q)
-            widest = max(widest, angle_deg(q_rel))
-        found[(grip, 'translation')] = (times_index, out.floats(grip_t, 'VEC3'))
-        found[(grip, 'rotation')] = (times_index, out.floats(grip_q, 'VEC4'))
-
-        entry = sheet[name]
-        travel = 0.0
-        if not entry['loop'] and entry['travel'] > 0:
-            samples = entry['samplesZ']
-            assert len(samples) == len(turns), name
-            found[(root, 'translation')] = (times_index, out.floats([(0.0, 0.0, z) for z in samples], 'VEC3'))
-            travel = samples[-1]
-
-        anim['samplers'], anim['channels'] = [], []
-        for (node, path), (times, values) in found.items():
-            anim['channels'].append({'sampler': len(anim['samplers']), 'target': {'node': node, 'path': path}})
-            anim['samplers'].append({'input': out.copy(times), 'output': out.copy(values), 'interpolation': 'LINEAR'})
-        report.append((name, len(turns), widest, travel))
+    report = write_takes(gltf, out, parent_of, locals_new, blade_joints)
 
     for mesh in gltf['meshes']:
         for primitive in mesh['primitives']:
@@ -294,8 +241,73 @@ def build(src, sheet_path, out_path):
 
     print('hold = %s turn of ZuiJin, %.1f deg from its old rest'
           % (HOLD_CLIP, angle_deg(qmul(hold[1], qconj(blade_rest[1])))))
-    for name, keys, widest, travel in report:
-        print('  %-15s keys %4d  grip_r turns up to %6.1f deg  root travel %.3f' % (name, keys, widest, travel))
+    for line in report:
+        print('  %-15s %.2f s, goes %.2f' % line)
+
+
+def hold_turn(gltf, blade):
+    """The output accessor of the blade bone's turn in {HOLD_CLIP}."""
+    anim = next(a for a in gltf['animations'] if a['name'] == HOLD_CLIP)
+    channel = next(c for c in anim['channels'] if c['target'] == {'node': blade, 'path': 'rotation'})
+    return anim['samplers'][channel['sampler']]['output']
+
+
+def write_takes(gltf, out, parent_of, rests, blade_joints):
+    """The takes of zuijin_moves.py in place of the asset's: every bone's turn, the hips' and the grip's place, and how
+    far each goes on the root, played as root motion."""
+    import numpy as np
+    from scipy.spatial.transform import Rotation
+
+    import zuijin_moves
+    from blade_rig import FPS, Rig
+
+    skin = gltf['skins'][next(n['skin'] for n in gltf['nodes'] if 'mesh' in n)]
+    blade = node_index(gltf, BLADE)
+    bones = sorted(skin['joints'])
+    assert bones == list(range(len(bones))) and all(parent_of[i] < i for i in bones if i in parent_of), 'bones out of order'
+    rig = Rig([gltf['nodes'][i]['name'] for i in bones], [parent_of.get(i, -1) for i in bones],
+              [rests[i][0] for i in bones], [rests[i][1] for i in bones])
+    body = [i for i in bones if i not in blade_joints]
+    moved = {node_index(gltf, name) for name in ('hips', GRIP)}
+    root = node_index(gltf, ROOT)
+    gltf['animations'], report = [], []
+    for take in zuijin_moves.takes():
+        frames = round(take.seconds * FPS)
+        times = [take.seconds * k / frames for k in range(frames + 1)]
+        places, turns, ways = [], [], []
+        for t in times:
+            at, turn, ahead = rig.frame(take, t)
+            back = [turn[parent_of[i]].T if i in parent_of else np.eye(3) for i in bones]
+            places.append([back[i] @ (at[i] - at[parent_of[i]]) if i in parent_of else at[i] for i in bones])
+            turns.append(Rotation.from_matrix([back[i] @ turn[i] for i in bones]).as_quat())
+            ways.append((0.0, 0.0, ahead))
+        places, turns = np.array(places), np.array(turns)
+        channels = {}
+        clock = out.floats([(t,) for t in times], 'SCALAR', bounds=True)
+        for i in body:
+            if i == root:
+                continue
+            q = turns[:, i]
+            for k in range(1, len(q)):
+                if q[k] @ q[k - 1] < 0:
+                    q[k] = -q[k]
+            channels[(i, 'rotation')] = out.floats(q.tolist(), 'VEC4')
+            if i in moved:
+                channels[(i, 'translation')] = out.floats(places[:, i].tolist(), 'VEC3')
+            else:
+                drift = np.abs(places[:, i] - rests[i][0]).max()
+                assert drift < 1e-6, (take.name, gltf['nodes'][i]['name'], drift)
+        assert np.abs(places[:, blade] - rests[blade][0]).max() < 1e-6
+        assert np.abs(np.abs(turns[:, blade] @ np.array(rests[blade][1])) - 1).max() < 1e-6, 'the blade turned in the grip'
+        if ways[-1][2]:
+            channels[(root, 'translation')] = out.floats(ways, 'VEC3')
+        anim = {'name': take.name, 'samplers': [], 'channels': []}
+        for (node, path), values in channels.items():
+            anim['channels'].append({'sampler': len(anim['samplers']), 'target': {'node': node, 'path': path}})
+            anim['samplers'].append({'input': out.copy(clock), 'output': out.copy(values), 'interpolation': 'LINEAR'})
+        gltf['animations'].append(anim)
+        report.append((take.name, take.seconds, ways[-1][2]))
+    return report
 
 
 class Builder:
@@ -359,40 +371,19 @@ class Builder:
         self.gltf['buffers'] = [{'byteLength': len(self.binary)}]
 
 
-# ---- check: every blade vertex lands where it did, every frame, every clip (root left out: the source is in place)
+# ---- check: the blade at rest is where the asset has it at the hold
 
 def check(src, built):
-    a, a_bin = read_glb(src)
-    b, b_bin = read_glb(built)
-    worst = 0.0
-    for anim_a in a['animations']:
-        anim_b = next(x for x in b['animations'] if x['name'] == anim_a['name'])
-        poses = []
-        for gltf, binary, anim in ((a, a_bin, anim_a), (b, b_bin, anim_b)):
-            rests = [rest(n) for n in gltf['nodes']]
-            tracks, keys = {}, None
-            for channel in anim['channels']:
-                sampler = anim['samplers'][channel['sampler']]
-                values = read_accessor(gltf, binary, sampler['output'])
-                keys = len(values) if keys is None else keys
-                assert keys == len(values)
-                tracks[(channel['target']['node'], channel['target']['path'])] = values
-            poses.append((gltf, binary, rests, tracks, keys))
-        assert poses[0][4] == poses[1][4]
-        for k in range(poses[0][4]):
-            points = []
-            for gltf, binary, rests, tracks, _ in poses:
-                locals_ = list(rests)
-                for (node, path), values in tracks.items():
-                    if gltf['nodes'][node]['name'] == ROOT:
-                        continue
-                    t, q = locals_[node]
-                    assert path in ('translation', 'rotation'), path
-                    locals_[node] = (tuple(values[k]), q) if path == 'translation' else (t, tuple(values[k]))
-                points.append(skinned(gltf, binary, locals_))
-            for p, q in zip(*points):
-                worst = max(worst, math.dist(p, q))
-    print('largest blade vertex drift over every frame: %.2e blocks' % worst)
+    poses = []
+    for path in (src, built):
+        gltf, binary = read_glb(path)
+        locals_ = [rest(n) for n in gltf['nodes']]
+        blade = node_index(gltf, BLADE)
+        if path == src:
+            locals_[blade] = (locals_[blade][0], qnormalize(read_accessor(gltf, binary, hold_turn(gltf, blade))[0]))
+        poses.append(skinned(gltf, binary, locals_))
+    worst = max(math.dist(p, q) for p, q in zip(*poses))
+    print('largest blade vertex drift at the hold: %.2e blocks' % worst)
     assert worst < 1e-4
 
 
@@ -430,8 +421,6 @@ def skinned(gltf, binary, locals_):
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
-    source, motion, target = sys.argv[1:4]
-    build(source, motion, target)
+    source, target = sys.argv[1:3]
+    build(source, target)
     check(source, target)
-    from zuijin_moves import add_moves
-    add_moves(target)
