@@ -150,7 +150,13 @@ public class StarBowComponent extends ESComponent {
             new Shown(NOCKED_MESH, BowMoves.RAIN_MONTAGE, BowMoves.RAIN_NOCKS, BowMoves.RAIN_LOOSES),
             new Shown(RAIN_TIPS[0], BowMoves.RAIN_MONTAGE, 0f, BowMoves.RAIN_LOOSES),
             new Shown(RAIN_TIPS[1], BowMoves.RAIN_MONTAGE, 0f, BowMoves.RAIN_LOOSES),
-            new Shown(RAIN_CAST, BowMoves.RAIN_MONTAGE, BowMoves.RAIN_NOCKS, BowMoves.RAIN_LOOSES));
+            new Shown(RAIN_CAST, BowMoves.RAIN_MONTAGE, BowMoves.RAIN_NOCKS, BowMoves.RAIN_LOOSES),
+            // the finish's last arrow is the rain's once more
+            new Shown(NOCKED_MESH, BowFinish.STRIKER_MONTAGE, BowFinish.NOCKS, BowFinish.LOOSES),
+            new Shown(DRAW_SOUND, BowFinish.STRIKER_MONTAGE, BowFinish.NOCKS, BowFinish.LOOSES),
+            new Shown(RAIN_TIPS[0], BowFinish.STRIKER_MONTAGE, BowFinish.NOCKS - 0.3f, BowFinish.LOOSES),
+            new Shown(RAIN_TIPS[1], BowFinish.STRIKER_MONTAGE, BowFinish.NOCKS - 0.3f, BowFinish.LOOSES),
+            new Shown(RAIN_CAST, BowFinish.STRIKER_MONTAGE, BowFinish.NOCKS, BowFinish.LOOSES));
 
     /** Seconds two orders may come closer together, or later, than they were given. */
     private static final float UNEVEN = 0.15f;

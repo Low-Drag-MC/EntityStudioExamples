@@ -26,6 +26,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviewScene;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.DragonEntrance;
@@ -42,6 +43,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
@@ -311,14 +313,31 @@ public final class DragonStage {
             String part,
             float height,
             Consumer<TransformTrack.Builder> keys) {
-        s.camera(name, camera -> camera
-                .transform(moves -> {
-                    keys.accept(moves);
-                    moves.smooth();
-                })
-                .lookAt(whom, part, height)
-                .property("camera", "fieldOfView", values -> values.key(0f, fieldOfView))
-                .property("camera", "sensorWidth", values -> values.key(0f, FILM_WIDTH))
-                .property("camera", "constrainAspectRatio", values -> values.key(0f, 1f)));
+        shot(s, name, fieldOfView, whom, part, height, null, keys);
+    }
+
+    /** The same, {@code along} with another binding when that is given. */
+    static void shot(
+            Sequence.Builder s,
+            String name,
+            float fieldOfView,
+            String whom,
+            String part,
+            float height,
+            @Nullable AttachTrack.Section along,
+            Consumer<TransformTrack.Builder> keys) {
+        s.camera(name, camera -> {
+            camera.transform(moves -> {
+                        keys.accept(moves);
+                        moves.smooth();
+                    })
+                    .lookAt(whom, part, height)
+                    .property("camera", "fieldOfView", values -> values.key(0f, fieldOfView))
+                    .property("camera", "sensorWidth", values -> values.key(0f, FILM_WIDTH))
+                    .property("camera", "constrainAspectRatio", values -> values.key(0f, 1f));
+            if (along != null) {
+                camera.attach(along);
+            }
+        });
     }
 }

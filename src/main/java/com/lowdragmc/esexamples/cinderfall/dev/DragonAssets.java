@@ -168,6 +168,7 @@ public final class DragonAssets {
         DragonBrainAssets.build();
         DragonStage.buildEntrance();
         BladeFinishStage.build();
+        BowFinishStage.build();
         BladeAssets.writePrefab(DragonMoves.DREADMAW, prefab(source));
         return new Built(source, clips);
     }

@@ -833,7 +833,7 @@ public final class BladeMoveAssets {
 
     private static final float FACING_RATE = 360f;
 
-    private static MotionWarpNotify facing(String target) {
+    static MotionWarpNotify facing(String target) {
         return new MotionWarpNotify(target)
                 .setWarpTranslation(false)
                 .setRotationType(WarpRotationType.FACING)

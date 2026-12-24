@@ -48,6 +48,7 @@ import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
 import com.lowdragmc.entitystudio.runtime.notify.TurnWindowNotify;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.BladeFinish;
+import com.lowdragmc.esexamples.cinderfall.BowFinish;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.DragonLeaps;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
@@ -197,6 +198,8 @@ final class DragonMoveAssets {
         wake(clips);
         death(clips);
         finishedByTheBlade(clips);
+        finishedByTheBow(clips);
+        shotDown(clips);
         entrance(clips);
         burst("dreadmaw_dive", DragonLeaps.DIVE_CUE, DragonFx.DIVE_MARK);
         burst("dreadmaw_ember", DragonSignatures.EMBER_CUE, DragonFx.EMBER_FALL,
@@ -757,7 +760,7 @@ final class DragonMoveAssets {
         line.write(DragonMoves.DEATH_MONTAGE, "dreadmaw_death");
     }
 
-    // ---- finished by the blade ({@link BladeFinishStage}), seconds into its take of it
+    // ---- finished by a weapon ({@link BladeFinishStage}, {@link BowFinishStage}), seconds into its takes of it
 
     /** Off its feet, thrown back; down on them; its belly down. */
     private static final float FELLED_LEAVES = 0.92f;
@@ -782,7 +785,14 @@ final class DragonMoveAssets {
     private static final Paced FELLED = new Paced("felled", FELLED_SECONDS,
             new float[] {0f, 0.2f, 4.42f, 4.56f, FELLED_SECONDS}, new float[] {FELLED_SLOWED, 1f, FELLED_CUT_SLOWED, 1f});
 
-    /** The same moments of the montage, which the sequence and whoever strikes it go by. */
+    /** Shot down out of the air instead: in the ground, still, and from there on the same take at the same pace. */
+    private static final float SHOT_LANDS = 1.3f;
+
+    private static final float SHOT_STOPS = 2.3f;
+
+    private static final Paced SHOT_DOWN = new Paced("shot_down", FELLED_SECONDS, FELLED.marks(), FELLED.rates());
+
+    /** The same moments of the montages, which the sequences and whoever strikes it go by. */
     static final float FINISH_CUT = FELLED.at(FELLED_CUT);
 
     static final float FINISH_REARS = FELLED.at(FELLED_REARS);
@@ -794,20 +804,7 @@ final class DragonMoveAssets {
      * comes into its neck; it rears up with fire out of its throat, and falls.
      */
     private static void finishedByTheBlade(Map<String, String> clips) {
-        Timeline line = new Timeline(clips, FELLED);
-        line.aims(0f);
-        // from whatever it was at, lying stunned among them
-        line.blendIn = 0.3f;
-        line.endsByItself = false;
-        line.endsThere(FELLED.at(FELLED_LEAVES), FELLED.at(FELLED_STOPS));
-        line.state(FELLED.at(FELLED_LEAVES) - 0.15f, FELLED.at(FELLED_LANDS), MODES, new OnTheWingNotify());
-        line.instant(0.05f, SOUNDS, sound("minecraft:entity.ender_dragon.hurt", 3f, 0.55f, "Head"));
-        line.instant(FELLED.at(FELLED_LEAVES), FX, ground("wingdraft", 0.6f));
-        line.instant(FELLED.at(FELLED_LEAVES), SOUNDS, sound(FLAP, 3f, 0.5f, "Chest"));
-        line.comesDown(FELLED.at(FELLED_LANDS), landing(0.6f), sound(STRIKE, 2f, 0.45f, ""));
-        line.instant(FELLED.at(FELLED_DROPS), FX, ground("landing", 0.8f));
-        line.instant(FELLED.at(FELLED_DROPS), SOUNDS, sound(STEP, 3f, 0.4f, "Chest"));
-        line.instant(FELLED.at(3.2f), SOUNDS, sound("minecraft:entity.ravager.ambient", 2f, 0.45f, "Head"));
+        Timeline line = thrownBack(clips);
 
         // what the blade does to it: its FX has its front, +Z, out of the hide, which is a neck bone's up
         PlayPhotonFxNotify cut = new PlayPhotonFxNotify(NS + ":zuijin/heavy_hit");
@@ -823,7 +820,55 @@ final class DragonMoveAssets {
         wound.setBone("Neck_03");
         wound.setLocationOffset(new Vector3f(0f, 0.2f, 0.5f));
         line.state(FINISH_CUT, FINISH_LIES, FX, wound);
+        dies(line);
+        line.write(BladeFinish.DRAGON_MONTAGE, "zuijin_finish_dreadmaw");
+    }
 
+    /** By the bow, on the ground: the same but for the last blow, which the sequence itself brings down on it. */
+    private static void finishedByTheBow(Map<String, String> clips) {
+        Timeline line = thrownBack(clips);
+        dies(line);
+        line.write(BowFinish.Fall.THROWN.montage(), BowFinish.Fall.THROWN.file());
+    }
+
+    /** By the bow, in the air: down onto the mark breast first, along the ground, and still. */
+    private static void shotDown(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, SHOT_DOWN);
+        line.aims(0f);
+        line.blendIn = 0.12f;
+        line.endsByItself = false;
+        float lands = SHOT_DOWN.at(SHOT_LANDS);
+        line.endsThere(SHOT_DOWN.at(0.2f), SHOT_DOWN.at(SHOT_STOPS));
+        line.state(0f, lands, MODES, new OnTheWingNotify());
+        line.instant(0.05f, SOUNDS, sound("minecraft:entity.ender_dragon.hurt", 3f, 0.55f, "Head"));
+        line.comesDown(lands, landing(1f), sound(STRIKE, 2f, 0.45f, ""));
+        line.instant(SHOT_DOWN.at(SHOT_LANDS + 0.75f), FX, ground("landing", 0.9f));
+        line.instant(SHOT_DOWN.at(SHOT_LANDS + 0.75f), SOUNDS, sound(STEP, 3f, 0.4f, "Chest"));
+        dies(line);
+        line.write(BowFinish.Fall.SHOT_DOWN.montage(), BowFinish.Fall.SHOT_DOWN.file());
+    }
+
+    /** Off its feet and back onto the mark, and down. */
+    private static Timeline thrownBack(Map<String, String> clips) {
+        Timeline line = new Timeline(clips, FELLED);
+        line.aims(0f);
+        // from whatever it was at, lying stunned among them
+        line.blendIn = 0.3f;
+        line.endsByItself = false;
+        line.endsThere(FELLED.at(FELLED_LEAVES), FELLED.at(FELLED_STOPS));
+        line.state(FELLED.at(FELLED_LEAVES) - 0.15f, FELLED.at(FELLED_LANDS), MODES, new OnTheWingNotify());
+        line.instant(0.05f, SOUNDS, sound("minecraft:entity.ender_dragon.hurt", 3f, 0.55f, "Head"));
+        line.instant(FELLED.at(FELLED_LEAVES), FX, ground("wingdraft", 0.6f));
+        line.instant(FELLED.at(FELLED_LEAVES), SOUNDS, sound(FLAP, 3f, 0.5f, "Chest"));
+        line.comesDown(FELLED.at(FELLED_LANDS), landing(0.6f), sound(STRIKE, 2f, 0.45f, ""));
+        line.instant(FELLED.at(FELLED_DROPS), FX, ground("landing", 0.8f));
+        line.instant(FELLED.at(FELLED_DROPS), SOUNDS, sound(STEP, 3f, 0.4f, "Chest"));
+        return line;
+    }
+
+    /** Its head comes up off the ground; the last blow has it on its hind legs, fire out of its throat, and it falls. */
+    private static void dies(Timeline line) {
+        line.instant(FELLED.at(3.2f), SOUNDS, sound("minecraft:entity.ravager.ambient", 2f, 0.45f, "Head"));
         line.instant(FINISH_REARS, SOUNDS, sound("minecraft:entity.ender_dragon.death", 1.6f, 1f, "Head"));
         for (float at : new float[] {5.0f, 5.45f, 5.9f}) {
             line.instant(FELLED.at(at), FX, cough());
@@ -832,7 +877,6 @@ final class DragonMoveAssets {
         line.instant(FINISH_LIES, FX, ground("landing"));
         line.instant(FINISH_LIES, SOUNDS, sound("minecraft:entity.generic.explode", 2.2f, 0.5f, ""));
         line.instant(FINISH_LIES, SOUNDS, sound(STEP, 3f, 0.4f, "Chest"));
-        line.write(BladeFinish.DRAGON_MONTAGE, "zuijin_finish_dreadmaw");
     }
 
     /** One cough of fire out of its mouth. */

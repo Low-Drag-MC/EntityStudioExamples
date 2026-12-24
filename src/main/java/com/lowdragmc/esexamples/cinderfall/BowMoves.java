@@ -387,6 +387,7 @@ public final class BowMoves {
         GameplayAbilities.register(FOCUS, focus(), Focus::new);
         GameplayAbilities.register(DODGE, dodge(), Dodge::new);
         BowSkills.register();
+        GameplayAbilities.register(BowFinish.ID, BowFinish.settings(), BowFinish::new);
     }
 
     // ---- the settings

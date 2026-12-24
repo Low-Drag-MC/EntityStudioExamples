@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.notify.InstantNotify;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.StateNotify;
@@ -50,11 +51,14 @@ import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
+import com.lowdragmc.entitystudio.runtime.notify.InputLockWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
+import com.lowdragmc.entitystudio.runtime.notify.SteeredBy;
 import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
 import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.esexamples.cinderfall.BowFinish;
 import com.lowdragmc.esexamples.cinderfall.BowMoves;
 import com.lowdragmc.esexamples.cinderfall.BowSounds;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
@@ -181,7 +185,14 @@ public final class BowMoveAssets {
     private static final int RAIN_FRAMES = 215;
     private static final int RAIN_FROM = 20;
     private static final int RAIN_TO = 140;
+    /** The frame its arrow leaves the string at. */
+    private static final int RAIN_LOOSES = 105;
     static final float RAIN_RATE = 1.5f;
+
+    // ---- the finish
+
+    /** The bow stood with, on guard or not. */
+    private static final int STANDING_FRAMES = 96;
 
     // ---- taken in hand, and hurt
 
@@ -217,6 +228,7 @@ public final class BowMoveAssets {
         montage(BowMoves.RAIN_MONTAGE, "xingqi_rain", rain(takes));
         montage(BowMoves.EQUIP_MONTAGE, "xingqi_equip", equip(takes));
         montage(BowMoves.HURT_MONTAGE, "xingqi_hurt", hurt(takes));
+        montage(BowFinish.STRIKER_MONTAGE, "xingqi_finish", finish(takes));
         return new Built(
                 keys(),
                 List.of(
@@ -227,7 +239,8 @@ public final class BowMoveAssets {
                         new AbilitySetDef.Entry(BowMoves.RAIN, BowMoves.RAIN_INPUT),
                         new AbilitySetDef.Entry(BowMoves.PHASE, GameplayTag.NONE),
                         new AbilitySetDef.Entry(BowMoves.EQUIP, GameplayTag.NONE),
-                        new AbilitySetDef.Entry(BowMoves.HURT, GameplayTag.NONE)));
+                        new AbilitySetDef.Entry(BowMoves.HURT, GameplayTag.NONE),
+                        new AbilitySetDef.Entry(BowFinish.ID, GameplayTag.NONE)));
     }
 
     // ---- the effects
@@ -484,6 +497,40 @@ public final class BowMoveAssets {
                 SKILL_BLEND_IN,
                 SKILL_BLEND_OUT,
                 notifies.events);
+    }
+
+    /**
+     * The finish ({@link BowFinishStage}): on guard while the dragon comes to the ground, turned to it; the rain's take
+     * once more, whole and unhurried; and the bow lowered, looking on.
+     */
+    private static Timeline finish(Takes takes) {
+        float draws = BowFinish.LOOSES - RAIN_LOOSES / FPS;
+        float lowers = draws + RAIN_FRAMES / FPS;
+        float over = BowFinishStage.SECONDS - BowFinishStage.SHOOTER_FROM;
+        Notifies notifies = new Notifies();
+        notifies.state(0f, over, STATES, new InputLockWindowNotify(
+                        List.of(CharacterIntentBlock.MOVE, CharacterIntentBlock.JUMP, CharacterIntentBlock.CROUCH), false)
+                .setSteeredBy(SteeredBy.ANYONE));
+        notifies.state(0f, over, STATES, BladeMoveAssets.facing(BowFinishStage.WHOLE));
+        return new Timeline(
+                Montage.DEFAULT_GROUP,
+                PlayerAnimLayers.SLOT_FULL_BODY,
+                List.of(
+                        looped(strung(takes, BowAssets.READY, STANDING_FRAMES, frame -> 0), 0f, draws),
+                        new MontageSegment(
+                                strung(takes, "xq_skyfall", RAIN_FRAMES, frame -> 0), draws, 0f, RAIN_FRAMES / FPS, 1f, 1),
+                        looped(strung(takes, BowAssets.IDLE, STANDING_FRAMES, frame -> 0), lowers, over - lowers)),
+                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
+                SKILL_BLEND_IN,
+                SKILL_BLEND_OUT,
+                notifies.events);
+    }
+
+    /** One of the takes the bow is stood with, over and over for {@code seconds}, in step with their end. */
+    private static MontageSegment looped(String clip, float at, float seconds) {
+        float whole = STANDING_FRAMES / FPS;
+        int times = (int) Math.ceil(seconds / whole);
+        return new MontageSegment(clip, at, 0f, whole, times * whole / seconds, times);
     }
 
     private static Timeline equip(Takes takes) {

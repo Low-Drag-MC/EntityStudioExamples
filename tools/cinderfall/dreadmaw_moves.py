@@ -645,6 +645,58 @@ def felled(rig):
     # down on its feet, and on down
     move.play(1.60, 1.95, 'intro_land', 1.40, 1.62, 0)
     move.play(1.88, 2.68, 'death', 0.46, DOWN, 0.24)
+    move.planted, move.pushing = [(0, 0.92), (1.60, FELLED_SECONDS)], (0, 0.92)
+    move.ahead = [(0, 0.0), (0.58, -0.35), (0.92, -0.9), (1.26, -5.4), (1.60, -9.6), (1.95, -10.4, 'flat'), (FELLED_SECONDS, -10.4)]
+    move.up = [(0.92, 0.55), (1.26, 2.5, 'flat'), (1.60, 0.0)]
+    move.pitch = [(0, 0.0), (0.15, -9.0, 'flat'), (0.52, -5.0), (0.74, 1.0), (0.95, -13.0), (1.28, -15.0, 'flat'), (1.60, -2.0),
+                  (1.85, 0.0, 'flat'), (FELLED_SECONDS, 0.0)]
+    move.bend(NECK, LEFT, (0, 0.0), (0.12, -13.0, 'flat'), (0.52, -9.0), (0.80, 1.0), (1.25, 4.0), (1.60, 0.0), (1.80, -5.0, 'flat'),
+              (2.30, 2.0), (2.60, 3.0), (2.74, -1.5), (2.95, 0.0, 'flat'))
+    move.bend(NECK, UP, (0, 0.0), (0.14, -9.0, 'flat'), (0.55, 4.0), (0.95, 0.0, 'flat'))
+    move.bend(('Jaw',), LEFT, (0, 0.0), (0.10, 26.0), (0.70, 14.0), (1.20, 0.0), (1.90, 16.0), (2.65, 0.0, 'flat'))
+    move.bend(TAIL[:7], UP, (0.05, 0.0), (0.30, 7.0), (0.62, -4.0), (1.60, 0.0), (2.20, 5.0), (2.80, 0.0, 'flat'))
+    return done_for(move)
+
+
+def shot_down(rig):
+    """
+    Its end by an arrow in the air: thrown up by it with its wings flung open, then over and down, turning as it falls,
+    into the ground breast first, along it and still. What follows is felled's.
+    """
+    move = Move(rig, 'shot_down', FELLED_SECONDS)
+    body = ('body', 'neck', 'tail')
+    move.play(0, 0.05, 'fly', 0.0, 0.05)
+    move.play(0, 0.30, 'intro_breath', 0.42, 0.60, 0.14, ('neck',))
+    move.play(0, 0.34, 'fly', 0.0, 0.05, 0.12, ('wings',))
+    move.play(0.30, SHOT_LANDS, 'intro_land', 0.46, 0.80, 0.34)
+    move.play(SHOT_LANDS, SHOT_LANDS + 0.26, 'intro_land', 0.80, 1.30, 0.05)
+    move.play(SHOT_LANDS + 0.14, SHOT_LANDS + 0.40, 'death', 0.46, 0.70, 0.22)
+    move.play(SHOT_LANDS + 0.40, SHOT_LANDS + 1.10, 'death', 0.70, DOWN, 0)
+    move.planted = [(SHOT_LANDS + 0.50, FELLED_SECONDS)]
+    move.over = SHOT_OVER
+    move.up = [(0, SHOT_OVER), (0.24, SHOT_OVER + 0.5, 'flat'), (0.55, SHOT_OVER - 1.4), (0.95, SHOT_OVER - 5.6),
+               (SHOT_LANDS, 0.0), (SHOT_LANDS + 0.18, 0.8, 'flat'), (SHOT_LANDS + 0.50, 0.0)]
+    move.ahead = [(0, 0.0), (0.24, -0.6, 'flat'), (0.70, 0.8), (SHOT_LANDS, 3.6), (SHOT_LANDS + 0.45, 5.4),
+                  (SHOT_LANDS + 1.0, 6.0, 'flat'), (FELLED_SECONDS, 6.0)]
+    move.pitch = [(0, 0.0), (0.18, -24.0, 'flat'), (0.55, 4.0), (1.0, 34.0, 'flat'), (SHOT_LANDS, 20.0), (SHOT_LANDS + 0.14, 13.0),
+                  (SHOT_LANDS + 0.42, -6.0, 'flat'), (SHOT_LANDS + 0.80, 0.0, 'flat'), (FELLED_SECONDS, 0.0)]
+    move.bank = [(0, 0.0), (0.20, 14.0), (0.66, 46.0, 'flat'), (SHOT_LANDS, 12.0), (SHOT_LANDS + 0.45, 0.0, 'flat'), (FELLED_SECONDS, 0.0)]
+    move.bend(NECK, LEFT, (0, 0.0), (0.12, -12.0, 'flat'), (0.60, -3.0), (SHOT_LANDS, -5.0), (SHOT_LANDS + 0.10, 7.0, 'flat'),
+              (SHOT_LANDS + 0.36, -8.0, 'flat'), (SHOT_LANDS + 0.80, 3.0), (2.74, -1.5), (2.95, 0.0, 'flat'))
+    move.bend(NECK, UP, (0, 0.0), (0.18, 7.0, 'flat'), (0.75, -6.0, 'flat'), (SHOT_LANDS + 0.20, 3.0), (2.40, 0.0, 'flat'))
+    move.bend(WING_ARMS, LEFT, (SHOT_LANDS - 0.2, 0.0), (SHOT_LANDS + 0.10, 14.0, 'flat'), (SHOT_LANDS + 0.42, -9.0, 'flat'),
+              (SHOT_LANDS + 0.95, 0.0, 'flat'))
+    move.bend(('Jaw',), LEFT, (0, 0.0), (0.12, 28.0, 'flat'), (0.80, 16.0), (SHOT_LANDS + 0.10, 2.0), (SHOT_LANDS + 0.36, 18.0), (2.65, 0.0, 'flat'))
+    move.bend(TAIL, UP, (0, 0.0), (0.40, 6.0), (0.85, -7.0), (SHOT_LANDS + 0.10, 4.0), (SHOT_LANDS + 0.70, -3.0), (2.80, 0.0, 'flat'))
+    return done_for(move)
+
+
+def done_for(move):
+    """
+    What they lie there and die by, the same whatever brought them down: its head comes up, the last blow lands, and it
+    rears and falls.
+    """
+    body = ('body', 'neck', 'tail')
     move.play(2.68, FELLED_STRUCK, 'death', DOWN, DOWN)
     # thrown open by the blow
     move.play(FELLED_STRUCK + 0.06, 5.14, 'intro_breath', 0.42, 1.0, 0.40, body)
@@ -653,29 +705,23 @@ def felled(rig):
     move.play(5.00, 6.10, 'fly', 0.0, 0.06, 0, ('wings',))
     move.play(6.06, 7.10, 'death', 0.60, DOWN, 0.80)
     move.play(7.10, FELLED_SECONDS, 'death', DOWN, 3.0, 0)
-    move.planted, move.pushing = [(0, 0.92), (1.60, FELLED_SECONDS)], (0, 0.92)
-    move.ahead = [(0, 0.0), (0.58, -0.35), (0.92, -0.9), (1.26, -5.4), (1.60, -9.6), (1.95, -10.4, 'flat'), (FELLED_SECONDS, -10.4)]
-    move.up = [(0.92, 0.55), (1.26, 2.5, 'flat'), (1.60, 0.0)]
-    move.pitch = [(0, 0.0), (0.15, -9.0, 'flat'), (0.52, -5.0), (0.74, 1.0), (0.95, -13.0), (1.28, -15.0, 'flat'), (1.60, -2.0),
-                  (1.85, 0.0, 'flat'), (FELLED_SECONDS, 0.0)]
-    move.bend(NECK, LEFT, (0, 0.0), (0.12, -13.0, 'flat'), (0.52, -9.0), (0.80, 1.0), (1.25, 4.0), (1.60, 0.0), (1.80, -5.0, 'flat'),
-              (2.30, 2.0), (2.60, 3.0), (2.74, -1.5), (2.95, 0.0, 'flat'),
-              # its head comes up off the ground, and goes down again
-              (3.62, -5.0, 'flat'), (4.20, -0.5), (FELLED_STRUCK, 0.0), (FELLED_STRUCK + 0.07, 5.0, 'flat'), (4.86, -8.0),
-              (5.20, -2.0), (6.05, -3.0), (6.45, -4.0), (7.02, 3.0), (7.16, -1.5), (7.40, 0.0, 'flat'), (FELLED_SECONDS, 0.0))
-    move.bend(NECK, UP, (0, 0.0), (0.14, -9.0, 'flat'), (0.55, 4.0), (0.95, 0.0), (2.70, 0.0), (3.20, 3.0), (3.75, -3.0), (4.30, 0.0),
-              (4.80, 0.0), *[(5.00 + 0.13 * i, 3.4 if i % 2 else -3.4, 'flat') for i in range(9)], (6.30, 0.0))
-    move.bend(('Jaw',), LEFT, (0, 0.0), (0.10, 26.0), (0.70, 14.0), (1.20, 0.0), (1.90, 16.0), (2.65, 4.0), (3.20, 8.0),
-              (3.62, 20.0, 'flat'), (4.20, 6.0), (FELLED_STRUCK, 6.0), (4.72, 30.0, 'flat'), (6.10, 26.0), (7.05, 12.0),
-              (7.30, 3.0, 'flat'), (FELLED_SECONDS, 3.0))
+    # its head comes up off the ground, and goes down again
+    move.bend(NECK, LEFT, (2.95, 0.0, 'flat'), (3.62, -5.0, 'flat'), (4.20, -0.5), (FELLED_STRUCK, 0.0),
+              (FELLED_STRUCK + 0.07, 5.0, 'flat'), (4.86, -8.0), (5.20, -2.0), (6.05, -3.0), (6.45, -4.0), (7.02, 3.0),
+              (7.16, -1.5), (7.40, 0.0, 'flat'), (FELLED_SECONDS, 0.0))
+    move.bend(NECK, UP, (2.70, 0.0, 'flat'), (3.20, 3.0), (3.75, -3.0), (4.30, 0.0), (4.80, 0.0),
+              *[(5.00 + 0.13 * i, 3.4 if i % 2 else -3.4, 'flat') for i in range(9)], (6.30, 0.0))
+    move.bend(('Jaw',), LEFT, (1.90, 0.0, 'flat'), (2.65, 4.0, 'flat'), (3.20, 8.0), (3.62, 20.0, 'flat'), (4.20, 6.0),
+              (FELLED_STRUCK, 6.0), (4.72, 30.0, 'flat'), (6.10, 26.0), (7.05, 12.0), (7.30, 3.0, 'flat'), (FELLED_SECONDS, 3.0))
     move.bend(('Spine', 'Chest'), AHEAD, (4.80, 0.0), *[(4.98 + 0.13 * i, 1.5 if i % 2 else -1.5, 'flat') for i in range(9)], (6.30, 0.0))
-    move.bend(TAIL[:7], UP, (0.05, 0.0), (0.30, 7.0), (0.62, -4.0), (1.60, 0.0), (2.20, 5.0), (2.80, 0.0), (4.52, 0.0), (4.85, 9.0),
-              (5.35, -9.0), (5.80, 7.0), (6.60, 0.0))
+    move.bend(TAIL[:7], UP, (4.52, 0.0, 'flat'), (4.85, 9.0), (5.35, -9.0), (5.80, 7.0), (6.60, 0.0))
     return move
 
 
-# the last blow is into its neck, so long into the take
+# the last blow is into its neck, or down on it, so long into the take
 FELLED_SECONDS, FELLED_STRUCK = 8.0, 4.5
+# shot out of the air: in the ground so long into the take, and from so high
+SHOT_LANDS, SHOT_OVER = 1.30, 10.0
 
 
 CLIMB, BANK = 24.0, 36.0
@@ -716,7 +762,7 @@ FLIGHTS = {'fly_%s_%s' % (height, side): (climb, bank)
 def moves(gltf, binary):
     rig = Rig(gltf, binary)
     made = [make(rig) for make in (leap_back, pounce, take_off, fire_run, dive, come_down, recoil, tumble, collapse,
-                                   stunned, rise, crash, lance, ember_cast, kindle, court_leap, brace, felled)]
+                                   stunned, rise, crash, lance, ember_cast, kindle, court_leap, brace, felled, shot_down)]
     return made + [flight(rig, name, *way) for name, way in FLIGHTS.items()]
 
 

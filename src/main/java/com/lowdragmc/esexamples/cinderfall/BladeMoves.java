@@ -267,7 +267,7 @@ public final class BladeMoves {
         GameplayAbilities.register(GUARD_HIT, guardHit(), GuardHit::new);
         GameplayAbilities.register(DODGE, dodge(), Dodge::new);
         GameplayAbilities.register(DRAW, draw(), Draw::new);
-        GameplayAbilities.register(BladeFinish.ID, BladeFinish.settings(), BladeFinish.Finish::new);
+        GameplayAbilities.register(BladeFinish.ID, BladeFinish.settings(), BladeFinish::new);
     }
 
     // ---- the settings
