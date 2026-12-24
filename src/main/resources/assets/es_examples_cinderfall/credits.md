@@ -4,6 +4,10 @@ Every sound here was cut, mixed, filtered or changed in speed out of the recordi
 `tools/cinderfall/build_sounds.py` in the source of this mod; the music was cut to length, and to where it
 repeats. Changes were made to every one of them.
 
+Those found at freesound.org/s/ were taken from FSD50K by E. Fonseca et al.,
+<https://zenodo.org/records/4060432>, a collection of recordings from there that says of each under which
+licence its author gave it: that is the one named here. A page may show a later version of it by now.
+
 ## Under a licence that asks for the author to be named
 
 - "Alto Gong, Metal Hit, B (H6 XY)" by InspectorJ, CC BY 3.0, <https://freesound.org/s/411574/>. In: blade.charge_full, blade.parry.
@@ -20,7 +24,6 @@ repeats. Changes were made to every one of them.
 - "Dragon Spit Fire 1 WAV" by OGsoundFX, CC BY 3.0, <https://freesound.org/s/423009/>. In: dragon.inhale, dragon.pyre_breath.
 - "Fantasy Sound Effects Library" by Little Robot Sound Factory, CC BY 3.0, <https://opengameart.org/content/fantasy-sound-effects-library>. In: dragon.grumble, dragon.hurt, dragon.roar, dragon.snarl. www.littlerobotsoundfactory.com
 - "Fire-breathing dragon" by CGEffex, CC BY 3.0, <https://freesound.org/s/94102/>. In: dragon.breath_start.
-- "Flamethrower" by pugaeme, CC BY 3.0, <https://freesound.org/s/396890/>. In: dragon.breath_end, dragon.breath_start.
 - "Flesh Bite" by jgriffie919, CC BY 3.0, <https://freesound.org/s/400174/>. In: dragon.bite.
 - "Fleshy Fight Sounds" by will_leamon, OGA-BY 3.0, <https://opengameart.org/content/fleshy-fight-sounds>. In: blade.hit, blade.hit_heavy, blade.riposte, bow.hit_flesh, bow.hit_heavy, bow.hunt_hit. Additional Sound FX by Will Leamon.
 - "Free Cinematic Sound Effects" by Gregor Quendel, CC BY 4.0, <https://opengameart.org/content/free-cinematic-sound-effects>. In: arena.court_stone, blade.charge_loop, bow.rain_open.
@@ -41,7 +44,7 @@ repeats. Changes were made to every one of them.
 - "Swinging staff whoosh (strong) 10" by Nightflame, CC BY 3.0, <https://freesound.org/s/422512/>. In: dragon.claw.
 - "Torch_Swinging Quickly 1" by kev_durr, CC BY 3.0, <https://freesound.org/s/426206/>. In: blade.swing_light, dragon.hit_fire.
 - "Trex roar" by CGEffex, CC BY 3.0, <https://freesound.org/s/96223/>. In: dragon.death, dragon.hurt, dragon.roar, dragon.roar_fury, dragon.roar_great.
-- "Wind Loop" by AntumDeluge, CC BY 3.0, <https://opengameart.org/content/wind-loop>. In: arena.wind_loop. Recorded by Jonathan Shaw (InspectorJ), <https://freesound.org/people/InspectorJ/sounds/376415/>.
+- "Wind Loop" by AntumDeluge, CC BY 3.0, <https://opengameart.org/content/wind-loop>. In: arena.wind_loop. Made from "Wind, Synthesized, A.wav" by Jonathan Shaw (InspectorJ), <https://freesound.org/people/InspectorJ/sounds/376415/>.
 - "wind_monster01" by Taira Komori, CC BY 3.0, <https://freesound.org/s/211707/>. In: dragon.pyre_breath.
 
 ## Given to the public domain
@@ -70,8 +73,8 @@ repeats. Changes were made to every one of them.
 - "Dragons Dying Breath" by MickBoere, CC0 1.0, <https://freesound.org/s/276577/>. In: dragon.death.
 - "Earthquake and Open sesame" by mieki256, CC0 1.0, <https://opengameart.org/content/earthquake-and-open-sesame>. In: arena.court_stone.
 - "Energy explosion 1" by ihitokage, CC0 1.0, <https://freesound.org/s/413220/>. In: bow.rain_verdict.
-- "Essentials Series" by Nox_Sound_Design, CC0 1.0, <https://nox-sound-design.itch.io/essentials-series-sfx-nox-sound>. In: arena.brazier_loop, arena.wind_loop, player.exhausted, player.hurt_heavy.
-- "Explosion with Debris" by FxKid2, CC0 1.0, <https://freesound.org/s/367622/>. In: dragon.landing_great.
+- "Essentials Series" by Nox_Sound_Design, CC0 1.0, <https://nox-sound-design.itch.io/essentials-series-sfx-nox-sound>. In: arena.brazier_loop, arena.wind_loop, player.exhausted.
+- "Explosion with Debris" by FxKid2, CC0 1.0, <https://freesound.org/s/367622/>. In: dragon.landing_great. Its page is gone; FSD50K has it, and has it as CC0.
 - "Fantasy Choir - 3 orchestral pieces" by cesisco (César da Rocha), CC0 1.0, <https://opengameart.org/content/fantasy-choir-3-orchestral-pieces>. In: music.entrance, music.fight, music.victory.
 - "Fantasy Weapons and Apparel SFX Library" by Vehicle, CC0 1.0, <https://opengameart.org/content/fantasy-weapons-and-apparel-sfx-library>. In: blade.guard_up, blade.parry, bow.draw, bow.equip.
 - "Fast Sword Swing Sound" by qubodup, CC0 1.0, <https://freesound.org/s/60004/>. In: bow.dodge.
@@ -87,7 +90,7 @@ repeats. Changes were made to every one of them.
 - "Ghost sigh2" by DissingCreeps, CC0 1.0, <https://freesound.org/s/431980/>. In: dragon.burn_away, dragon.retinue_rise.
 - "Haaaa Epiphany Choir" by daalvinz, CC0 1.0, <https://freesound.org/s/394226/>. In: bow.rain_open, bow.rain_verdict.
 - "Heartbeat sounds" by bart, CC0 1.0, <https://opengameart.org/content/heartbeat-sounds>. In: player.exhausted.
-- "HQ Explosion" by Quaker540, CC0 1.0, <https://freesound.org/s/245372/>. In: dragon.breath_start, dragon.ember_cough, dragon.kindle_burst, dragon.lance, dragon.pyre_burst.
+- "HQ Explosion" by Quaker540, CC0 1.0, <https://freesound.org/s/245372/>. In: dragon.breath_start, dragon.ember_cough, dragon.kindle_burst, dragon.lance, dragon.pyre_burst. Its page is gone; FSD50K has it, and has it as CC0.
 - "Impact" by qubodup, CC0 1.0, <https://opengameart.org/content/impact>. In: bow.hit_stone, bow.rain_land.
 - "Interface Sounds" by Kenney, CC0 1.0, <https://opengameart.org/content/interface-sounds>. In: bow.deny, player.deny. www.kenney.nl
 - "Jet Fly By" by DRFX, CC0 1.0, <https://freesound.org/s/401255/>. In: dragon.dive.
@@ -95,7 +98,7 @@ repeats. Changes were made to every one of them.
 - "Longbow Release 1" by saturdaysoundguy, CC0 1.0, <https://freesound.org/s/394178/>. In: bow.loose_heavy, bow.loose_light, bow.loose_perfect, bow.rain_cast.
 - "Monster or beast sounds" by pauliuw, CC0 1.0, <https://opengameart.org/content/monster-or-beast-sounds>. In: dragon.retinue_rise.
 - "RPG Sound Pack" by artisticdude, CC0 1.0, <https://opengameart.org/content/rpg-sound-pack>. In: blade.dash, blade.equip, blade.guard_up, dragon.fall_down, dragon.hit_crush, dragon.hit_rend, player.deny, player.hurt_heavy.
-- "Sound effects from the USC Cinema / Sunset Editorial Collection" by Sunset Editorial, given to the USC School of Cinematic Arts, digitised by Craig Smith, CC0 1.0, <https://archive.org/details/usc-sound-effect-archive>. In: arena.court_breaks, arena.court_stone, arena.crown_loop, arena.lava_loop, arena.lavafall_loop, arena.wind_loop, blade.charge, blade.charge_loop, blade.rift, blade.slam, bow.hit_flesh, bow.hunt_loose, bow.loose_heavy, bow.rain_open, bow.rain_spear, dragon.breath_loop, dragon.breathing, dragon.broken, dragon.burn_away, dragon.crash, dragon.death, dragon.dive, dragon.ember_fall, dragon.fall_down, dragon.growl, dragon.grumble, dragon.hit_fire, dragon.hurt, dragon.kindle_gather, dragon.lance, dragon.landing, dragon.landing_great, dragon.pyre_breath, dragon.pyre_gather, dragon.pyre_loop, dragon.retinue_rise, dragon.roar, dragon.roar_fury, dragon.roar_great, dragon.sleep, dragon.snarl, dragon.step, dragon.stomp, dragon.struggle, dragon.take_off, dragon.wing_flap, dragon.wing_gust.
+- "Sound effects from the USC Cinema / Sunset Editorial Collection" by Sunset Editorial, given to the USC School of Cinematic Arts, digitised by Craig Smith, CC0 1.0, <https://archive.org/details/usc-sound-effect-archive>. In: arena.court_breaks, arena.court_stone, arena.crown_loop, arena.lava_loop, arena.lavafall_loop, arena.wind_loop, blade.charge, blade.charge_loop, blade.rift, blade.slam, bow.hit_flesh, bow.hunt_loose, bow.loose_heavy, bow.rain_open, bow.rain_spear, dragon.breath_end, dragon.breath_loop, dragon.breath_start, dragon.breathing, dragon.broken, dragon.burn_away, dragon.crash, dragon.death, dragon.dive, dragon.ember_fall, dragon.fall_down, dragon.growl, dragon.grumble, dragon.hit_fire, dragon.hurt, dragon.kindle_gather, dragon.lance, dragon.landing, dragon.landing_great, dragon.pyre_breath, dragon.pyre_gather, dragon.pyre_loop, dragon.retinue_rise, dragon.roar, dragon.roar_fury, dragon.roar_great, dragon.sleep, dragon.snarl, dragon.step, dragon.stomp, dragon.struggle, dragon.take_off, dragon.wing_flap, dragon.wing_gust.
 - "Steel Disk Scraping Concrete 2" by mickyman5000, CC0 1.0, <https://freesound.org/s/340608/>. In: blade.drag_loop, dragon.lance.
 - "Swipe Whoosh" by qubodup, CC0 1.0, <https://freesound.org/s/60007/>. In: bow.dodge, dragon.tail, dragon.take_off, dragon.wing_flap, dragon.wing_gust.
 - "Swoosh 15 Windy" by qubodup, CC0 1.0, <https://freesound.org/s/60002/>. In: blade.dash, dragon.tail, dragon.take_off, dragon.wing_flap, dragon.wing_gust.

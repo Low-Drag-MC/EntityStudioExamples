@@ -1,10 +1,11 @@
 """Makes the example's sounds: sounds/**.ogg, sounds.json and credits.md, from recordings that are not in the repository.
 
-    python -I tools/cinderfall/build_sounds.py <folder of the recordings> <folder of ffmpeg> [name...] [--sheet folder]
+    python -I tools/cinderfall/build_sounds.py <folder of the recordings> <folder of ffmpeg> [name...] [--sheet folder] [--prune]
 
 What each sound is made of is in sound_recipes.py; where the recordings come from, whose they are and under which licence
 in sound_sources.json, by their path in that folder. With names (or their beginnings) only those sounds are made, and
 sounds.json and the credits are written for all of them as ever. --sheet draws what came out, a picture a family.
+A file there that no recipe makes any more is only told of; --prune deletes those.
 Needs numpy, scipy and Pillow.
 """
 
@@ -88,6 +89,10 @@ def credits():
         '`tools/cinderfall/build_sounds.py` in the source of this mod; the music was cut to length, and to where it',
         'repeats. Changes were made to every one of them.',
         '',
+        'Those found at freesound.org/s/ were taken from FSD50K by E. Fonseca et al.,',
+        '<https://zenodo.org/records/4060432>, a collection of recordings from there that says of each under which',
+        'licence its author gave it: that is the one named here. A page may show a later version of it by now.',
+        '',
         '## Under a licence that asks for the author to be named',
         '', *sorted(asking, key=str.lower), '',
         '## Given to the public domain', '', *sorted(free, key=str.lower), '',
@@ -100,6 +105,7 @@ def main():
     options.add_argument('ffmpeg', type=Path)
     options.add_argument('names', nargs='*')
     options.add_argument('--sheet', type=Path)
+    options.add_argument('--prune', action='store_true')
     given = options.parse_args()
     lab.SOURCES = given.sources
     lab.FFMPEG, lab.FFPROBE = str(given.ffmpeg / 'ffmpeg'), str(given.ffmpeg / 'ffprobe')
@@ -136,8 +142,9 @@ def main():
     kept |= {ASSETS / 'sounds' / (n.replace('.', '/') + '.ogg') for n in recipes.MUSIC}
     there = set((ASSETS / 'sounds').rglob('*.ogg'))
     for old in sorted(there - kept):
-        print('nothing makes', old.relative_to(ASSETS), '- deleted')
-        old.unlink()
+        print('nothing makes', old.relative_to(ASSETS), '- deleted' if given.prune else '- kept, see --prune')
+        if given.prune:
+            old.unlink()
     for missing in sorted(kept - there):
         print('not made yet:', missing.relative_to(ASSETS))
     print(f'\n{len(there & kept)} files, {sum(f.stat().st_size for f in there & kept) / 1e6:.1f} MB')

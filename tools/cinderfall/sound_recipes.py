@@ -517,12 +517,11 @@ SOUNDS = {
         Sub(150, 90, 0.10, gain=-6),
     ], variations=1, loud=-20.0, bend=0, reach=12),
 
-    # a blow that takes him off his feet
+    # a blow that takes a good part of all the player has. No voice: it is not for the example to say whose it would be,
+    # and Minecraft's own is heard with it
     'player.hurt_heavy': Sound([
         S(each(HITS + 'hit#.mp3.flac', ('02', '07', '08')), strike=True),
         S(CHAIN, strike=True, gain=-7, pitch=0.85),
-        S(each(NOX + 'Voices_Essentials_NOX_SOUND/Voice_Essential_Male/Voice_Male_Hit/Voice_Male_V1_Hit_Mono_#.wav',
-               ('01', '03', '05')), at=0.03, gain=-7),
         S(HORROR + 'Stab_Knife_02.wav', strike=True, gain=-14),
         Sub(110, 45, 0.35, gain=-4),
     ], variations=3, loud=-12.0, bend=0.3, reach=20),
@@ -615,7 +614,7 @@ SOUNDS = {
 
     # out it comes
     'dragon.breath_start': Sound([
-        S(cuts(FS + 'fire/396890_by_Flamethrower.wav', (0.38, 2.4), (4.05, 6.0)), gain=0, env=[(0, 0), (0.7, 0), (1.6, -40)]),
+        S(cuts(film('FIREBrst_Flame thrower'), (17.62, 19.7), (6.62, 8.7)), gain=0, env=[(0, 0), (0.7, 0), (1.6, -40)]),
         S(BLASTS, strike=True, gain=-2, pitch=0.9, env=[(0, 0), (0.6, -5), (1.4, -40)]),
         S((FS + 'dragon/94102_by_Fire-breathing-dragon.wav', (1.03, 3.2)), gain=-3, pitch=0.85,
           env=[(0, 0), (0.9, -3), (1.9, -40)]),
@@ -633,7 +632,7 @@ SOUNDS = {
     ], variations=1, loud=-10.0, looped=(4.0, 1.5), bend=0, reach=64),
 
     'dragon.breath_end': Sound([
-        S((FS + 'fire/396890_by_Flamethrower.wav', (2.5, 3.9)), gain=0, pitch=[(0, 1.0), (1.4, 0.7)],
+        S(cuts(film('FIREBrst_Flame thrower'), (19.5, 20.9), (14.1, 15.5)), gain=0, pitch=[(0, 1.0), (1.4, 0.7)],
           env=[(0, 0), (0.3, -5), (1.5, -40)]),
         S(cuts(FS + 'fire/323496_cc0_Dragon-Breathing-Fire.wav', (1.6, 3.6)), gain=-6, fade=(0.02, 0.8)),
         S(CRACKLE, gain=-13, hp=900, env=[(0, 0), (1.6, -30)]),
