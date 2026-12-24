@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -24,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
+import com.lowdragmc.entitystudio.runtime.movement.MoveInputVectors;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.preload.PreloadContext;
@@ -39,6 +41,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * The bow Xingqi's moves, as abilities its prefab grants while it is held:
@@ -250,8 +253,8 @@ public final class BowMoves {
     private static final float CUT_SHORT = 0.15f;
     /** How long an arrow has flown before the server hears of it is made up for, at most, seconds. */
     private static final float MOST_AHEAD = 0.15f;
-    /** Ticks between two arrows, at least. */
-    private static final int ARROWS_APART = 6;
+    /** Ticks between two arrows, at least; a counter, which has a dodge before it, waits for none. */
+    static final int ARROWS_APART = 6;
 
     // ---- the montages' marks
 
@@ -425,14 +428,24 @@ public final class BowMoves {
      * by then; otherwise the string is drawn on from there, and let go as the button is. On the player's client both are
      * decided, the arrow leaves and the order goes to the server. The server's own take follows the same marks a moment
      * later, and lets go when the order comes.
+     *
+     * <p>Not a combo graph, as the blade's blows are. A graph can say the string and tapped or held on (a hold link from
+     * the mark, release links by how long), but not these two:
+     * <ul>
+     *   <li>the bow shoots while its wielder dodges. A combo, and the windows a buffered press waits for, go by the one
+     *       montage its body's ability system counts as current: from the dodge on that is the dodge's, so a combo cut
+     *       then leaves its montage, here the looping hold, playing, and no window keeps the next arrow waiting;
+     *   <li>a press after a perfect dodge is a counter, and that a dodge was one only the server can say. For as long as
+     *       that is under way the two sides' ways out of the graph differ, and a press the server decides differently is
+     *       refused with the rest of the combo: an arrow already drawn would be taken away. Here the order says what was
+     *       shot, and the server checks it with some leeway.
+     * </ul>
+     * So each arrow is a run of its own, and {@link Again} keeps a press for the next.
      */
     private static final class Shoot implements GameplayAbility {
 
         /** How long the server's quick take is let run on before its string is drawn on, for an order under way. */
         private static final float GRACE = 0.1f;
-
-        /** Seconds the server waits for the order of a counter, which is given as it is pressed. */
-        private static final float COUNTER_WAIT = 1f;
 
         private int number;
         private double pressedAt;
@@ -445,6 +458,8 @@ public final class BowMoves {
 
         @Nullable
         private BowOrderTask order;
+
+        private Again next;
 
         private int slowed = -1;
         private int slowedMore = -1;
@@ -488,16 +503,12 @@ public final class BowMoves {
             }
             order = new BowOrderTask(run, given -> loose(run, given));
             run.beginTask(order);
-            again(run, CHAIN);
-            if (bow != null && bow.mayCounter()) {
-                // drawn already: there is no take to go through first
+            next = again(run, CHAIN);
+            // drawn already: there is no take to go through first. The server hears of that by the order: its client may
+            // have pressed before it knew of the perfect dodge, and draws
+            if (bow != null && bow.mayCounter() && run.system().isLocallyControlled()) {
                 drawing = true;
                 give(run);
-                after(run, COUNTER_WAIT, () -> {
-                    if (!loosed) {
-                        run.end(true);
-                    }
-                });
                 return;
             }
 
@@ -508,7 +519,7 @@ public final class BowMoves {
                 }
             });
             // the draw's montage takes over from the quick one: that is not the shot cut short
-            quick.onCompleted.add(event -> run.end(false));
+            quick.onCompleted.add(event -> next.end());
             quick.onInterrupted.add(event -> {
                 if (!drawing) {
                     run.end(true);
@@ -620,19 +631,22 @@ public final class BowMoves {
             boolean counters = given.number() == COUNTER && bow != null && bow.mayCounter();
             boolean quick = !counters && given.held() <= 0f;
             float held = Math.min(given.held(), held(run) + (run.isForRemoteClient() ? HELD_SLACK : 0f));
-            Shot shot = counters ? Shot.COUNTER : quick ? Shot.of(Math.clamp(given.number(), 0, 2)) : shotFor(held);
-            boolean shoots = bow == null || bow.mayLoose(ARROWS_APART);
+            // the string's first at any time, as its client may have forgotten the last a moment sooner
+            int ofTheString = given.number() == 0 ? 0 : number;
+            Shot shot = counters ? Shot.COUNTER : quick ? Shot.of(ofTheString) : shotFor(held);
+            boolean shoots = bow == null || bow.mayLoose(ARROWS_APART, counters);
             loosed = true;
             letDown(run);
+            next.notBefore(ARROWS_APART / 20f - QUICK_LOOSES);
             if (bow != null) {
-                bow.loosed(quick, given.number());
+                bow.loosed(quick, ofTheString);
             }
             // a server still on its quick take when a late order for a drawn arrow comes lets go of it all the same
             if (!quick || drawing) {
                 drawing = true;
                 String take = counters ? COUNTER_MONTAGE : shot == Shot.HALF ? HALF_MONTAGE : FULL_MONTAGE;
                 PlayMontageAndWaitTask release = upper(run, take, 0f);
-                release.onCompleted.add(event -> run.end(false));
+                release.onCompleted.add(event -> next.end());
                 release.onInterrupted.add(event -> run.end(true));
                 release.onCancelled.add(event -> run.end(true));
                 begin(run, release);
@@ -641,15 +655,25 @@ public final class BowMoves {
                 return;
             }
             Vec3 from = run.isForRemoteClient() ? believed(body, given.from()) : unblocked(body, given.from());
-            shoot(run, body, shot, from, given.at(), held);
+            shoot(run, body, shot, body.getEyePosition(), from, given.at(), held);
             if (counters) {
-                shoot(run, body, Shot.ECHO, StarEchoComponent.arrowTip(bow.echoAt(), given.at()), given.at(), held);
+                Vec3 shoulders = StarEchoComponent.shoulders(bow.echoAt());
+                Vec3 tip = StarEchoComponent.arrowTip(bow.echoAt(), given.at());
+                shoot(run, body, Shot.ECHO, shoulders, unblocked(body, shoulders, tip), given.at(), held);
                 bow.countered();
             }
         }
 
-        private static void shoot(AbilityActivation run, Entity body, Shot shot, Vec3 from, Vec3 at, float held) {
-            Vec3 way = BowAim.way(from, at, body.getLookAngle());
+        /**
+         * @param eyes of what holds the bow
+         * @param tip  the arrow's, before them
+         */
+        private static void shoot(
+                AbilityActivation run, Entity body, Shot shot, Vec3 eyes, Vec3 tip, Vec3 at, float held) {
+            Vec3 look = body.getLookAngle();
+            // somebody pressed against them is not past the tip
+            Vec3 from = BowAim.isPast(tip, at, look) ? tip : eyes;
+            Vec3 way = BowAim.way(from, at, look);
             float speed = flight(shot, held);
             run.system()
                     .executeGameplayCue(
@@ -679,10 +703,8 @@ public final class BowMoves {
             if (bow != null && !loosed) {
                 bow.letDown();
             }
-            // a dodge since then plays the body's montage of note, and ending this run's own is only done for that one
-            MontagePlayer montages = montagesOf(run);
-            if (cancelled && montages != null && playing != 0) {
-                montages.stopInstance(playing, CUT_SHORT);
+            if (cancelled) {
+                stop(run, playing, CUT_SHORT);
             }
         }
     }
@@ -784,21 +806,32 @@ public final class BowMoves {
             if (bow != null) {
                 bow.dodges(way);
             }
+            Again next = again(run, DODGE_CHAIN);
             PlayMontageAndWaitTask dodge = travelling(run, DODGE_MONTAGE, WAYS[way]);
-            dodge.onCompleted.add(event -> run.end(false));
+            dodge.onCompleted.add(event -> next.end());
             dodge.onInterrupted.add(event -> run.end(true));
             dodge.onCancelled.add(event -> run.end(true));
             run.beginTask(dodge);
-            again(run, DODGE_CHAIN);
         }
 
-        /** The way the movement keys push {@code body}, by eighths from ahead round to the right; back when none does. */
+        /**
+         * The way {@code body} is steered, by eighths from ahead round to the right; back when it is not: a player's by
+         * the keys, those of this frame where they are, anybody else's by what its mind asks of its legs.
+         */
         private static int wayOf(Entity body) {
             int held = body.level().isClientSide() ? HeldKeys.way() : HeldKeys.NONE;
             if (held != HeldKeys.NONE) {
                 return held;
             }
-            float pushed = body instanceof Player player ? BodyFacing.keysPush(player) : Float.NaN;
+            float pushed = Float.NaN;
+            if (body instanceof Player player) {
+                pushed = BodyFacing.keysPush(player);
+            } else {
+                Vector3f way = MoveInputVectors.pending(body, new Vector3f());
+                if (way.lengthSquared() > 1e-4f) {
+                    pushed = Orientation.yawOf(way.x, way.z);
+                }
+            }
             if (!Float.isFinite(pushed)) {
                 return BACK;
             }
@@ -813,35 +846,76 @@ public final class BowMoves {
      * once past that; a press earlier than {@link #BUFFER} before it is not kept. The next is a run of its own, which
      * cuts this one. Where the body is steered: the other side follows as it does any start.
      */
-    static void again(AbilityActivation run, float after) {
-        new Again(run, after).begin();
+    static Again again(AbilityActivation run, float after) {
+        Again next = new Again(run);
+        next.listen();
+        next.opensIn(after);
+        return next;
     }
 
-    private static final class Again {
+    static final class Again {
+
+        /**
+         * Seconds the server's run of a player's move goes on after its take. Its end would end the client's as well,
+         * which may still keep a press; the client's, when that is over, ends this one.
+         */
+        private static final float LINGERS = 0.25f;
+
         private final AbilityActivation run;
-        private final double opens;
 
+        private double opens;
         private double pressed = Double.NEGATIVE_INFINITY;
+        private boolean open;
+        private boolean done;
+        /** Which wait counts: a later one takes over from those before it. */
+        private int waiting;
 
-        private Again(AbilityActivation run, float after) {
+        private Again(AbilityActivation run) {
             this.run = run;
-            this.opens = run.system().worldTimeSeconds() + after;
         }
 
-        private void begin() {
-            listen();
-            after(run, (float) (opens - run.system().worldTimeSeconds()), () -> {
-                if (opens - pressed <= BUFFER) {
-                    start();
+        private void opensIn(float seconds) {
+            int mine = ++waiting;
+            open = false;
+            opens = run.system().worldTimeSeconds() + seconds;
+            after(run, seconds, () -> {
+                if (mine != waiting) {
+                    return;
+                }
+                open = true;
+                boolean started = opens - pressed <= BUFFER && start();
+                if (done && !started) {
+                    run.end(false);
                 }
             });
+        }
+
+        /** No next one for so many seconds from now, if it would have been sooner. */
+        void notBefore(float seconds) {
+            if (run.system().worldTimeSeconds() + seconds > opens) {
+                opensIn(seconds);
+            }
+        }
+
+        /**
+         * Ends the run, whose take is over: not before the next may start, or a press kept for it would be lost with the
+         * run. A take ends with a frame and the wait with a tick, so one hardly longer than the wait does end first.
+         */
+        void end() {
+            if (run.isForRemoteClient()) {
+                after(run, LINGERS, () -> run.end(false));
+            } else if (open) {
+                run.end(false);
+            } else {
+                done = true;
+            }
         }
 
         private void listen() {
             WaitInputPressTask press = WaitInputPressTask.waitInputPress(run, false);
             press.onPress.add(event -> {
                 pressed = run.system().worldTimeSeconds();
-                if (pressed < opens || !start()) {
+                if (!open || !start()) {
                     listen();
                 }
             });
@@ -908,10 +982,21 @@ public final class BowMoves {
     }
 
     /** The montage the body has started last, as its instance's id; 0 for none. */
-    private static int instanceOf(AbilityActivation run) {
+    static int instanceOf(AbilityActivation run) {
         MontagePlayer montages = montagesOf(run);
         List<MontageInstance> all = montages == null ? List.of() : montages.instances();
         return all.isEmpty() ? 0 : all.getLast().instanceId();
+    }
+
+    /**
+     * Stops a run's own play as the run ends, if it is still on, fading over {@code seconds}; 0 for none. Its task does
+     * so only for the montage the body started last, which since then may be a dodge's or a flinch's, on another slot.
+     */
+    static void stop(AbilityActivation run, int instance, float seconds) {
+        MontagePlayer montages = montagesOf(run);
+        if (montages != null && instance != 0) {
+            montages.stopInstance(instance, seconds);
+        }
     }
 
     @Nullable
@@ -951,7 +1036,11 @@ public final class BowMoves {
 
     /** {@code tip}, or this side of a wall the bow is held through. */
     static Vec3 unblocked(Entity body, Vec3 tip) {
-        Vec3 eyes = body.getEyePosition();
+        return unblocked(body, body.getEyePosition(), tip);
+    }
+
+    /** {@code tip}, or this side of a wall between it and the {@code eyes} of what holds the bow. */
+    static Vec3 unblocked(Entity body, Vec3 eyes, Vec3 tip) {
         HitResult wall = Collision.trace(body.level(), eyes, tip)
                 .byObjectTypes(CollisionChannels.WORLD_ID)
                 .ignore(body)

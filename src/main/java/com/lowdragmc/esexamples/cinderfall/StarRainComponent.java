@@ -210,7 +210,7 @@ public class StarRainComponent extends ESComponent {
         if (level == null || level.isClientSide() || !falling) {
             return;
         }
-        if (caster == null || caster.isRemoved() || tick > VERDICT_AT) {
+        if (!StarArrowComponent.isIn(level, caster) || tick > VERDICT_AT) {
             leave();
             return;
         }

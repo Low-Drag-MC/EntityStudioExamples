@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -78,9 +79,20 @@ public class StarEchoComponent extends ESComponent {
         return TYPE;
     }
 
+    /** Where the echo standing at {@code echo} holds its bow from. */
+    static Vec3 shoulders(Vec3 echo) {
+        return echo.add(0, SHOULDERS, 0);
+    }
+
+    /** Where the last echo {@code wielder} left holds its bow from. */
+    static Vec3 shouldersOf(Entity wielder) {
+        StarBowComponent bow = StarBowComponent.of(wielder);
+        return bow == null ? wielder.getEyePosition() : shoulders(bow.echoAt());
+    }
+
     /** Where the echo standing at {@code echo} lets an arrow go from, to land at {@code at}: alike on both sides. */
     public static Vec3 arrowTip(Vec3 echo, Vec3 at) {
-        Vec3 shoulders = echo.add(0, SHOULDERS, 0);
+        Vec3 shoulders = shoulders(echo);
         Vec3 way = at.subtract(shoulders);
         if (way.lengthSqr() < 1e-6) {
             return shoulders;

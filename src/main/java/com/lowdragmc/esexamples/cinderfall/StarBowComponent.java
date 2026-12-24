@@ -149,7 +149,8 @@ public class StarBowComponent extends ESComponent {
 
     private transient int string;
     private transient long stringTick = Long.MIN_VALUE;
-    private transient long loosedTick = Long.MIN_VALUE;
+    /** From when, in the level's ticks, another arrow may leave. */
+    private transient long looseFrom;
 
     /** Whether the string is taken for an arrow. */
     private transient boolean pulling;
@@ -250,14 +251,17 @@ public class StarBowComponent extends ESComponent {
         return pulling;
     }
 
-    /** Whether the last arrow left at least {@code ticks} ago; from now on that is this one, if it was. */
-    boolean mayLoose(int ticks) {
+    /**
+     * Whether an arrow may leave now, {@code ticks} after the last, or {@code atOnce}; the next is counted from it then.
+     * A server lets one come early, as orders arrive unevenly, but counts from when it was due: not each of them.
+     */
+    boolean mayLoose(int ticks, boolean atOnce) {
         Level level = level();
         long now = level == null ? 0 : level.getGameTime();
-        if (loosedTick != Long.MIN_VALUE && now - loosedTick < ticks) {
+        if (!atOnce && now < looseFrom - Math.round(uneven() * 20f)) {
             return false;
         }
-        loosedTick = now;
+        looseFrom = Math.max(now, looseFrom) + ticks;
         return true;
     }
 
@@ -276,14 +280,19 @@ public class StarBowComponent extends ESComponent {
         return seconds() - dodgedAt >= BowMoves.DODGE_CHAIN - uneven();
     }
 
+    /** A client's own waits end within a tick, which is as fine as the level's time goes. */
     private float uneven() {
         Level level = level();
-        return level != null && level.isClientSide() ? 0f : UNEVEN;
+        return level != null && level.isClientSide() ? 1 / 20f : UNEVEN;
     }
 
-    /** A blow has been dodged as it landed: an echo stays {@code at} there, to shoot along with the next arrow. */
-    void phases(Vec3 at) {
+    /** A blow has been dodged as it landed: the next arrow is a counter. */
+    void phases() {
         counterUntil = seconds() + BowMoves.COUNTER_WINDOW;
+    }
+
+    /** The echo a perfect dodge leaves stands {@code at} there, to shoot along with the counter. */
+    void leavesEcho(Vec3 at) {
         echoAt = at;
     }
 
@@ -368,9 +377,10 @@ public class StarBowComponent extends ESComponent {
         }
     }
 
-    /** On a client: the echo a perfect dodge left. */
-    public void leaves(@Nullable StarEchoComponent echo) {
+    /** On a client: the echo a perfect dodge left, standing where the server says. */
+    public void leaves(@Nullable StarEchoComponent echo, Vec3 at) {
         this.echo = echo;
+        leavesEcho(at);
     }
 
     /** On a client: the echo shoots as well, along {@code way}. */

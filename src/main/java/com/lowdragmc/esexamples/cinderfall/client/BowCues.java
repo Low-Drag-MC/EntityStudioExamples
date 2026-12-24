@@ -120,7 +120,7 @@ final class BowCues {
             StarEchoComponent echo = StarEchoComponent.leave(
                     wielder.level(), at, (float) Math.toDegrees(Math.atan2(-facing.x, facing.z)));
             if (bow != null) {
-                bow.leaves(echo);
+                bow.leaves(echo, at);
             }
             BowFx.sound(wielder.level(), at, BowSounds.PERFECT_DODGE, 1f);
             if (isOwn(wielder)) {

@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -60,6 +61,8 @@ public class StarArrowComponent extends ESComponent {
 
     /** How thick it is to what it meets, blocks: thinner than it is drawn, so it does not catch on a corner. */
     private static final float RADIUS = 0.12f;
+    /** An arrow's tip is no further from its shooter than this, blocks. */
+    private static final double MOST_DRAWN_BACK = 1.6;
     /** Seconds the trail is left to fade behind an arrow that has landed. */
     private static final float FADES = 1.2f;
 
@@ -88,6 +91,9 @@ public class StarArrowComponent extends ESComponent {
     private transient float waits;
 
     private transient double flown;
+    /** How far behind where it left from its shooter is: whoever stands between is struck first. */
+    private transient double drawnBack;
+
     private transient boolean launched;
     private transient boolean landed;
     private transient float sinceLanded;
@@ -155,6 +161,8 @@ public class StarArrowComponent extends ESComponent {
         this.shot = shot;
         this.blow = blow;
         flown = 0;
+        Vec3 eyes = shot == BowMoves.Shot.ECHO ? StarEchoComponent.shouldersOf(shooter) : shooter.getEyePosition();
+        drawnBack = Mth.clamp(from.subtract(eyes).dot(this.way), 0, MOST_DRAWN_BACK);
         launched = true;
         landed = false;
         sinceLanded = 0f;
@@ -249,9 +257,17 @@ public class StarArrowComponent extends ESComponent {
         Vec3 start = from.add(way.scale(flown));
         Vec3 end = start.add(way.scale(step));
         Level level = level();
-        if (level == null || shooter == null || shooter.isRemoved()) {
+        if (level == null || !isIn(level, shooter)) {
             land();
             return;
+        }
+        if (drawnBack > 0) {
+            Hit before = strike(shooter, start.subtract(way.scale(drawnBack)), start, blow == null ? null : actions(shot, blow));
+            drawnBack = 0;
+            if (before != null) {
+                land();
+                return;
+            }
         }
         HitResult wall = Collision.trace(level, start, end)
                 .byObjectTypes(CollisionChannels.WORLD_ID)
@@ -274,6 +290,11 @@ public class StarArrowComponent extends ESComponent {
                 land();
             }
         }
+    }
+
+    /** Whether {@code body} is still there: a player who has gone to another dimension is the same one, elsewhere. */
+    static boolean isIn(Level level, @Nullable Entity body) {
+        return body != null && !body.isRemoved() && body.level() == level;
     }
 
     /** The first body an arrow's head meets between the two, and has {@code actions} done to it, if any; null for none. */

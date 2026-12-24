@@ -76,7 +76,7 @@ final class BowSkills {
         return GameplayTagContainer.of(GameplayTag.of(EsGameplayTags.COOLDOWN.name() + ".xingqi." + skill));
     }
 
-    /** Something the server decides, answered on both sides: the player's client plays its own part of it. */
+    /** Something the server decides, and it alone, answered on both sides: the player's client plays its own part of it. */
     private static AbilitySettings reaction(GameplayTag event) {
         return new AbilitySettings(
                 GameplayTagContainer.of(EsGameplayTags.ABILITY_REACTION),
@@ -90,7 +90,7 @@ final class BowSkills {
                 List.of(AbilityTrigger.onEvent(event.name())),
                 new AbilityNetSettings(
                         NetExecutionPolicy.SERVER_INITIATED,
-                        NetSecurityPolicy.CLIENT_OR_SERVER,
+                        NetSecurityPolicy.SERVER_ONLY,
                         true,
                         true,
                         false,
@@ -125,6 +125,13 @@ final class BowSkills {
      * shooting along ({@link StarEchoComponent}).
      */
     private static final class Phase implements GameplayAbility {
+
+        /** Seconds the string is let down over. */
+        private static final float LET_DOWN = 0.2f;
+
+        /** The drawn bow's play; 0 for none. */
+        private int drawn;
+
         @Override
         public void preload(PreloadContext context) {
             context.asset(ESAssetKinds.MONTAGE, BowMoves.PHASE_MONTAGE);
@@ -136,12 +143,14 @@ final class BowSkills {
         public void onActivate(AbilityActivation run) {
             Entity body = run.getAvatarActorFromActorInfo();
             StarBowComponent bow = BowMoves.bowOf(run);
-            if (body == null || bow == null) {
+            drawn = 0;
+            if (body == null || bow == null || run.hasAuthority() && run.getTriggeringEventData() == null) {
                 run.end(true);
                 return;
             }
-            bow.phases(body.position());
+            bow.phases();
             if (run.hasAuthority()) {
+                bow.leavesEcho(body.position());
                 Vec3 facing = Vec3.directionFromRotation(0f, body.getYRot());
                 run.system()
                         .executeGameplayCue(
@@ -152,8 +161,15 @@ final class BowSkills {
             if (!bow.isPulling()) {
                 run.beginTask(
                         BowMoves.played(run, BowMoves.DRAW_MONTAGE, BowMoves.HOLD_SECTION, 0f));
+                drawn = BowMoves.instanceOf(run);
             }
             after(run, BowMoves.COUNTER_WINDOW, () -> run.end(false));
+        }
+
+        /** The string is let down: the task only does that while no other montage of the body's was started since. */
+        @Override
+        public void onEnd(AbilityActivation run, boolean cancelled) {
+            BowMoves.stop(run, drawn, LET_DOWN);
         }
     }
 
@@ -204,8 +220,9 @@ final class BowSkills {
                 return;
             }
             loosed = true;
-            Entity target = BowAim.mayHunt(body, given.target()) ? given.target() : null;
-            Vec3 from = run.isForRemoteClient()
+            boolean told = run.isForRemoteClient();
+            Entity target = !told || BowAim.mayHunt(body, given.target(), given.at()) ? given.target() : null;
+            Vec3 from = told
                     ? BowMoves.believed(body, given.from())
                     : BowMoves.unblocked(body, given.from());
             Vec3 way = given.at().subtract(from);
@@ -293,11 +310,8 @@ final class BowSkills {
             }
             bow.choosesPlace(false);
             occupy(run, BowMoves.RAIN_LOOSES + NEXT_ARROW);
-            Vec3 off = given.at().subtract(body.position());
-            double most = BowMoves.RAIN_REACH + REACH_SLACK;
-            double flat = off.horizontalDistance();
-            middle = flat > most
-                    ? BowAim.settled(body, body.position().add(off.x * most / flat, 0, off.z * most / flat))
+            middle = run.isForRemoteClient()
+                    ? BowAim.settled(body, within(body.position(), given.at(), BowMoves.RAIN_REACH + REACH_SLACK))
                     : given.at();
             run.system()
                     .executeGameplayCue(
@@ -313,6 +327,14 @@ final class BowSkills {
                 }
             });
             endsWith(run, cast);
+        }
+
+        /** {@code at}, no further from {@code middle} than {@code most} over the ground, nor up or down. */
+        private static Vec3 within(Vec3 middle, Vec3 at, double most) {
+            Vec3 off = at.subtract(middle);
+            double flat = off.horizontalDistance();
+            double share = flat > most ? most / flat : 1;
+            return middle.add(off.x * share, Math.clamp(off.y, -most, most), off.z * share);
         }
 
         /** The server's to do: nothing of it is seen before the arrow is well up, and every client hears of it alike. */

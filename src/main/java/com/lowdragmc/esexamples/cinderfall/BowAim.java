@@ -29,11 +29,22 @@ public record BowAim(Vec3 point, @Nullable Entity target) {
     private static final double HUNT_CONE = 14;
 
     private static final double HUNT_REACH = 64;
+    /**
+     * What a server allows a client beyond them, which aims by its camera, over the shoulder, and a moment ahead:
+     * degrees, and blocks to either side.
+     */
+    private static final double CONE_SLACK = 12;
+
+    private static final double ASIDE_SLACK = 1.5;
+    private static final double REACH_SLACK = 8;
     /** How far under where the view points the ground is looked for. */
     private static final double GROUND_BELOW = 32;
 
-    /** Closer to the bow than this, the point is no direction to shoot in: the view's is taken. */
-    private static final double TOO_NEAR = 1.2;
+    /** Closer than this, the point is no direction to shoot in. */
+    private static final double TOO_NEAR = 0.3;
+
+    /** As far before the eyes as a nocked arrow's tip is: who is nearer than that is met whatever the crosshair is on. */
+    private static final double AT_THE_TIP = 1.2;
 
     /** What {@code wielder} aims at now: on its own client by the camera as drawn, elsewhere by what is known of it. */
     public static BowAim of(Entity wielder) {
@@ -47,7 +58,19 @@ public record BowAim(Vec3 point, @Nullable Entity target) {
         Vec3 from = view.origin().add(way.scale(past));
         Vec3 to = from.add(way.scale(RANGE));
         AttackExclusion spared = spared(wielder);
-        // what an arrow would meet: a hurt part is passed through by the query, a wall ends it, a friend is not hit
+        // the view goes past the shoulder: somebody pressed against the wielder is beside it
+        Vec3 eyes = wielder.getEyePosition();
+        BowAim close = met(wielder, spared, eyes, eyes.add(way.scale(AT_THE_TIP)));
+        if (close != null && close.target() != null) {
+            return close;
+        }
+        BowAim met = met(wielder, spared, from, to);
+        return met == null ? new BowAim(to, null) : met;
+    }
+
+    /** What an arrow would meet: a hurt part is passed through by the query, a wall ends it, a friend is not hit. */
+    @Nullable
+    private static BowAim met(Entity wielder, AttackExclusion spared, Vec3 from, Vec3 to) {
         for (HitResult met : Collision.trace(wielder.level(), from, to)
                 .byChannel(CollisionChannels.ATTACK_ID)
                 .ignore(wielder)
@@ -62,7 +85,7 @@ public record BowAim(Vec3 point, @Nullable Entity target) {
                 return new BowAim(met.impactPoint(), null);
             }
         }
-        return new BowAim(to, null);
+        return null;
     }
 
     /**
@@ -97,13 +120,33 @@ public record BowAim(Vec3 point, @Nullable Entity target) {
         return nearest == null ? aim : new BowAim(nearest.getBoundingBox().getCenter(), nearest);
     }
 
-    /** Whether {@code target}, as a client names it, is one an arrow of {@code wielder}'s may go after. */
-    public static boolean mayHunt(Entity wielder, @Nullable Entity target) {
-        return target instanceof LivingEntity
-                && target.isAlive()
-                && !target.isSpectator()
-                && !spared(wielder).excludes(target)
-                && target.distanceToSqr(wielder) < (HUNT_REACH + 8) * (HUNT_REACH + 8);
+    /**
+     * Whether {@code target}, as a client names it, is one an arrow of {@code wielder}'s may go after: about where they
+     * look, and with some of it to be seen from there, {@code at} which the client aimed or elsewhere.
+     */
+    public static boolean mayHunt(Entity wielder, @Nullable Entity target, Vec3 at) {
+        double reach = HUNT_REACH + REACH_SLACK;
+        if (!(target instanceof LivingEntity)
+                || !StarArrowComponent.isIn(wielder.level(), target)
+                || !target.isAlive()
+                || target.isSpectator()
+                || spared(wielder).excludes(target)
+                || target.distanceToSqr(wielder) > reach * reach) {
+            return false;
+        }
+        Vec3 eyes = wielder.getEyePosition();
+        Vec3 look = wielder.getLookAngle();
+        AABB box = target.getBoundingBox();
+        AABB about = box.inflate(ASIDE_SLACK);
+        Vec3 closest = clamped(about, eyes.add(look.scale(Math.max(0, box.getCenter().subtract(eyes).dot(look)))));
+        if (!about.contains(eyes) && angle(closest.subtract(eyes), look) > Math.toRadians(HUNT_CONE + CONE_SLACK)) {
+            return false;
+        }
+        Vec3 middle = box.getCenter();
+        return sees(wielder, eyes, clamped(box, at))
+                || sees(wielder, eyes, middle)
+                || sees(wielder, eyes, new Vec3(middle.x, box.maxY - 0.1, middle.z))
+                || sees(wielder, eyes, new Vec3(middle.x, box.minY + 0.1, middle.z));
     }
 
     /**
@@ -153,9 +196,14 @@ public record BowAim(Vec3 point, @Nullable Entity target) {
         return Math.acos(Math.clamp(way.normalize().dot(ahead), -1, 1));
     }
 
-    /** The way from {@code tip} to the point; the view's when the point is too near the tip to say one. */
-    public static Vec3 way(Vec3 tip, Vec3 point, Vec3 view) {
+    /** The way {@code from} an arrow's tip to the point; the view's when the point is too near to say one. */
+    public static Vec3 way(Vec3 from, Vec3 point, Vec3 view) {
+        return isPast(from, point, view) ? point.subtract(from).normalize() : view;
+    }
+
+    /** Whether the point is ahead of {@code tip}, and far enough to be shot at from there. */
+    static boolean isPast(Vec3 tip, Vec3 point, Vec3 view) {
         Vec3 way = point.subtract(tip);
-        return way.lengthSqr() < TOO_NEAR * TOO_NEAR || way.dot(view) <= 0 ? view : way.normalize();
+        return way.lengthSqr() >= TOO_NEAR * TOO_NEAR && way.dot(view) > 0;
     }
 }

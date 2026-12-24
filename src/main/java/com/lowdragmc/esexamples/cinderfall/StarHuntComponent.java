@@ -61,8 +61,10 @@ public class StarHuntComponent extends ESComponent {
 
     /** The way the art flies them, blocks from the fork to the target; the sides are drawn for it. */
     private static final double DRAWN_FOR = 12;
-    /** How far on the way, eased, an arrow is let be stopped by a wall: near the fork it is only going round. */
+    /** Up to there on its way, eased, an arrow is only going round, and passes a wall there is a straight way past. */
     private static final double SWERVED = 0.55;
+    /** A straight way ends this short of the target, which may stand against a wall. */
+    private static final double SHORT_OF = 0.5;
     /** How far from its end an arrow starts looking for whom it strikes, and how far past, blocks. */
     private static final double STRIKES_FROM = 2.2;
 
@@ -232,7 +234,8 @@ public class StarHuntComponent extends ESComponent {
 
     /** Where the {@code ray}th comes down: on the hunted body, or where it was last. */
     private Vec3 end(int ray) {
-        boolean there = target != null && !target.isRemoved();
+        Level level = level();
+        boolean there = level != null && StarArrowComponent.isIn(level, target);
         if (there && !parts.isEmpty()) {
             return placeOf(parts.get(ray % parts.size()));
         }
@@ -240,6 +243,13 @@ public class StarHuntComponent extends ESComponent {
             aimed = target.getBoundingBox().getCenter();
         }
         return aimed.add(right.scale(0.29 * Math.sin(ray * 2.4))).add(up.scale(0.2 * Math.cos(ray * 2.4)));
+    }
+
+    /** Whether there is a straight way from the fork to {@code end}. */
+    private boolean isOpen(Vec3 end) {
+        Vec3 off = end.subtract(fork);
+        double far = off.length();
+        return far <= SHORT_OF || wall(fork, fork.add(off.scale(1 - SHORT_OF / far))) == null;
     }
 
     @Nullable
@@ -283,7 +293,7 @@ public class StarHuntComponent extends ESComponent {
 
     private void advance(float seconds) {
         Level level = level();
-        if (level == null || shooter == null || shooter.isRemoved()) {
+        if (level == null || !StarArrowComponent.isIn(level, shooter)) {
             leave();
             return;
         }
@@ -324,7 +334,10 @@ public class StarHuntComponent extends ESComponent {
         Vec3 before = at[index] == null ? fork : at[index];
         Vec3 now = along(ray, end, u);
         ESObject object = child(RAY + index);
-        HitResult wall = u > SWERVED ? wall(before, now) : null;
+        HitResult wall = wall(before, now);
+        if (wall != null && u <= SWERVED && isOpen(end)) {
+            wall = null;
+        }
         if (wall != null) {
             now = wall.impactPoint();
         }
