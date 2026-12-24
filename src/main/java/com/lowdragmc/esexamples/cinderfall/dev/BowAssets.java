@@ -35,7 +35,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
-import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+
 import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.asset.AbilitySetCodec;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
@@ -64,8 +64,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.esexamples.cinderfall.BowMoves;
 import com.lowdragmc.esexamples.cinderfall.BowSounds;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
+import com.lowdragmc.esexamples.cinderfall.Fighters;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
-import com.lowdragmc.esexamples.cinderfall.Stamina;
+
 import com.lowdragmc.esexamples.cinderfall.StarArrowComponent;
 import com.lowdragmc.esexamples.cinderfall.StarBowComponent;
 import com.lowdragmc.esexamples.cinderfall.StarEchoComponent;
@@ -179,8 +180,8 @@ public final class BowAssets {
                 AbilitySetCodec.write(new AbilitySetDef(
                         "",
                         moves.abilities(),
-                        List.of(EffectEntry.of(BowMoves.LIGHT), EffectEntry.of(StandardEffects.STAMINA_REGEN)),
-                        List.of(Stamina.SET))));
+                        List.of(EffectEntry.of(BowMoves.LIGHT)),
+                        List.of())));
         BladeAssets.writePrefab(HeldWeapons.XINGQI, prefab(source, skeleton, rig, stance, grants, moves.keys()));
         BladeAssets.writePrefab(BowMoves.ARROW, arrow(arrow));
         BladeAssets.writePrefab(BowMoves.ECHO, echo(source, skeleton, own));
@@ -292,8 +293,10 @@ public final class BowAssets {
         skills.setPerspective(PerspectiveFilter.ANY);
         slots.addComponent(skills);
         root.addChild(slots);
-        // simulated in the editor, it is held by the built-in player, as it is in the game
-        root.setPreMounts(List.of(new PreMount(ESMount.BODY, PlayerPrefab.ID_STRING, ESMountFlags.SKIN)));
+        // simulated in the editor, it is held by the built-in player with the stamina its dodge costs, as in the game
+        root.setPreMounts(List.of(
+                new PreMount(ESMount.BODY, PlayerPrefab.ID_STRING, ESMountFlags.SKIN),
+                new PreMount(Fighters.MOUNT, Fighters.FIGHTER.toString(), ESMountFlags.ADDITIVE)));
         root.setPreMountedAs(HeldWeapons.MOUNT);
         return root;
     }

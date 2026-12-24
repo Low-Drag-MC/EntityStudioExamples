@@ -25,6 +25,7 @@ import com.lowdragmc.esexamples.cinderfall.BowAim;
 import com.lowdragmc.esexamples.cinderfall.BowMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.CinderfallTypes;
+import com.lowdragmc.esexamples.cinderfall.Fighters;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.Stamina;
 import com.lowdragmc.esexamples.cinderfall.StarArrowComponent;
@@ -807,6 +808,7 @@ public final class BowMovesGameTest {
         helper.getLevel().addFreshEntity(body);
         IESEntity es = IESEntity.of(body);
         es.addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+        es.addESMount(new ESMount(Fighters.MOUNT, Fighters.FIGHTER, ESMountFlags.ADDITIVE));
         es.addESMount(new ESMount(HeldWeapons.MOUNT, HeldWeapons.XINGQI, ESMountFlags.ADDITIVE));
         settle(body);
         AbilitySystemComponent system = AbilitySystems.of(body);

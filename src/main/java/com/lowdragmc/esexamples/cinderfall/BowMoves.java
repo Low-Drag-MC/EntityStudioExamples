@@ -391,23 +391,25 @@ public final class BowMoves {
     }
 
     static AbilitySettings focus() {
-        return settings(EsGameplayTags.ABILITY_BLOCK, FOCUSING);
+        return settings(EsGameplayTags.ABILITY_BLOCK, GameplayTagContainer.of(FOCUSING));
     }
 
+    /** Acting, so that its way is not paid for as running too. An exhausted body's is blocked ({@link Stamina}). */
     static AbilitySettings dodge() {
         return settings(
                         EsGameplayTags.ABILITY_DODGE,
-                        DODGING,
+                        GameplayTagContainer.of(DODGING, EsGameplayTags.STATE_ACTING),
                         EsGameplayTags.ABILITY_DODGE,
                         EsGameplayTags.ABILITY_SKILL_ULTIMATE)
                 .withCost(Stamina.cost(Stamina.BOW_DODGE_COST));
     }
 
-    static AbilitySettings settings(GameplayTag ability, @Nullable GameplayTag owned, GameplayTag... cuts) {
+    static AbilitySettings settings(
+            GameplayTag ability, @Nullable GameplayTagContainer owned, GameplayTag... cuts) {
         return new AbilitySettings(
                 GameplayTagContainer.of(ability),
                 null,
-                owned == null ? null : GameplayTagContainer.of(owned),
+                owned,
                 GameplayTagContainer.of(cuts),
                 null,
                 "",
@@ -761,7 +763,7 @@ public final class BowMoves {
         @Override
         public boolean canActivateAbility(AbilityActivation source, GameplayTagContainer relevantTags) {
             StarBowComponent bow = bowOf(source);
-            return !source.system().hasTag(Stamina.EXHAUSTED) && (bow == null || bow.mayDodge());
+            return bow == null || bow.mayDodge();
         }
 
         @Override
