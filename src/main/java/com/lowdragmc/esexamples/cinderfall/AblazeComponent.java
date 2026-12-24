@@ -97,6 +97,10 @@ public class AblazeComponent extends ESComponent {
 
     @Override
     public void updateTick(float deltaSeconds) {
+        // an editor's preview is in no level
+        if (level() == null) {
+            return;
+        }
         AbilitySystemComponent system = AbilitySystems.of(hostEntity());
         boolean now = system != null && system.hasTag(DragonMoves.ABLAZE);
         if (level().isClientSide()) {

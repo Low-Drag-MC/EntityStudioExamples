@@ -74,7 +74,8 @@ public class BurnsAwayComponent extends ESComponent {
 
     @Override
     public void updateTick(float deltaSeconds) {
-        if (!level().isClientSide()) {
+        // null in an editor's preview, which is in no level
+        if (level() == null || !level().isClientSide()) {
             return;
         }
         if (!burns) {
