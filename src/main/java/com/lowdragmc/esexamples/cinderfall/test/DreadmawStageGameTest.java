@@ -46,7 +46,9 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.Vec3;
@@ -65,6 +67,9 @@ public final class DreadmawStageGameTest {
 
     /** So far over the test's area the arena's floor is: its lava is under it. */
     private static final int UP = 40;
+
+    /** The lake's surface from the floor's. */
+    private static final double LAKE = -9;
 
     /** The corner of the scene's box from the middle of its floor. */
     private static final BlockPos CORNER = new BlockPos(-82, -14, -86);
@@ -399,6 +404,49 @@ public final class DreadmawStageGameTest {
      * Puts the scene over the test's area, then runs {@code each} once a tick from its dragon's first until it says it is
      * done, and takes it all away again, a failed assertion too.
      */
+    /**
+     * Off the floor and down on the lake one burns as in lava, jumping up and down on it as well; not on a block laid
+     * over it, nor on the floor.
+     */
+    @GameTest(template = "empty", batch = "dreadmaw_stage_lava", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void theLakeBurns(GameTestHelper helper) {
+        Villager[] on = new Villager[4];
+        BlockPos[] laid = {null};
+        onStage(helper, Rotation.NONE, (stage, t) -> {
+            if (t == 1) {
+                on[0] = stands(stage, stage.at(0, 33, LAKE + 0.05));
+                on[1] = stands(stage, stage.at(0, -33, LAKE + 0.9));
+                on[1].setNoGravity(true);
+                laid[0] = BlockPos.containing(stage.at(10, 33, LAKE + 0.5));
+                stage.level.setBlockAndUpdate(laid[0], Blocks.STONE.defaultBlockState());
+                on[2] = stands(stage, Vec3.atBottomCenterOf(laid[0].above()));
+                on[3] = stands(stage, stage.at(0, 8, 0.05));
+            }
+            if (t < 25) {
+                return false;
+            }
+            stage.level.setBlockAndUpdate(laid[0], Blocks.AIR.defaultBlockState());
+            assertTrue(helper, "⭐ who stands on it burns: " + on[0].getHealth(),
+                    on[0].getHealth() <= on[0].getMaxHealth() - 8 && on[0].isOnFire());
+            assertTrue(helper, "⭐ and who is just over it: " + on[1].getHealth(),
+                    on[1].getHealth() <= on[1].getMaxHealth() - 8 && on[1].isOnFire());
+            assertTrue(helper, "⭐ not who stands on a block over it: " + on[2].getHealth() + " at " + on[2].position(),
+                    on[2].getHealth() == on[2].getMaxHealth() && !on[2].isOnFire());
+            assertTrue(helper, "⭐ nor on the floor", on[3].getHealth() == on[3].getMaxHealth() && !on[3].isOnFire());
+            List.of(on).forEach(Entity::discard);
+            return true;
+        });
+    }
+
+    private static Villager stands(Stage stage, Vec3 at) {
+        Villager body = EntityType.VILLAGER.create(stage.level);
+        body.moveTo(at.x, at.y, at.z);
+        body.setNoAi(true);
+        stage.level.addFreshEntity(body);
+        return body;
+    }
+
     static void onStage(GameTestHelper helper, Rotation rotation, Each each) {
         CinderfallTypes.register();
         ServerLevel level = helper.getLevel();

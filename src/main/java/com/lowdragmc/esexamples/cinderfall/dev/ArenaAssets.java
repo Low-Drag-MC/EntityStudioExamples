@@ -30,6 +30,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallSounds;
+import com.lowdragmc.esexamples.cinderfall.LavaComponent;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
@@ -77,7 +78,8 @@ import org.joml.Vector3f;
  * {@link #NOT_SOLID} names, which are what one walks through: plants, banners, the leaves strewn about, flames and the
  * glowing bits. Most come out as the mesh's own triangles, as scenery that never moves can afford.
  * They are Solid and Buildable: they stop what a block stops, and blocks are placed against them. The lava lake is
- * solid, so that someone who leaves the floor lands rather than falling out of the world.
+ * solid, so that someone who leaves the floor lands rather than falling out of the world; it burns them there ({@link
+ * LavaComponent}).
  *
  * <p>The lava falls are Photon effects ({@link LavaFx}), one where each of the art's was ({@link #FALLS}), and so are
  * the flames ({@link FlameFx}, {@link #FLAMES}) and the embers, ash and sparks in the air ({@link AmbientFx}). What the
@@ -289,6 +291,9 @@ public final class ArenaAssets {
             int[] made = solid(part);
             colliders.put(part.name(), made[0]);
             meshColliders += made[1];
+            if (MAGMA.equals(kind)) {
+                part.addComponent(new LavaComponent());
+            }
         }
         // the import turns the art half round
         ESObject falls = new ESObject("Lava Falls");

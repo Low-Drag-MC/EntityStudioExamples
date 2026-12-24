@@ -108,6 +108,7 @@ court to take cover behind, and a finish played as a cutscene, another for each 
    ```
    /es scene place es_examples_cinderfall:cinderfall ~-82 ~40 ~-36
    /tp @s ~ ~54 ~ 0 0
+   /spawnpoint
    ```
 
 2. Take the two weapons out of the Combat tab, or:
@@ -118,7 +119,7 @@ court to take cover behind, and a finish played as a cutscene, another for each 
    ```
 
 3. `/gamemode survival`, not on Peaceful, and walk in. The dragon's blows take a third of a full health and more, so wear
-   armour.
+   armour, and the lake round the floor burns like lava. `/gamerule keepInventory true` keeps the weapons if you die.
 
 The weapons work anywhere, on anything. They need the built-in player on your body, which a new player wears already;
 otherwise `/es mount @s body es:player`.

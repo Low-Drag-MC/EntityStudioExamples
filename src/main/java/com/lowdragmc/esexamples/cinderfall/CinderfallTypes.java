@@ -28,6 +28,7 @@ public final class CinderfallTypes {
     public static ESComponentType ablaze;
     public static ESComponentType court;
     public static ESComponentType burnsAway;
+    public static ESComponentType lava;
     public static ESComponentType fighter;
     public static ESComponentType stamina;
     public static ESComponentType starBow;
@@ -64,6 +65,7 @@ public final class CinderfallTypes {
                 ESComponentType.of(CourtComponent.TYPE, CourtComponent::new).category(BEAST_CATEGORY));
         burnsAway = ESComponents.register(
                 ESComponentType.of(BurnsAwayComponent.TYPE, BurnsAwayComponent::new).category(BEAST_CATEGORY));
+        lava = ESComponents.register(ESComponentType.of(LavaComponent.TYPE, LavaComponent::new).category(BEAST_CATEGORY));
         fighter = ESComponents.register(
                 ESComponentType.of(FighterComponent.TYPE, FighterComponent::new).category(WEAPON_CATEGORY));
         stamina = ESComponents.register(
