@@ -1,5 +1,6 @@
 package com.lowdragmc.esexamples;
 
+import com.lowdragmc.esexamples.band.BandExample;
 import com.lowdragmc.esexamples.chess.ChessExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.shop.ShopExample;
@@ -25,5 +26,6 @@ public final class ESExamples {
         CinderfallExample.init(modBus);
         ChessExample.init(modBus);
         ShopExample.init(modBus);
+        BandExample.init(modBus);
     }
 }

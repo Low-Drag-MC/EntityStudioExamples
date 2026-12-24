@@ -1,0 +1,273 @@
+{
+  "swamp_shuffle_drums": {
+    "sounds": [
+      {
+        "name": "es_examples_band:swamp_shuffle_drums",
+        "stream": false
+      }
+    ]
+  },
+  "swamp_shuffle_bass": {
+    "sounds": [
+      {
+        "name": "es_examples_band:swamp_shuffle_bass",
+        "stream": false
+      }
+    ]
+  },
+  "swamp_shuffle_guitar": {
+    "sounds": [
+      {
+        "name": "es_examples_band:swamp_shuffle_guitar",
+        "stream": false
+      }
+    ]
+  },
+  "swamp_shuffle_voice": {
+    "sounds": [
+      {
+        "name": "es_examples_band:swamp_shuffle_voice",
+        "stream": false
+      }
+    ]
+  },
+  "swamp_shuffle_extra": {
+    "sounds": [
+      {
+        "name": "es_examples_band:swamp_shuffle_extra",
+        "stream": false
+      }
+    ]
+  },
+  "swamp_shuffle_preview": {
+    "sounds": [
+      {
+        "name": "es_examples_band:swamp_shuffle_preview",
+        "stream": true
+      }
+    ]
+  },
+  "crypt_disco_drums": {
+    "sounds": [
+      {
+        "name": "es_examples_band:crypt_disco_drums",
+        "stream": false
+      }
+    ]
+  },
+  "crypt_disco_bass": {
+    "sounds": [
+      {
+        "name": "es_examples_band:crypt_disco_bass",
+        "stream": false
+      }
+    ]
+  },
+  "crypt_disco_guitar": {
+    "sounds": [
+      {
+        "name": "es_examples_band:crypt_disco_guitar",
+        "stream": false
+      }
+    ]
+  },
+  "crypt_disco_voice": {
+    "sounds": [
+      {
+        "name": "es_examples_band:crypt_disco_voice",
+        "stream": false
+      }
+    ]
+  },
+  "crypt_disco_extra": {
+    "sounds": [
+      {
+        "name": "es_examples_band:crypt_disco_extra",
+        "stream": false
+      }
+    ]
+  },
+  "crypt_disco_preview": {
+    "sounds": [
+      {
+        "name": "es_examples_band:crypt_disco_preview",
+        "stream": true
+      }
+    ]
+  },
+  "thunder_parade_drums": {
+    "sounds": [
+      {
+        "name": "es_examples_band:thunder_parade_drums",
+        "stream": false
+      }
+    ]
+  },
+  "thunder_parade_bass": {
+    "sounds": [
+      {
+        "name": "es_examples_band:thunder_parade_bass",
+        "stream": false
+      }
+    ]
+  },
+  "thunder_parade_guitar": {
+    "sounds": [
+      {
+        "name": "es_examples_band:thunder_parade_guitar",
+        "stream": false
+      }
+    ]
+  },
+  "thunder_parade_voice": {
+    "sounds": [
+      {
+        "name": "es_examples_band:thunder_parade_voice",
+        "stream": false
+      }
+    ]
+  },
+  "thunder_parade_extra": {
+    "sounds": [
+      {
+        "name": "es_examples_band:thunder_parade_extra",
+        "stream": false
+      }
+    ]
+  },
+  "thunder_parade_preview": {
+    "sounds": [
+      {
+        "name": "es_examples_band:thunder_parade_preview",
+        "stream": true
+      }
+    ]
+  },
+  "hit1": {
+    "subtitle": "es_examples_band.subtitle.hit1",
+    "sounds": [
+      {
+        "name": "es_examples_band:hit1",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "hit2": {
+    "subtitle": "es_examples_band.subtitle.hit2",
+    "sounds": [
+      {
+        "name": "es_examples_band:hit2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "hit3": {
+    "subtitle": "es_examples_band.subtitle.hit3",
+    "sounds": [
+      {
+        "name": "es_examples_band:hit3",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "hit4": {
+    "subtitle": "es_examples_band.subtitle.hit4",
+    "sounds": [
+      {
+        "name": "es_examples_band:hit4",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "miss": {
+    "subtitle": "es_examples_band.subtitle.miss",
+    "sounds": [
+      {
+        "name": "es_examples_band:miss",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "combo": {
+    "subtitle": "es_examples_band.subtitle.combo",
+    "sounds": [
+      {
+        "name": "es_examples_band:combo",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "star": {
+    "subtitle": "es_examples_band.subtitle.star",
+    "sounds": [
+      {
+        "name": "es_examples_band:star",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "crowd_cheer": {
+    "subtitle": "es_examples_band.subtitle.crowd_cheer",
+    "sounds": [
+      {
+        "name": "es_examples_band:crowd_cheer",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "crowd_loop": {
+    "subtitle": "es_examples_band.subtitle.crowd_loop",
+    "sounds": [
+      {
+        "name": "es_examples_band:crowd_loop",
+        "attenuation_distance": 48,
+        "stream": true
+      }
+    ]
+  },
+  "crowd_boo": {
+    "subtitle": "es_examples_band.subtitle.crowd_boo",
+    "sounds": [
+      {
+        "name": "es_examples_band:crowd_boo",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "spotlight": {
+    "subtitle": "es_examples_band.subtitle.spotlight",
+    "sounds": [
+      {
+        "name": "es_examples_band:spotlight",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "curtain": {
+    "subtitle": "es_examples_band.subtitle.curtain",
+    "sounds": [
+      {
+        "name": "es_examples_band:curtain",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "ui_pick": {
+    "subtitle": "es_examples_band.subtitle.ui_pick",
+    "sounds": [
+      {
+        "name": "es_examples_band:ui_pick",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "ui_start": {
+    "subtitle": "es_examples_band.subtitle.ui_start",
+    "sounds": [
+      {
+        "name": "es_examples_band:ui_start",
+        "attenuation_distance": 32
+      }
+    ]
+  }
+}
