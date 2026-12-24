@@ -78,7 +78,7 @@ import org.joml.Vector3f;
  * string and bends the limbs by them ({@link BowAssets#bowRig}). So a blend between two takes blends the string as well,
  * and an arrow is never on a string that is not drawn.
  */
-final class BowMoveAssets {
+public final class BowMoveAssets {
 
     static final float FPS = 60f;
 
@@ -191,9 +191,9 @@ final class BowMoveAssets {
 
     // ---- the keys
 
-    static final String SHOOT_KEY = "key.mouse.left";
-    static final String FOCUS_KEY = "key.mouse.right";
-    static final String DODGE_KEY = "key.keyboard.left.alt";
+    public static final String SHOOT_KEY = "key.mouse.left";
+    public static final String FOCUS_KEY = "key.mouse.right";
+    public static final String DODGE_KEY = "key.keyboard.left.alt";
 
     private BowMoveAssets() {}
 
