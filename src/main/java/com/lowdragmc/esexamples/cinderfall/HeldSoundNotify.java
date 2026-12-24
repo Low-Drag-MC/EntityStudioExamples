@@ -23,7 +23,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * A window on a clip or a montage over which a sound goes on: played over and over from where the window opens, and
  * faded out as it closes or as what it is on is cut short. For what has no length of its own, as breathing fire, where a
- * sound played once would run on past a blow that stopped it.
+ * sound played once would run on past a blow that stopped it. Not a looping cue, which goes by a tag its body holds and
+ * everybody is told of: this has no such state, and begins and ends with the picture of it on each client.
  */
 public final class HeldSoundNotify extends ConfiguredStateNotify<SoundHandle> {
 
@@ -59,8 +60,10 @@ public final class HeldSoundNotify extends ConfiguredStateNotify<SoundHandle> {
     public HeldSoundNotify() {}
 
     /** @param bone where on the body it comes from; empty for the middle of it */
-    public HeldSoundNotify(String sound, float volume, float pitch, String bone, float fadeOut) {
+    public HeldSoundNotify(
+            String sound, SoundSource category, float volume, float pitch, String bone, float fadeOut) {
         this.sound = sound;
+        this.category = category;
         this.volume = volume;
         this.pitch = pitch;
         this.bone = BoneName.of(bone);

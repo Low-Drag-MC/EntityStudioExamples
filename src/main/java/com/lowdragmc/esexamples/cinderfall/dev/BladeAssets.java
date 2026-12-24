@@ -51,6 +51,7 @@ import com.lowdragmc.entitystudio.runtime.asset.AbilitySetCodec;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
+import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
@@ -73,6 +74,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
+import com.lowdragmc.esexamples.cinderfall.CinderfallSounds;
 import com.lowdragmc.esexamples.cinderfall.Fighters;
 import com.lowdragmc.esexamples.cinderfall.GroundTrailComponent;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
@@ -89,6 +91,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundSource;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
@@ -138,6 +141,8 @@ public final class BladeAssets {
      * 17 cm), short of a jump's.
      */
     static final float TRAIL_REACH = 0.5f;
+    /** Under the steps: it is heard for as long as the blade is walked with. */
+    private static final float DRAG_VOLUME = 0.6f;
 
     /**
      * Blocks per second the feet keep to the ground at in the slow walk, the sneak's, played at its own speed ({@code
@@ -351,6 +356,12 @@ public final class BladeAssets {
         scrape.setFx(NS + ":zuijin/" + TRAIL_FX);
         scrape.setPlayOnEnable(false);
         trail.addComponent(scrape);
+        AudioComponent dragged = new AudioComponent();
+        dragged.sound = CinderfallSounds.BLADE_DRAG_LOOP;
+        dragged.category = SoundSource.PLAYERS;
+        dragged.volume = DRAG_VOLUME;
+        dragged.autoPlay = false;
+        trail.addComponent(dragged);
         root.addChild(trail);
 
         // held, the view goes over the right shoulder and further back than vanilla's, the whole blade in it; first

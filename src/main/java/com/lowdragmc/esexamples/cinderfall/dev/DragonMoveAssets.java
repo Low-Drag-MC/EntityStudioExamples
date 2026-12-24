@@ -377,7 +377,8 @@ final class DragonMoveAssets {
     /** Fire coming out of its mouth between the two times. */
     private static void roarOfFire(Timeline line, float from, float to, float volume) {
         line.heard(from, DRAGON_BREATH_START, volume, "Head");
-        line.state(from, to, SOUNDS, new HeldSoundNotify(DRAGON_BREATH_LOOP, volume, 1f, "Head", 0.25f));
+        line.state(from, to, SOUNDS,
+                new HeldSoundNotify(DRAGON_BREATH_LOOP, SoundSource.HOSTILE, volume, 1f, "Head", 0.25f));
         line.heard(to - 0.05f, DRAGON_BREATH_END, volume, "Head");
     }
 
@@ -649,7 +650,7 @@ final class DragonMoveAssets {
         line.heard(DragonSignatures.PYRE_FROM - PYRE_BREATHES_IN, DRAGON_PYRE_BREATH, 1f, "");
         line.heard(DragonSignatures.PYRE_FROM, DRAGON_PYRE_BURST, 1f, "");
         line.state(DragonSignatures.PYRE_FROM, DragonSignatures.PYRE_TO, SOUNDS,
-                new HeldSoundNotify(DRAGON_PYRE_LOOP, 1f, 1f, "", 0.8f));
+                new HeldSoundNotify(DRAGON_PYRE_LOOP, SoundSource.HOSTILE, 1f, 1f, "", 0.8f));
         line.heard(DragonSignatures.PYRE_TO + 1.4f, DRAGON_GRUMBLE, 1f, "Head");
         line.write(DragonMoves.PYRE);
     }
@@ -923,7 +924,8 @@ final class DragonMoveAssets {
             notifies.instant(fall.at(), FX, dust);
             notifies.heard(fall.at(), DRAGON_STEP, 0.8f, "");
         }
-        return notifies.events;
+        // walking aslant is two of the walks at once: only the one it is mostly made of comes down
+        return notifies.events.stream().map(step -> step.withTriggerWeightThreshold(0.45f)).toList();
     }
 
     /** Each beat of its wings in the flight that climbs so: twice as it climbs, once on the level, none on its way down. */

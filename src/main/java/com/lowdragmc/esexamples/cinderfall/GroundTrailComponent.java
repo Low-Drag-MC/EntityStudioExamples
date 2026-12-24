@@ -1,6 +1,7 @@
 package com.lowdragmc.esexamples.cinderfall;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -30,7 +31,8 @@ import org.joml.Vector3f;
  * kept on the ground straight below {@link #point}, turned as the point is (the frame the effect was made in), and the
  * FX Player on it plays while the wearer moves along on their own feet (not riding) with none of their moves playing
  * and there is ground within reach below the point. Lifted off it (a jump, a ledge), the effect stops at once and what
- * it laid fades where it lies; a move's own effects show its swings.
+ * it laid fades where it lies; a move's own effects show its swings. A sound on it (an Audio component) is heard for as
+ * long as the effect is laid.
  *
  * <p>The ground is blocks and whatever collider is of the world's type ({@code es:world}, as a model's Solid floor is),
  * looked for from a little above the point, so a point the walk has dipped into a step or a slab finds that block's
@@ -52,6 +54,9 @@ public class GroundTrailComponent extends ESComponent {
 
     /** Above the ground, so the effect is not half under it. */
     private static final float LIFT = 0.02f;
+
+    /** Seconds its sound takes to come up and to go. */
+    private static final float SOUND_FADE = 0.15f;
 
     @Configurable(name = "es_examples_cinderfall.ground_trail.point",
             tips = "es_examples_cinderfall.ground_trail.point.tips")
@@ -158,7 +163,7 @@ public class GroundTrailComponent extends ESComponent {
         // ends there and then
         boolean grounded = (wanted || laying && !swept) && toTheGround(self, parent, at, host);
         sinceOn = wanted && grounded ? 0f : sinceOn + deltaSeconds;
-        lay(self.getComponent(FxPlayer.class), grounded && (wanted || sinceOn < GRACE_SECONDS));
+        lay(self, grounded && (wanted || sinceOn < GRACE_SECONDS));
         if (!grounded) {
             stayWhereLaid(self, parent);
         }
@@ -169,7 +174,7 @@ public class GroundTrailComponent extends ESComponent {
     public void onDisable() {
         ESObject self = owner();
         if (self != null) {
-            lay(self.getComponent(FxPlayer.class), false);
+            lay(self, false);
         }
         laying = false;
         sinceOn = GRACE_SECONDS;
@@ -229,18 +234,26 @@ public class GroundTrailComponent extends ESComponent {
     }
 
     /** Started as the trail starts, let go as it ends, so what was laid stays on the ground and fades. */
-    private void lay(@Nullable FxPlayer player, boolean on) {
+    private void lay(ESObject self, boolean on) {
         if (on == laying) {
             return;
         }
         laying = on;
-        if (player == null) {
-            return;
+        FxPlayer player = self.getComponent(FxPlayer.class);
+        if (player != null) {
+            if (on) {
+                player.play();
+            } else {
+                player.stop(false);
+            }
         }
-        if (on) {
-            player.play();
-        } else {
-            player.stop(false);
+        AudioComponent scrape = self.getComponent(AudioComponent.class);
+        if (scrape != null) {
+            if (on) {
+                scrape.fadeIn(SOUND_FADE, 1f);
+            } else {
+                scrape.fadeOut(SOUND_FADE, 0f);
+            }
         }
     }
 

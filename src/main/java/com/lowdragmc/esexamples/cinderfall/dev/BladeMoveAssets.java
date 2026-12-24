@@ -83,6 +83,7 @@ import com.lowdragmc.esexamples.cinderfall.BladeFinish;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.GroundRiftComponent;
+import com.lowdragmc.esexamples.cinderfall.HeldSoundNotify;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.ImpactNotify;
 import com.lowdragmc.esexamples.cinderfall.JoltNotify;
@@ -100,6 +101,7 @@ import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundSource;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -248,6 +250,10 @@ public final class BladeMoveAssets {
     public static final float CHARGE_WINDUP = 0.50f;
 
     static final float CHARGE_HOLD = 1.2f;
+    /** The section a full charge is held on in, and its laps: several, as what sounds over it starts anew with it. */
+    private static final String CHARGED_ON = "held";
+
+    private static final int CHARGED_LAPS = 4;
     static final float CHARGE_BLEND_IN = 0.10f;
     /** Degrees a second the charging body turns after the view. */
     static final float CHARGE_TURN_RATE = 540f;
@@ -533,6 +539,11 @@ public final class BladeMoveAssets {
         return NS + ":blade." + name;
     }
 
+    /** A sound of the blade for as long as its window is open. */
+    private static HeldSoundNotify held(String name, float fadeOut) {
+        return new HeldSoundNotify(sound(name), SoundSource.PLAYERS, 1f, 1f, "", fadeOut);
+    }
+
     private static InterruptWindowNotify cutBy(GameplayTag... abilities) {
         return new InterruptWindowNotify(Stream.of(abilities).map(GameplayTag::name).toList());
     }
@@ -576,7 +587,8 @@ public final class BladeMoveAssets {
         charging(notifies, held);
         notifies.state(0f, BladeMoves.FULL_CHARGE_SECONDS, FX, timedBladeFx(blade, "charge"));
         notifies.state(0f, BladeMoves.FULL_CHARGE_SECONDS, FX, timedGroundFx("charge_ground"));
-        notifies.instant(0f, SOUNDS, new PlaySoundNotify(sound("charge")));
+        // held, though it is as long as the charge: let go before that, or cut, it ends there
+        notifies.state(0f, BladeMoves.FULL_CHARGE_SECONDS, SOUNDS, held("charge", 0.1f));
         return new Timeline(
                 PlayerAnimLayers.SLOT_FULL_BODY,
                 List.of(
@@ -589,18 +601,28 @@ public final class BladeMoveAssets {
                 notifies.events);
     }
 
-    /** The charge full, told by a flash as it is, and held on: the hold's FX are one burst each, made again every lap. */
+    /**
+     * The charge full, told by a flash and a ping as it is, and held on: the hold's FX are one burst each, made again
+     * every lap. What is held on loops from the second lap, so the ping sounds once.
+     */
     private static Timeline charged(Map<String, String> clips, Matrix4f blade) {
+        int laps = 1 + CHARGED_LAPS;
+        float ends = laps * CHARGE_HOLD;
         Notifies notifies = new Notifies();
-        charging(notifies, CHARGE_HOLD);
-        notifies.instant(0f, FX, bladeFx(blade, "charge_hold"));
-        notifies.instant(0f, FX, followingGroundFx("charge_hold_ground"));
+        charging(notifies, ends);
+        for (int lap = 0; lap < laps; lap++) {
+            notifies.instant(lap * CHARGE_HOLD, FX, bladeFx(blade, "charge_hold"));
+            notifies.instant(lap * CHARGE_HOLD, FX, followingGroundFx("charge_hold_ground"));
+        }
         notifies.instant(0f, SOUNDS, new PlaySoundNotify(sound("charge_full")));
+        notifies.state(0f, ends, SOUNDS, held("charge_loop", 0.25f));
         return new Timeline(
                 PlayerAnimLayers.SLOT_FULL_BODY,
                 List.of(new MontageSegment(
-                        rooted(clips, CHARGE_HOLD_CLIP, CHARGE_HOLD), 0f, 0f, CHARGE_HOLD, 1f, 1)),
-                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f, Montage.DEFAULT_SECTION)),
+                        rooted(clips, CHARGE_HOLD_CLIP, CHARGE_HOLD), 0f, 0f, CHARGE_HOLD, 1f, laps)),
+                List.of(
+                        new MontageSection(Montage.DEFAULT_SECTION, 0f, CHARGED_ON),
+                        new MontageSection(CHARGED_ON, CHARGE_HOLD, CHARGED_ON)),
                 CHARGE_BLEND_IN,
                 SWING_BLEND_OUT,
                 notifies.events);
