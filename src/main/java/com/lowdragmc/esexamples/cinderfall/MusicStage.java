@@ -29,7 +29,8 @@ public final class MusicStage {
                     Codec.FLOAT.optionalFieldOf("volume", 1f).forGetter(stage -> stage.volume),
                     Codec.FLOAT.optionalFieldOf("fade_in", 0f).forGetter(stage -> stage.fadeIn),
                     Codec.FLOAT.optionalFieldOf("fade_out", 1f).forGetter(stage -> stage.fadeOut),
-                    Codec.FLOAT.optionalFieldOf("waits", 0f).forGetter(stage -> stage.waits))
+                    Codec.FLOAT.optionalFieldOf("waits", 0f).forGetter(stage -> stage.waits),
+                    Codec.BOOL.optionalFieldOf("fighting", false).forGetter(stage -> stage.fighting))
             .apply(instance, MusicStage::read));
 
     public static final StreamCodec<ByteBuf, MusicStage> STREAM_CODEC = ByteBufCodecs.fromCodec(CODEC);
@@ -63,6 +64,9 @@ public final class MusicStage {
     @Configurable(name = "es_examples_cinderfall.music.waits", tips = "es_examples_cinderfall.music.waits.tips")
     @ConfigNumber(range = {0, 60}, wheel = 0.1)
     private float waits;
+
+    @Configurable(name = "es_examples_cinderfall.music.fighting", tips = "es_examples_cinderfall.music.fighting.tips")
+    private boolean fighting;
 
     public MusicStage() {}
 
@@ -101,16 +105,23 @@ public final class MusicStage {
         return this;
     }
 
+    /** The fight is on in it: heard over the last piece of another's, and rather than one that is not fighting. */
+    public MusicStage fighting() {
+        fighting = true;
+        return this;
+    }
+
     private static MusicStage read(String during, String sound, float seconds, boolean toItsEnd, float volume,
-            float fadeIn, float fadeOut, float waits) {
+            float fadeIn, float fadeOut, float waits, boolean fighting) {
         MusicStage stage = of(GameplayTag.of(during), sound).once(seconds).fades(fadeIn, fadeOut).waits(waits);
         stage.toItsEnd = toItsEnd;
         stage.volume = volume;
+        stage.fighting = fighting;
         return stage;
     }
 
     public MusicStage copy() {
-        return read(during.name(), sound, seconds, toItsEnd, volume, fadeIn, fadeOut, waits);
+        return read(during.name(), sound, seconds, toItsEnd, volume, fadeIn, fadeOut, waits, fighting);
     }
 
     public GameplayTag during() {
@@ -148,6 +159,10 @@ public final class MusicStage {
 
     public float waits() {
         return waits;
+    }
+
+    public boolean isFighting() {
+        return fighting;
     }
 
     /** One row of a list of them: its own fields, edited in place. */

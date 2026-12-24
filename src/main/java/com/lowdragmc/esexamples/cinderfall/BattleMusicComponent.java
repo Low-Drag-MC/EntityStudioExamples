@@ -2,7 +2,6 @@ package com.lowdragmc.esexamples.cinderfall;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
@@ -36,7 +35,13 @@ public class BattleMusicComponent extends ESComponent {
 
     private static final int LONG_AGO = 1_000_000;
 
-    /** Those in this client's level; weakly, so that none of them can keep a level that was left. */
+    /** Blocks another has to be nearer by to be heard instead of the present one. */
+    public static final double CLEARLY = 8;
+
+    /**
+     * Those in this client's level; weakly, so that none of them can keep a level that was left. The client's thread
+     * alone touches it: those of a server in the same game look at {@link #here}.
+     */
     private static final Set<BattleMusicComponent> HERE = Collections.newSetFromMap(new WeakHashMap<>());
 
     @Configurable(name = "es_examples_cinderfall.battle_music.stages",
@@ -48,6 +53,8 @@ public class BattleMusicComponent extends ESComponent {
             tips = "es_examples_cinderfall.battle_music.beyond.tips")
     @ConfigNumber(range = {0, 256}, wheel = 1)
     private float beyond = 16f;
+
+    private boolean here;
 
     /** On a client: the stage its body is in, and for how long. */
     @Nullable
@@ -98,18 +105,22 @@ public class BattleMusicComponent extends ESComponent {
 
     private void listed() {
         if (level() != null && level().isClientSide() && hostEntity() != null) {
+            here = true;
             HERE.add(this);
         }
     }
 
     @Override
     public void onDisable() {
-        HERE.remove(this);
+        if (here) {
+            here = false;
+            HERE.remove(this);
+        }
     }
 
     @Override
     public void updateTick(float deltaSeconds) {
-        if (!HERE.contains(this) || ground() == null) {
+        if (!here || ground() == null) {
             return;
         }
         stageTicks = Math.min(stageTicks + 1, LONG_AGO);
@@ -132,22 +143,35 @@ public class BattleMusicComponent extends ESComponent {
         return stageTicks;
     }
 
-    /** The nearest whose ground {@code listener} is on; null for none. On a client. */
+    /**
+     * Whose ground {@code listener} is on; null for nobody's. Of several, one that is fighting, then the nearest, but
+     * the {@code present} one until another is clearly nearer, so that the music does not go to and fro between two. On
+     * a client.
+     */
     @Nullable
-    public static BattleMusicComponent heardBy(Entity listener) {
-        BattleMusicComponent nearest = null;
-        double least = Double.MAX_VALUE;
+    public static BattleMusicComponent heardBy(Entity listener, @Nullable BattleMusicComponent present) {
+        BattleMusicComponent heard = null;
+        boolean heardFights = false;
+        double least = 0;
         for (BattleMusicComponent music : HERE) {
             Ground ground = music.level() == listener.level() ? music.ground() : null;
-            if (ground != null && ground.holds(listener)) {
-                double far = ground.middle.distanceToSqr(listener.position());
-                if (far < least) {
-                    least = far;
-                    nearest = music;
-                }
+            if (ground == null || !ground.holds(listener)) {
+                continue;
+            }
+            boolean fights = music.stage != null && music.stage.isFighting();
+            double far = ground.middle.distanceTo(listener.position()) - (music == present ? CLEARLY : 0);
+            if (heard == null || isHeardOver(fights, far, heardFights, least)) {
+                heard = music;
+                heardFights = fights;
+                least = far;
             }
         }
-        return nearest;
+        return heard;
+    }
+
+    /** Whether one is heard rather than another, each fighting or not and so far away. */
+    public static boolean isHeardOver(boolean fights, double far, boolean otherFights, double otherFar) {
+        return fights == otherFights ? far < otherFar : fights;
     }
 
     /** Null while it is not known: its home is told a moment after its body. */
@@ -157,7 +181,7 @@ public class BattleMusicComponent extends ESComponent {
         if (host == null) {
             return null;
         }
-        LairComponent lair = ESEntityRuntime.find(host, LairComponent.class);
+        LairComponent lair = ESEntityRuntime.findCached(host, LairComponent.class);
         if (lair == null) {
             return new Ground(host.level(), host.position(), beyond, beyond);
         }
@@ -169,7 +193,9 @@ public class BattleMusicComponent extends ESComponent {
     /** The stage its body is in by its tags this moment, on either side; null when none of them is. */
     @Nullable
     public MusicStage stageNow() {
-        AbilitySystemComponent system = AbilitySystems.of(hostEntity());
+        Entity host = hostEntity();
+        AbilitySystemComponent system =
+                host == null ? null : ESEntityRuntime.findCached(host, AbilitySystemComponent.class);
         for (MusicStage stage : stages) {
             GameplayTag during = stage.during();
             if (during.isNone() || system != null && system.hasTag(during)) {

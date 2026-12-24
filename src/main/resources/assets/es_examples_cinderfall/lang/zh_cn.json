@@ -285,6 +285,8 @@
   "es_examples_cinderfall.music.fade_out.tips": "换到别的阶段时，用多少秒渐渐消失。",
   "es_examples_cinderfall.music.waits": "等待",
   "es_examples_cinderfall.music.waits.tips": "上一首只播放一次、而且剩下不超过这么多秒时，等它放完再开始。",
+  "es_examples_cinderfall.music.fighting": "战斗中",
+  "es_examples_cinderfall.music.fighting.tips": "这个阶段正在战斗：别的生物的收尾曲还没放完时也会直接换成它；附近还有没在战斗的生物时，优先放它的音乐。",
   "subtitles.es_examples_cinderfall.blade.swing_light": "巨剑挥动",
   "subtitles.es_examples_cinderfall.blade.swing_wide": "巨剑横扫",
   "subtitles.es_examples_cinderfall.blade.swing_spin": "巨剑回旋",

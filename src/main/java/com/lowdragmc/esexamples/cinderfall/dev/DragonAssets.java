@@ -465,14 +465,15 @@ public final class DragonAssets {
                         .toItsEnd(CinderfallSounds.MUSIC_VICTORY_SECONDS)
                         .fades(0f, 3f),
                 MusicStage.of(EsGameplayTags.STATE_DEAD, ""),
-                MusicStage.of(DragonMoves.ABLAZE, CinderfallSounds.MUSIC_FIGHT_ABLAZE).fades(0f, 1.2f),
-                MusicStage.of(DragonMoves.KINDLING, ""),
+                MusicStage.of(DragonMoves.ABLAZE, CinderfallSounds.MUSIC_FIGHT_ABLAZE).fades(0f, 1.2f).fighting(),
+                MusicStage.of(DragonMoves.KINDLING, "").fighting(),
                 MusicStage.of(DragonMoves.ENTERING, CinderfallSounds.MUSIC_ENTRANCE)
                         .once(CinderfallSounds.MUSIC_ENTRANCE_SECONDS)
-                        .fades(0f, 0.3f),
+                        .fades(0f, 0.3f)
+                        .fighting(),
                 MusicStage.of(DragonMoves.ASLEEP, CinderfallSounds.MUSIC_LAIR).fades(3f, 2.5f),
                 // the entrance's last bars go on into it
-                MusicStage.of(GameplayTag.NONE, CinderfallSounds.MUSIC_FIGHT).fades(0f, 2f).waits(4f)));
+                MusicStage.of(GameplayTag.NONE, CinderfallSounds.MUSIC_FIGHT).fades(0f, 2f).waits(4f).fighting()));
         music.setBeyond(HEARD_BEYOND);
         return music;
     }

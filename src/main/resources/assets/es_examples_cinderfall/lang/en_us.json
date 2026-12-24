@@ -285,6 +285,8 @@
   "es_examples_cinderfall.music.fade_out.tips": "How long it takes to go as another stage begins, in seconds.",
   "es_examples_cinderfall.music.waits": "Waits",
   "es_examples_cinderfall.music.waits.tips": "Lets a piece played once finish first when it has no more than so many seconds left.",
+  "es_examples_cinderfall.music.fighting": "Fighting",
+  "es_examples_cinderfall.music.fighting.tips": "The fight is on in this stage: its music comes in over the last piece of another creature's, and is heard rather than that of one that is not fighting.",
   "subtitles.es_examples_cinderfall.blade.swing_light": "Greatsword swings",
   "subtitles.es_examples_cinderfall.blade.swing_wide": "Greatsword sweeps",
   "subtitles.es_examples_cinderfall.blade.swing_spin": "Greatsword whirls",
