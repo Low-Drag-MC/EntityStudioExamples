@@ -1,0 +1,1575 @@
+{
+  "blade.swing_light": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.swing_light",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/swing_light_1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_light_1",
+        "pitch": 0.94,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_light_2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_light_2",
+        "pitch": 0.94,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_light_3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_light_3",
+        "pitch": 0.94,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_light_4",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_light_4",
+        "pitch": 0.94,
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "blade.swing_wide": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.swing_wide",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/swing_wide_1",
+        "attenuation_distance": 28
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_wide_1",
+        "pitch": 0.93,
+        "attenuation_distance": 28
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_wide_2",
+        "attenuation_distance": 28
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_wide_2",
+        "pitch": 0.93,
+        "attenuation_distance": 28
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_wide_3",
+        "attenuation_distance": 28
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_wide_3",
+        "pitch": 0.93,
+        "attenuation_distance": 28
+      }
+    ]
+  },
+  "blade.swing_spin": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.swing_spin",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/swing_spin_1",
+        "attenuation_distance": 28
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_spin_2",
+        "attenuation_distance": 28
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_spin_3",
+        "attenuation_distance": 28
+      }
+    ]
+  },
+  "blade.swing_heavy": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.swing_heavy",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/swing_heavy_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_heavy_2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:blade/swing_heavy_3",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "blade.slam": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.slam",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/slam_1",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:blade/slam_2",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:blade/slam_3",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "blade.hit": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.hit",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/hit_1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/hit_1",
+        "pitch": 0.94,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/hit_2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/hit_2",
+        "pitch": 0.94,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/hit_3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/hit_3",
+        "pitch": 0.94,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/hit_4",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/hit_4",
+        "pitch": 0.94,
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "blade.hit_heavy": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.hit_heavy",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/hit_heavy_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:blade/hit_heavy_2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:blade/hit_heavy_3",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:blade/hit_heavy_4",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "blade.charge": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.charge",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/charge_1",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "blade.charge_full": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.charge_full",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/charge_full_1",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "blade.charge_loop": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.charge_loop",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/charge_loop_1"
+      }
+    ]
+  },
+  "blade.release": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.release",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/release_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:blade/release_2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "blade.rift": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.rift",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/rift_1",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:blade/rift_2",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "blade.guard_up": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.guard_up",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/guard_up_1"
+      },
+      {
+        "name": "es_examples_cinderfall:blade/guard_up_2"
+      }
+    ]
+  },
+  "blade.guard_hit": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.guard_hit",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/guard_hit_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:blade/guard_hit_1",
+        "pitch": 0.93,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:blade/guard_hit_2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:blade/guard_hit_2",
+        "pitch": 0.93,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:blade/guard_hit_3",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:blade/guard_hit_3",
+        "pitch": 0.93,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "blade.parry": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.parry",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/parry_1",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:blade/parry_2",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "blade.riposte": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.riposte",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/riposte_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:blade/riposte_2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "blade.dash": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.dash",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/dash_1",
+        "attenuation_distance": 20
+      },
+      {
+        "name": "es_examples_cinderfall:blade/dash_2",
+        "attenuation_distance": 20
+      },
+      {
+        "name": "es_examples_cinderfall:blade/dash_3",
+        "attenuation_distance": 20
+      }
+    ]
+  },
+  "blade.equip": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.equip",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/equip_1"
+      },
+      {
+        "name": "es_examples_cinderfall:blade/equip_2"
+      }
+    ]
+  },
+  "blade.drag_loop": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.drag_loop",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/drag_loop_1"
+      }
+    ]
+  },
+  "bow.draw": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.draw",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/draw_1"
+      },
+      {
+        "name": "es_examples_cinderfall:bow/draw_2"
+      }
+    ]
+  },
+  "bow.draw_full": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.draw_full",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/draw_full_1"
+      }
+    ]
+  },
+  "bow.hold": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.hold",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/hold_1",
+        "attenuation_distance": 12
+      }
+    ]
+  },
+  "bow.loose_light": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.loose_light",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/loose_light_1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/loose_light_1",
+        "pitch": 1.05,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/loose_light_2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/loose_light_2",
+        "pitch": 1.05,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/loose_light_3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/loose_light_3",
+        "pitch": 1.05,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/loose_light_4",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/loose_light_4",
+        "pitch": 1.05,
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "bow.loose_heavy": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.loose_heavy",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/loose_heavy_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/loose_heavy_2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/loose_heavy_3",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "bow.loose_perfect": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.loose_perfect",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/loose_perfect_1",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:bow/loose_perfect_2",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "bow.fly": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.fly",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/fly_1"
+      },
+      {
+        "name": "es_examples_cinderfall:bow/fly_2"
+      },
+      {
+        "name": "es_examples_cinderfall:bow/fly_3"
+      }
+    ]
+  },
+  "bow.hit_flesh": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.hit_flesh",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/hit_flesh_1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hit_flesh_1",
+        "pitch": 0.95,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hit_flesh_2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hit_flesh_2",
+        "pitch": 0.95,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hit_flesh_3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hit_flesh_3",
+        "pitch": 0.95,
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hit_flesh_4",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hit_flesh_4",
+        "pitch": 0.95,
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "bow.hit_stone": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.hit_stone",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/hit_stone_1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hit_stone_2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hit_stone_3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "bow.hit_heavy": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.hit_heavy",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/hit_heavy_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hit_heavy_2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hit_heavy_3",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "bow.dodge": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.dodge",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/dodge_1",
+        "attenuation_distance": 20
+      },
+      {
+        "name": "es_examples_cinderfall:bow/dodge_2",
+        "attenuation_distance": 20
+      },
+      {
+        "name": "es_examples_cinderfall:bow/dodge_3",
+        "attenuation_distance": 20
+      }
+    ]
+  },
+  "bow.perfect_dodge": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.perfect_dodge",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/perfect_dodge_1",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "bow.hunt_draw": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.hunt_draw",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/hunt_draw_1",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "bow.hunt_loose": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.hunt_loose",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/hunt_loose_1",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hunt_loose_2",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "bow.hunt_split": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.hunt_split",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/hunt_split_1",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hunt_split_2",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "bow.hunt_hit": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.hunt_hit",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/hunt_hit_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hunt_hit_1",
+        "pitch": 1.06,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hunt_hit_1",
+        "pitch": 0.94,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hunt_hit_2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hunt_hit_2",
+        "pitch": 1.06,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hunt_hit_2",
+        "pitch": 0.94,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hunt_hit_3",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hunt_hit_3",
+        "pitch": 1.06,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hunt_hit_3",
+        "pitch": 0.94,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hunt_hit_4",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hunt_hit_4",
+        "pitch": 1.06,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/hunt_hit_4",
+        "pitch": 0.94,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "bow.rain_cast": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.rain_cast",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/rain_cast_1",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "bow.rain_open": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.rain_open",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/rain_open_1",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "bow.rain_arrow": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.rain_arrow",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/rain_arrow_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_arrow_1",
+        "pitch": 1.1,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_arrow_1",
+        "pitch": 0.9,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_arrow_2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_arrow_2",
+        "pitch": 1.1,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_arrow_2",
+        "pitch": 0.9,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_arrow_3",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_arrow_3",
+        "pitch": 1.1,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_arrow_3",
+        "pitch": 0.9,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_arrow_4",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_arrow_4",
+        "pitch": 1.1,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_arrow_4",
+        "pitch": 0.9,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "bow.rain_land": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.rain_land",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/rain_land_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_land_1",
+        "pitch": 1.08,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_land_1",
+        "pitch": 0.93,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_land_2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_land_2",
+        "pitch": 1.08,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_land_2",
+        "pitch": 0.93,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_land_3",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_land_3",
+        "pitch": 1.08,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_land_3",
+        "pitch": 0.93,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_land_4",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_land_4",
+        "pitch": 1.08,
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:bow/rain_land_4",
+        "pitch": 0.93,
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "bow.rain_spear": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.rain_spear",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/rain_spear_1",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "bow.rain_verdict": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.rain_verdict",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/rain_verdict_1",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "bow.equip": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.equip",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/equip_1"
+      },
+      {
+        "name": "es_examples_cinderfall:bow/equip_2"
+      }
+    ]
+  },
+  "bow.deny": {
+    "subtitle": "subtitles.es_examples_cinderfall.bow.deny",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:bow/deny_1",
+        "attenuation_distance": 12
+      }
+    ]
+  },
+  "player.exhausted": {
+    "subtitle": "subtitles.es_examples_cinderfall.player.exhausted",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:player/exhausted_1",
+        "attenuation_distance": 12
+      },
+      {
+        "name": "es_examples_cinderfall:player/exhausted_2",
+        "attenuation_distance": 12
+      }
+    ]
+  },
+  "player.deny": {
+    "subtitle": "subtitles.es_examples_cinderfall.player.deny",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:player/deny_1",
+        "attenuation_distance": 12
+      }
+    ]
+  },
+  "player.hurt_heavy": {
+    "subtitle": "subtitles.es_examples_cinderfall.player.hurt_heavy",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:player/hurt_heavy_1",
+        "attenuation_distance": 20
+      },
+      {
+        "name": "es_examples_cinderfall:player/hurt_heavy_2",
+        "attenuation_distance": 20
+      },
+      {
+        "name": "es_examples_cinderfall:player/hurt_heavy_3",
+        "attenuation_distance": 20
+      }
+    ]
+  },
+  "dragon.roar": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.roar",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/roar_1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/roar_2",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/roar_3",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "dragon.roar_great": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.roar_great",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/roar_great_1",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "dragon.roar_fury": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.roar_fury",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/roar_fury_1",
+        "attenuation_distance": 80
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/roar_fury_2",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "dragon.growl": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.growl",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/growl_1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/growl_2",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/growl_3",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/growl_4",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "dragon.snarl": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.snarl",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/snarl_1",
+        "attenuation_distance": 56
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/snarl_2",
+        "attenuation_distance": 56
+      }
+    ]
+  },
+  "dragon.grumble": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.grumble",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/grumble_1",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/grumble_2",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/grumble_3",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "dragon.breathing": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.breathing",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/breathing_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/breathing_2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "dragon.sleep": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.sleep",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/sleep_1",
+        "attenuation_distance": 36
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/sleep_2",
+        "attenuation_distance": 36
+      }
+    ]
+  },
+  "dragon.inhale": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.inhale",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/inhale_1",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "dragon.breath_start": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.breath_start",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/breath_start_1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/breath_start_2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "dragon.breath_loop": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.breath_loop",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/breath_loop_1",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "dragon.breath_end": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.breath_end",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/breath_end_1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/breath_end_2",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "dragon.bite": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.bite",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/bite_1",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/bite_2",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/bite_3",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "dragon.claw": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.claw",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/claw_1",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/claw_2",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/claw_3",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "dragon.tail": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.tail",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/tail_1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/tail_2",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "dragon.step": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.step",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/step_1",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/step_1",
+        "pitch": 0.92,
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/step_2",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/step_2",
+        "pitch": 0.92,
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/step_3",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/step_3",
+        "pitch": 0.92,
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/step_4",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/step_4",
+        "pitch": 0.92,
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/step_5",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/step_5",
+        "pitch": 0.92,
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "dragon.stomp": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.stomp",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/stomp_1",
+        "attenuation_distance": 56
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/stomp_2",
+        "attenuation_distance": 56
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/stomp_3",
+        "attenuation_distance": 56
+      }
+    ]
+  },
+  "dragon.landing": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.landing",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/landing_1",
+        "attenuation_distance": 72
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/landing_2",
+        "attenuation_distance": 72
+      }
+    ]
+  },
+  "dragon.landing_great": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.landing_great",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/landing_great_1",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "dragon.wing_flap": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.wing_flap",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/wing_flap_1",
+        "attenuation_distance": 56
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/wing_flap_2",
+        "attenuation_distance": 56
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/wing_flap_3",
+        "attenuation_distance": 56
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/wing_flap_4",
+        "attenuation_distance": 56
+      }
+    ]
+  },
+  "dragon.wing_gust": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.wing_gust",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/wing_gust_1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/wing_gust_2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "dragon.take_off": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.take_off",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/take_off_1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/take_off_2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "dragon.dive": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.dive",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/dive_1",
+        "attenuation_distance": 72
+      }
+    ]
+  },
+  "dragon.lance": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.lance",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/lance_1",
+        "attenuation_distance": 72
+      }
+    ]
+  },
+  "dragon.ember_cough": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.ember_cough",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/ember_cough_1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/ember_cough_2",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/ember_cough_3",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "dragon.ember_fall": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.ember_fall",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/ember_fall_1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/ember_fall_2",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/ember_fall_3",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "dragon.pyre_gather": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.pyre_gather",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/pyre_gather_1",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "dragon.pyre_breath": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.pyre_breath",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/pyre_breath_1",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "dragon.pyre_burst": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.pyre_burst",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/pyre_burst_1",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "dragon.pyre_loop": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.pyre_loop",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/pyre_loop_1",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "dragon.kindle_gather": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.kindle_gather",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/kindle_gather_1",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "dragon.kindle_burst": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.kindle_burst",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/kindle_burst_1",
+        "attenuation_distance": 88
+      }
+    ]
+  },
+  "dragon.hurt": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.hurt",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/hurt_1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/hurt_2",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/hurt_3",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "dragon.broken": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.broken",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/broken_1",
+        "attenuation_distance": 80
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/broken_2",
+        "attenuation_distance": 80
+      }
+    ]
+  },
+  "dragon.crash": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.crash",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/crash_1",
+        "attenuation_distance": 88
+      }
+    ]
+  },
+  "dragon.fall_down": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.fall_down",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/fall_down_1",
+        "attenuation_distance": 56
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/fall_down_2",
+        "attenuation_distance": 56
+      }
+    ]
+  },
+  "dragon.struggle": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.struggle",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/struggle_1",
+        "attenuation_distance": 56
+      }
+    ]
+  },
+  "dragon.death": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.death",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/death_1",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "dragon.burn_away": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.burn_away",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/burn_away_1",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "dragon.hit_rend": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.hit_rend",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/hit_rend_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/hit_rend_2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/hit_rend_3",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "dragon.hit_crush": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.hit_crush",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/hit_crush_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/hit_crush_2",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/hit_crush_3",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "dragon.hit_fire": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.hit_fire",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/hit_fire_1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/hit_fire_2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/hit_fire_3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "dragon.retinue_rise": {
+    "subtitle": "subtitles.es_examples_cinderfall.dragon.retinue_rise",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:dragon/retinue_rise_1",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_cinderfall:dragon/retinue_rise_2",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "arena.lava_loop": {
+    "subtitle": "subtitles.es_examples_cinderfall.arena.lava_loop",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:arena/lava_loop_1",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "arena.lavafall_loop": {
+    "subtitle": "subtitles.es_examples_cinderfall.arena.lavafall_loop",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:arena/lavafall_loop_1",
+        "attenuation_distance": 28
+      }
+    ]
+  },
+  "arena.crown_loop": {
+    "subtitle": "subtitles.es_examples_cinderfall.arena.crown_loop",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:arena/crown_loop_1",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "arena.brazier_loop": {
+    "subtitle": "subtitles.es_examples_cinderfall.arena.brazier_loop",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:arena/brazier_loop_1",
+        "attenuation_distance": 14
+      }
+    ]
+  },
+  "arena.wind_loop": {
+    "subtitle": "subtitles.es_examples_cinderfall.arena.wind_loop",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:arena/wind_loop_1",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "arena.court_stone": {
+    "subtitle": "subtitles.es_examples_cinderfall.arena.court_stone",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:arena/court_stone_1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_cinderfall:arena/court_stone_2",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "arena.court_breaks": {
+    "subtitle": "subtitles.es_examples_cinderfall.arena.court_breaks",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:arena/court_breaks_1",
+        "attenuation_distance": 56
+      },
+      {
+        "name": "es_examples_cinderfall:arena/court_breaks_2",
+        "attenuation_distance": 56
+      }
+    ]
+  },
+  "music.lair": {
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:music/lair",
+        "stream": true
+      }
+    ]
+  },
+  "music.entrance": {
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:music/entrance",
+        "stream": true
+      }
+    ]
+  },
+  "music.fight": {
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:music/fight",
+        "stream": true
+      }
+    ]
+  },
+  "music.fight_ablaze": {
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:music/fight_ablaze",
+        "stream": true
+      }
+    ]
+  },
+  "music.victory": {
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:music/victory",
+        "stream": true
+      }
+    ]
+  }
+}

@@ -93,7 +93,7 @@ public class StaminaComponent extends ESComponent {
             listenTo(system.isLocallyControlled() ? system : null);
             boolean now = system.hasTag(Stamina.EXHAUSTED);
             if (now && !exhausted && heard != null && body instanceof Player player) {
-                player.playSound(CinderfallSounds.PLAYER_EXHAUSTED.get(), VOLUME, 1f);
+                player.playSound(CinderfallSounds.event(CinderfallSounds.PLAYER_EXHAUSTED), VOLUME, 1f);
             }
             exhausted = now;
             return;
@@ -152,7 +152,7 @@ public class StaminaComponent extends ESComponent {
         }
         refusedAt = Util.getMillis();
         if (hostEntity() instanceof Player player) {
-            player.playSound(CinderfallSounds.PLAYER_DENY.get(), VOLUME, 1f);
+            player.playSound(CinderfallSounds.event(CinderfallSounds.PLAYER_DENY), VOLUME, 1f);
         }
     }
 }

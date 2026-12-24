@@ -95,6 +95,12 @@ by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed under
 made plain PBR, door, hood and trunk animations added. The engine sound is synthesised by
 `tools/vehicle/engine_sound.sh`.
 
+## The cinderfall example's sounds and music
+
+They are made from recordings by many people. Who made each, under which licence, and where it is found is in
+[credits.md](src/main/resources/assets/es_examples_cinderfall/credits.md), which ships with the mod;
+`tools/cinderfall/build_sounds.py` makes the files from those recordings.
+
 ## Requirements
 
 | | |
