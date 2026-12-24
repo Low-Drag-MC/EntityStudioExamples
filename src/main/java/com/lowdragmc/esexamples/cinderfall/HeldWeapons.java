@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.resources.ResourceLocation;
@@ -60,6 +61,10 @@ public final class HeldWeapons {
     private HeldWeapons() {}
 
     static void register(IEventBus bus) {
+        // one is drawn in the middle of things: what it plays is loaded as the world is entered, not then
+        List<ResourceLocation> prefabs = WEAPONS.stream().map(Weapon::prefab).toList();
+        ESPreload.client().keepPreloaded(prefabs);
+        ESPreload.server().keepPreloaded(prefabs);
         bus.addListener(LivingEquipmentChangeEvent.class, event -> {
             if (event.getSlot() == EquipmentSlot.MAINHAND && event.getEntity() instanceof Player player) {
                 sync(player);

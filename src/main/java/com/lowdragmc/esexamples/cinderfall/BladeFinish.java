@@ -14,7 +14,8 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.preload.PreloadContext;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
@@ -120,6 +121,11 @@ public final class BladeFinish {
     static final class Finish implements GameplayAbility {
         @Nullable
         private SequencePlayer playing;
+
+        @Override
+        public void preload(PreloadContext context) {
+            context.asset(ESAssetKinds.SEQUENCE, SEQUENCE);
+        }
 
         @Override
         public void onActivate(AbilityActivation run) {

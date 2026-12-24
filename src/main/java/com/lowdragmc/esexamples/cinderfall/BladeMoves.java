@@ -38,6 +38,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.preload.PreloadContext;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.List;
@@ -350,6 +351,17 @@ public final class BladeMoves {
         private float poise;
 
         @Override
+        public void preload(PreloadContext context) {
+            context.asset(ESAssetKinds.MONTAGE, CHARGE_MONTAGE);
+            context.asset(ESAssetKinds.MONTAGE, RELEASE_MONTAGE);
+            context.asset(ESAssetKinds.MONTAGE, FULL_RELEASE_MONTAGE);
+            context.asset(ESAssetKinds.EFFECT, HEAVY_DAMAGE);
+            context.asset(ESAssetKinds.EFFECT, StandardEffects.STAGGER);
+            context.asset(ESAssetKinds.EFFECT, StandardEffects.POISE_DAMAGE);
+            context.prefab(RIFT);
+        }
+
+        @Override
         public void onActivate(AbilityActivation run) {
             PlayMontageAndWaitTask charging =
                     montageTask(run, CHARGE_MONTAGE, MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY);
@@ -494,6 +506,13 @@ public final class BladeMoves {
         private Subscription blows;
 
         @Override
+        public void preload(PreloadContext context) {
+            context.asset(ESAssetKinds.MONTAGE, GUARD_MONTAGE);
+            context.cue(PARRIED_CUE);
+            context.cue(BLOCKED_CUE);
+        }
+
+        @Override
         public void onActivate(AbilityActivation run) {
             // heard before anything starts: the end, however soon it comes, stops the hearing
             Entity body = run.getAvatarActorFromActorInfo();
@@ -585,6 +604,11 @@ public final class BladeMoves {
      * quickly but not at once, then holds it that way whatever the keys do, its travel carrying it.
      */
     private static final class Dodge implements GameplayAbility {
+        @Override
+        public void preload(PreloadContext context) {
+            context.asset(ESAssetKinds.MONTAGE, DASH_MONTAGE);
+        }
+
         @Override
         public void onActivate(AbilityActivation run) {
             if (!run.commitAbility()) {

@@ -18,6 +18,9 @@ import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
+import com.lowdragmc.entitystudio.runtime.preload.PreloadContext;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import java.util.function.Predicate;
@@ -269,7 +272,7 @@ public final class DragonLeaps {
      * @param thud    how much its landing is felt
      */
     private record Leap(
-            String montage,
+            @ESAssetRef(ESAssetKinds.MONTAGE_ID) String montage,
             @Nullable Predicate<LivingEntity> room,
             float commits,
             @Nullable Aim aim,
@@ -277,6 +280,11 @@ public final class DragonLeaps {
             float lands,
             float thud)
             implements GameplayAbility {
+
+        @Override
+        public void preload(PreloadContext context) {
+            context.cue(mark);
+        }
 
         @Override
         public boolean canActivateAbility(AbilityActivation source, GameplayTagContainer relevantTags) {

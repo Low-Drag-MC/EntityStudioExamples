@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.preload.Preloads;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeMoveToTask;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
@@ -66,6 +67,7 @@ public final class DragonBrain {
         StateTreeNodeTypes.register(NS + ":flurry", Flurry.class, Flurry::new, CATEGORY);
         StateTreeNodeTypes.register(NS + ":fight_stance", Stance.class, Stance::new, CATEGORY);
         StateTreeNodeTypes.register(NS + ":prowl", Prowl.class, Prowl::new, CATEGORY);
+        Preloads.object(Prowl.class, (prowl, context) -> context.asset(ESAssetKinds.EFFECT, DragonMoves.PROWLING));
         StateTreeNodeTypes.register(NS + ":soar", Soar.class, Soar::new, CATEGORY);
         StateTreeNodeTypes.register(NS + ":fly_over", FlyOver.class, FlyOver::new, CATEGORY);
         StateTreeNodeTypes.register(NS + ":fly_to", FlyTo.class, FlyTo::new, CATEGORY);

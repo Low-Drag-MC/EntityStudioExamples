@@ -20,6 +20,8 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitMovementModeChangeTask;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
+import com.lowdragmc.entitystudio.runtime.preload.PreloadContext;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
@@ -492,7 +494,7 @@ public final class DragonMoves {
     // ---- the abilities
 
     /** A montage from its start to its end, going nowhere. */
-    private record Montaged(String montage) implements GameplayAbility {
+    private record Montaged(@ESAssetRef(ESAssetKinds.MONTAGE_ID) String montage) implements GameplayAbility {
         @Override
         public void onActivate(AbilityActivation run) {
             if (!run.commitAbility()) {
@@ -526,6 +528,12 @@ public final class DragonMoves {
 
         Rest(String section) {
             this.section = section;
+        }
+
+        @Override
+        public void preload(PreloadContext context) {
+            context.asset(ESAssetKinds.MONTAGE, REST_MONTAGE);
+            context.asset(ESAssetKinds.EFFECT, REST_HEALING);
         }
 
         @Override
@@ -567,6 +575,12 @@ public final class DragonMoves {
 
         private final List<Subscription> finishing = new ArrayList<>();
         private boolean down;
+
+        @Override
+        public void preload(PreloadContext context) {
+            context.asset(ESAssetKinds.MONTAGE, DEATH_MONTAGE);
+            context.asset(ESAssetKinds.EFFECT, BURNING_AWAY_EFFECT);
+        }
 
         @Override
         public void onActivate(AbilityActivation run) {
