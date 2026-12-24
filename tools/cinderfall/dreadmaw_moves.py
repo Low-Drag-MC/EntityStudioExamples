@@ -71,11 +71,13 @@ def curve(keys, t):
 class Rig:
     """The model at rest and the takes on it."""
 
+    ROOT = 'Root'
+
     def __init__(self, gltf, binary):
         self.gltf, self.binary = gltf, binary
         self.parent = parents(gltf)
         self.names = [node.get('name', '') for node in gltf['nodes']]
-        self.root = node_index(gltf, 'Root')
+        self.root = node_index(gltf, self.ROOT)
         below = {self.root}
         self.order = [self.root]
         for index in self.order:
@@ -621,6 +623,61 @@ def brace(rig):
 BRACE_SECONDS = 13.2
 
 
+def felled(rig):
+    """
+    Its end under somebody's blade: struck, it is flung back out of reach, turning on them as it goes; its legs give as
+    it lands, and it lies there, its head to them. The last blow comes into its neck. All of it goes up once more, on
+    its hind legs, burning at the sky; then over, and down where the death take leaves it.
+    """
+    move = Move(rig, 'felled', FELLED_SECONDS)
+    body = ('body', 'neck', 'tail')
+    move.play(0, 0.05, 'combat_idle', 0, 0.05)
+    move.play(0, 0.22, 'intro_land', 1.44, 1.52, 0.16, body)
+    move.play(0.22, 0.60, 'intro_land', 1.52, 1.56, 0, body)
+    move.play(0.58, 0.92, 'intro_launch', 0.0, 0.26, 0.20, body)
+    move.play(0.92, 1.30, 'intro_launch', 0.26, 0.42, 0.05, body)
+    move.play(1.22, 1.60, 'intro_land', 1.16, 1.40, 0.26, body)
+    move.play(0, 0.22, 'intro_land', 1.44, 1.52, 0.16, ('wings',))
+    move.play(0.30, 0.74, 'fly', 0.95, 1.22, 0.36, ('wings',))
+    move.play(0.74, 0.84, 'fly', 1.22, 1.5, 0, ('wings',)).play(0.84, 1.14, 'fly', 0.0, 0.42, 0, ('wings',))
+    move.play(1.14, 1.50, 'fly', 0.42, 1.0, 0, ('wings',))
+    move.play(1.44, 1.60, 'intro_land', 1.30, 1.40, 0.16, ('wings',))
+    # down on its feet, and on down
+    move.play(1.60, 1.95, 'intro_land', 1.40, 1.62, 0)
+    move.play(1.88, 2.68, 'death', 0.46, DOWN, 0.24)
+    move.play(2.68, FELLED_STRUCK, 'death', DOWN, DOWN)
+    # thrown open by the blow
+    move.play(FELLED_STRUCK + 0.06, 5.14, 'intro_breath', 0.42, 1.0, 0.40, body)
+    move.play(5.14, 6.10, 'intro_breath', 1.0, 1.9, 0, body)
+    move.play(FELLED_STRUCK + 0.06, 5.00, 'fly', 0.0, 0.0, 0.34, ('wings',))
+    move.play(5.00, 6.10, 'fly', 0.0, 0.06, 0, ('wings',))
+    move.play(6.06, 7.10, 'death', 0.60, DOWN, 0.80)
+    move.play(7.10, FELLED_SECONDS, 'death', DOWN, 3.0, 0)
+    move.planted, move.pushing = [(0, 0.92), (1.60, FELLED_SECONDS)], (0, 0.92)
+    move.ahead = [(0, 0.0), (0.58, -0.35), (0.92, -0.9), (1.26, -5.4), (1.60, -9.6), (1.95, -10.4, 'flat'), (FELLED_SECONDS, -10.4)]
+    move.up = [(0.92, 0.55), (1.26, 2.5, 'flat'), (1.60, 0.0)]
+    move.pitch = [(0, 0.0), (0.15, -9.0, 'flat'), (0.52, -5.0), (0.74, 1.0), (0.95, -13.0), (1.28, -15.0, 'flat'), (1.60, -2.0),
+                  (1.85, 0.0, 'flat'), (FELLED_SECONDS, 0.0)]
+    move.bend(NECK, LEFT, (0, 0.0), (0.12, -13.0, 'flat'), (0.52, -9.0), (0.80, 1.0), (1.25, 4.0), (1.60, 0.0), (1.80, -5.0, 'flat'),
+              (2.30, 2.0), (2.60, 3.0), (2.74, -1.5), (2.95, 0.0, 'flat'),
+              # its head comes up off the ground, and goes down again
+              (3.62, -5.0, 'flat'), (4.20, -0.5), (FELLED_STRUCK, 0.0), (FELLED_STRUCK + 0.07, 5.0, 'flat'), (4.86, -8.0),
+              (5.20, -2.0), (6.05, -3.0), (6.45, -4.0), (7.02, 3.0), (7.16, -1.5), (7.40, 0.0, 'flat'), (FELLED_SECONDS, 0.0))
+    move.bend(NECK, UP, (0, 0.0), (0.14, -9.0, 'flat'), (0.55, 4.0), (0.95, 0.0), (2.70, 0.0), (3.20, 3.0), (3.75, -3.0), (4.30, 0.0),
+              (4.80, 0.0), *[(5.00 + 0.13 * i, 3.4 if i % 2 else -3.4, 'flat') for i in range(9)], (6.30, 0.0))
+    move.bend(('Jaw',), LEFT, (0, 0.0), (0.10, 26.0), (0.70, 14.0), (1.20, 0.0), (1.90, 16.0), (2.65, 4.0), (3.20, 8.0),
+              (3.62, 20.0, 'flat'), (4.20, 6.0), (FELLED_STRUCK, 6.0), (4.72, 30.0, 'flat'), (6.10, 26.0), (7.05, 12.0),
+              (7.30, 3.0, 'flat'), (FELLED_SECONDS, 3.0))
+    move.bend(('Spine', 'Chest'), AHEAD, (4.80, 0.0), *[(4.98 + 0.13 * i, 1.5 if i % 2 else -1.5, 'flat') for i in range(9)], (6.30, 0.0))
+    move.bend(TAIL[:7], UP, (0.05, 0.0), (0.30, 7.0), (0.62, -4.0), (1.60, 0.0), (2.20, 5.0), (2.80, 0.0), (4.52, 0.0), (4.85, 9.0),
+              (5.35, -9.0), (5.80, 7.0), (6.60, 0.0))
+    return move
+
+
+# the last blow is into its neck, so long into the take
+FELLED_SECONDS, FELLED_STRUCK = 8.0, 4.5
+
+
 CLIMB, BANK = 24.0, 36.0
 FLIGHT_SECONDS = 3.0
 
@@ -659,7 +716,7 @@ FLIGHTS = {'fly_%s_%s' % (height, side): (climb, bank)
 def moves(gltf, binary):
     rig = Rig(gltf, binary)
     made = [make(rig) for make in (leap_back, pounce, take_off, fire_run, dive, come_down, recoil, tumble, collapse,
-                                   stunned, rise, crash, lance, ember_cast, kindle, court_leap, brace)]
+                                   stunned, rise, crash, lance, ember_cast, kindle, court_leap, brace, felled)]
     return made + [flight(rig, name, *way) for name, way in FLIGHTS.items()]
 
 

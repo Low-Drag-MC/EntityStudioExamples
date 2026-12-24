@@ -70,6 +70,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.GroundTrailComponent;
@@ -381,6 +382,8 @@ public final class BladeAssets {
         facing.setMode(PlayerFacingComponent.Mode.MOVEMENT);
         facing.setTurningRate(TURNING_RATE);
         root.addComponent(facing);
+        // where its finish has the leap end
+        root.addComponent(new MotionWarpingComponent());
         // simulated in the editor, it is held by the built-in player, as it is in the game
         root.setPreMounts(List.of(new PreMount(ESMount.BODY, PlayerPrefab.ID_STRING, ESMountFlags.SKIN)));
         root.setPreMountedAs(HeldWeapons.MOUNT);

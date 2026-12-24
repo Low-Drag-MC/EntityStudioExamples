@@ -25,6 +25,7 @@ public final class CinderfallTypes {
     public static ESComponentType retinue;
     public static ESComponentType ablaze;
     public static ESComponentType court;
+    public static ESComponentType burnsAway;
 
     private CinderfallTypes() {}
 
@@ -51,6 +52,8 @@ public final class CinderfallTypes {
                 ESComponentType.of(AblazeComponent.TYPE, AblazeComponent::new).category(BEAST_CATEGORY));
         court = ESComponents.register(
                 ESComponentType.of(CourtComponent.TYPE, CourtComponent::new).category(BEAST_CATEGORY));
+        burnsAway = ESComponents.register(
+                ESComponentType.of(BurnsAwayComponent.TYPE, BurnsAwayComponent::new).category(BEAST_CATEGORY));
         Objects.requireNonNull(OnTheWingNotify.TYPE);
         DragonBrain.register();
         DreadmawAnimUpdate.register();

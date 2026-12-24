@@ -334,14 +334,8 @@ public class ArenaAssetsScenario implements UIScenario {
             boolean right = true;
             for (int i = 0; i < ArenaAssets.FLAMES.size(); i++) {
                 String flame = ArenaAssets.flameName(i);
-                PhotonFxInstance playing = playing(ctx, flame);
-                if (playing == null
-                        || !(playing.object(FlameFx.PART) instanceof ParticleEmitter emitter)
-                        || emitter.getParticleAmount() != FlameFx.TONGUES) {
-                    ctx.log(flame + ": not all of its tongues");
-                    right = false;
-                }
-                right &= drawnByItsShaders(ctx, flame, List.of(FlameFx.PART), MaterialContext.PARTICLE_INSTANCE);
+                right &= plays(ctx, flame, FlameFx.PARTS);
+                right &= drawnByItsShaders(ctx, flame, FlameFx.BURNING, MaterialContext.PARTICLE_INSTANCE);
             }
             return right;
         });

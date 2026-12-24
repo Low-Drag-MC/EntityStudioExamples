@@ -187,7 +187,7 @@ public final class DragonStage {
     /** The cameras' picture is wide: bars above and below in most windows. */
     private static final float FILM_WIDTH = 33.46f;
 
-    private static final CameraShake THUD = CameraShake.builder()
+    static final CameraShake THUD = CameraShake.builder()
             .duration(0.9f)
             .blend(0.01f, 0.7f)
             .frequency(16f)
@@ -195,7 +195,7 @@ public final class DragonStage {
             .rotation(2.2f, 0.8f, 1.2f)
             .build();
 
-    private static final CameraShake ROAR = CameraShake.builder()
+    static final CameraShake ROAR = CameraShake.builder()
             .duration(2f)
             .blend(0.15f, 0.9f)
             .frequency(12f)
@@ -226,39 +226,39 @@ public final class DragonStage {
                         .withMix(new RootMotionMix(MoveMixMode.OVERRIDE_ALL, RootMotionTurn.MOVER_SETTING)))));
 
         // over the shoulder of whoever comes in, up to it asleep on its perch
-        shot(s, "gate", 38f, "Chest", -3f, keys -> keys
+        shot(s, "gate", 38f, DragonEntrance.DRAGON, "Chest", -3f, keys -> keys
                 .at(0f, 2.2f, 2.3f, 28.6f)
                 .at(WAKES, 1.6f, 2.7f, 26.4f));
         // asleep, close by; then it lifts its head and looks down at them
-        shot(s, "wakes", 40f, "Head", 0f, keys -> keys
+        shot(s, "wakes", 40f, DragonEntrance.DRAGON, "Head", 0f, keys -> keys
                 .at(WAKES, 5.2f, 25.6f, -10.4f)
                 .at(LEAVES, 3.6f, 26f, -9.2f));
         // off the perch and over
-        shot(s, "leaves", 68f, "Chest", 0f, keys -> keys
+        shot(s, "leaves", 68f, DragonEntrance.DRAGON, "Chest", 0f, keys -> keys
                 .at(LEAVES, -10f, 20f, -6f)
                 .at(ROUNDS, -9f, 22f, -4f));
         // round the arena, from its floor
-        shot(s, "rounds", 48f, "Chest", 0f, keys -> keys
+        shot(s, "rounds", 48f, DragonEntrance.DRAGON, "Chest", 0f, keys -> keys
                 .at(ROUNDS, -5f, 1.6f, 12f)
                 .at(PASSES, -4f, 1.6f, 11f));
         // low over whoever stands there
-        shot(s, "passes", 74f, "Chest", 0f, keys -> keys
+        shot(s, "passes", 74f, DragonEntrance.DRAGON, "Chest", 0f, keys -> keys
                 .at(PASSES, 1f, 2.2f, 26f)
                 .at(CLIMBS, 1f, 2.2f, 25.2f));
         // up again, from over the arena
-        shot(s, "climbs", 58f, "Chest", 0f, keys -> keys
+        shot(s, "climbs", 58f, DragonEntrance.DRAGON, "Chest", 0f, keys -> keys
                 .at(CLIMBS, 12f, 40f, 20f)
                 .at(DROPS, 9f, 42f, 17f));
         // down before the camera
-        shot(s, "lands", 62f, "Chest", 0.5f, keys -> keys
+        shot(s, "lands", 62f, DragonEntrance.DRAGON, "Chest", 0.5f, keys -> keys
                 .at(DROPS, 5f, 1.1f, 17f)
                 .at(REARS, 4.4f, 1.4f, 16f));
         // it rears up
-        shot(s, "rears", 62f, "Chest", 3f, keys -> keys
+        shot(s, "rears", 62f, DragonEntrance.DRAGON, "Chest", 3f, keys -> keys
                 .at(REARS, -8f, 1f, 13f)
                 .at(BREATHES, -9f, 1.4f, 11f));
         // its fire over the arena, from behind them: from here the view is their own again
-        shot(s, "fire", 60f, "Chest", 4f, keys -> keys
+        shot(s, "fire", 60f, DragonEntrance.DRAGON, "Chest", 4f, keys -> keys
                 .at(BREATHES, 1.4f, 2.4f, 28.4f)
                 .at(SECONDS, 1.2f, 2.2f, 27.2f));
         s.cameraCut(shots -> shots
@@ -302,11 +302,12 @@ public final class DragonStage {
                 SequencePreviewScene.of(CinderfallExample.SCENE.toString()).onAnchor(MIDDLE_ID));
     }
 
-    /** A camera that keeps {@code height} over the dragon's {@code part} in the middle of its picture. */
-    private static void shot(
+    /** A camera that keeps {@code height} over the {@code part} of {@code whom} in the middle of its picture. */
+    static void shot(
             Sequence.Builder s,
             String name,
             float fieldOfView,
+            String whom,
             String part,
             float height,
             Consumer<TransformTrack.Builder> keys) {
@@ -315,7 +316,7 @@ public final class DragonStage {
                     keys.accept(moves);
                     moves.smooth();
                 })
-                .lookAt(DragonEntrance.DRAGON, part, height)
+                .lookAt(whom, part, height)
                 .property("camera", "fieldOfView", values -> values.key(0f, fieldOfView))
                 .property("camera", "sensorWidth", values -> values.key(0f, FILM_WIDTH))
                 .property("camera", "constrainAspectRatio", values -> values.key(0f, 1f)));

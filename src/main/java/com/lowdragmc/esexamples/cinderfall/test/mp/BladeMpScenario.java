@@ -1,16 +1,22 @@
 package com.lowdragmc.esexamples.cinderfall.test.mp;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
+import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
+import com.lowdragmc.esexamples.cinderfall.BladeFinish;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
+import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.dev.BladeMoveAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -36,14 +42,16 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 /**
  * The blade over the network: a dedicated server, A who wields it and B who stands in front of A and is struck. A taps
- * the string through and dashes to the right, by its keys.
+ * the string through, dashes to the right and cuts a dragon down, by its keys.
  *
  * <p>What it holds the moves to: A's own client plays them at once and is never pulled back — each tick carries A on
  * along the way of the move, and A ends where the server has A; B sees A go through the same montages, with the same FX
@@ -80,6 +88,7 @@ public final class BladeMpScenario implements MPScenario {
 
     private static final String WATCH = "blade.watch";
     private static final String A_ON_THE_SERVER = "blade.a_on_the_server";
+    private static final String BURNT_FROM = "blade.burnt_from";
 
     /** Every blow on B, as much as it took. */
     private final List<Float> blows = new CopyOnWriteArrayList<>();
@@ -159,6 +168,7 @@ public final class BladeMpScenario implements MPScenario {
 
         string(s);
         dash(s);
+        finish(s);
 
         s.client(WIELDER, "A puts the blade away", b -> b.step("an empty slot",
                         ctx -> BladeMpClient.select(ctx, EMPTY_SLOT))
@@ -177,6 +187,11 @@ public final class BladeMpScenario implements MPScenario {
             if (listener != null) {
                 NeoForge.EVENT_BUS.unregister(listener);
                 ear = null;
+            }
+            StudioLivingEntity left = dragon;
+            if (left != null) {
+                left.discard();
+                dragon = null;
             }
             ServerPlayer a = sc.player(WIELDER);
             a.getInventory().setItem(BLADE_SLOT, ItemStack.EMPTY);
@@ -303,7 +318,94 @@ public final class BladeMpScenario implements MPScenario {
                 .check("the dash's FX on A", BladeMpScenario::sawTheDash));
     }
 
+    // ---- the finish
+
+    /**
+     * A cuts a dragon down. A sees it through the sequence's cameras, is carried onto it by A's own client and stands
+     * where the server has A; B, looking on, keeps B's own view and sees the two of them at it, and the body burn away.
+     */
+    private void finish(MPScenarioBuilder s) {
+        s.server("a dragon before A, one blow from its end; B aside", sc -> {
+            placeBoth(sc);
+            ServerLevel level = sc.server().overworld();
+            place(sc.player(STRUCK), level, X + 14, Z + 4, 90f);
+            StudioLivingEntity it = StudioEntities.spawnLiving(level, DragonMoves.DREADMAW,
+                    new Vec3(X, Y, Z + BEFORE_IT), new Quaternionf(), StudioEntities.Options.DEFAULT, null);
+            dragon = it;
+            sc.check("a dragon", it != null);
+        });
+        s.serverSettle(5);
+        s.server("still on its feet", sc -> {
+            ESEntityRuntime.find(dragon, StateTreeComponent.class).stopLogic("a test has it");
+            AbilitySystemComponent system = AbilitySystems.of(dragon);
+            system.cancelAbilitiesWithTags(GameplayTagContainer.of(DragonMoves.RESTS));
+            system.attributes().setBase(AttributeSets.HEALTH, 1f);
+        });
+        s.allClients("the dragon here", b -> b.timeoutMs(20_000)
+                .waitUntil("its body", BladeMpClient::dragonIsHere)
+                .settleMs(1000));
+        s.allClients("watch A from here", b -> b.step("watch",
+                ctx -> BladeMpClient.watch(ctx, WATCH, WIELDER_NAME, STRUCK_NAME)));
+        s.client(WIELDER, "A cuts it down", b -> tap(b, ATTACK));
+        s.client(WIELDER, "⭐ A sees it through the sequence's cameras", b -> b.timeoutMs(5_000)
+                .waitUntil("the view taken", ctx -> BladeMpClient.viewIsTheSequences())
+                .timeoutMs(5_000)
+                .waitUntil("the finish, both of them at it", BladeMpScenario::finishing));
+        s.client(STRUCK, "⭐ B sees them at it, through B's own eyes", b -> b.timeoutMs(5_000)
+                .waitUntil("the finish, both of them at it", BladeMpScenario::finishing)
+                .check("B's own view", ctx -> !BladeMpClient.viewIsTheSequences()));
+        s.timeoutMs(15_000).serverWaitUntil("⭐ it lies there, and burns", sc -> AbilitySystems.of(dragon)
+                .hasTag(DragonMoves.BURNING_AWAY));
+        s.fetch(BURNT_FROM, "since when", Long.class, sc -> sc.server().overworld().getGameTime());
+        s.fetch(A_ON_THE_SERVER, "where the server has A", String.class, sc -> at(sc.player(WIELDER)));
+        s.server("⭐ A has leapt onto it: before its neck, not where A struck from", sc -> {
+            ServerPlayer a = sc.player(WIELDER);
+            double off = a.position().subtract(dragon.position()).horizontalDistance();
+            sc.log("A is " + off + " from the dragon's middle, " + (a.getZ() - Z) + " on from where A struck");
+            sc.check("before its neck", off > 6 && off < 8.5 && a.getZ() - Z > 4);
+        });
+        s.client(WIELDER, "⭐ A stands where the server has A", b -> b.step("stop watching",
+                        ctx -> BladeMpClient.stopWatching(ctx, WATCH))
+                .check("there", ctx -> atTheServers(ctx, BladeMpClient.self(ctx)))
+                .check("in one leap, never pulled back", ctx -> carriedOn(ctx, 0, 1, 4, LEAP_TICK)));
+        s.client(STRUCK, "⭐ B has A there too, and the dragon burning", b -> b.step("stop watching",
+                        ctx -> BladeMpClient.stopWatching(ctx, WATCH))
+                .check("there", ctx -> atTheServers(ctx, BladeMpClient.playerNamed(ctx, WIELDER_NAME)))
+                .timeoutMs(5_000)
+                .waitUntil("as long as on the server", BladeMpScenario::burntAsOnTheServer));
+        s.server("B far from it for a moment", sc -> place(sc.player(STRUCK), sc.server().overworld(), X + 400, Z, 90f));
+        s.client(STRUCK, "it is not there for B", b -> b.timeoutMs(5_000)
+                .waitUntil("gone", ctx -> BladeMpClient.dragon(ctx) == null));
+        s.serverSettle(30);
+        s.server("and back", sc -> place(sc.player(STRUCK), sc.server().overworld(), X + 14, Z + 4, 90f));
+        s.client(STRUCK, "⭐ B comes upon it as far gone as it is", b -> b.timeoutMs(5_000)
+                .waitUntil("as long as on the server", BladeMpScenario::burntAsOnTheServer));
+        s.timeoutMs(10_000).serverWaitUntil("⭐ the dragon gone, A free", sc -> dragon.isRemoved()
+                && !AbilitySystems.of(sc.player(WIELDER)).isAbilityActive(BladeFinish.ID));
+        s.client(WIELDER, "⭐ A's view given back", b -> b.timeoutMs(5_000)
+                .waitUntil("A's own", ctx -> !BladeMpClient.viewIsTheSequences()));
+        s.server("both back", BladeMpScenario::placeBoth);
+    }
+
+    private static boolean burntAsOnTheServer(TestContext ctx) {
+        return BladeMpClient.dragonHasBurnt(ctx, ctx.<Long>get(BURNT_FROM));
+    }
+
+    private static boolean finishing(TestContext ctx) {
+        return BladeFinish.STRIKER_MONTAGE.equals(BladeMpClient.playing(
+                        BladeMpClient.playerNamed(ctx, WIELDER_NAME)))
+                && BladeFinish.DRAGON_MONTAGE.equals(BladeMpClient.playing(BladeMpClient.dragon(ctx)));
+    }
+
     // ---- the pieces
+
+    /** So far ahead of A the dragon's middle is, its jaws in the blade's reach. */
+    private static final double BEFORE_IT = 5;
+    /** The leap's fastest tick. */
+    private static final double LEAP_TICK = 1.8;
+
+    @Nullable
+    private volatile StudioLivingEntity dragon;
 
     /** The dash's fastest tick is one and a quarter blocks. */
     private static final double DASH_TICK = 1.4;
@@ -375,7 +477,8 @@ public final class BladeMpScenario implements MPScenario {
         ctx.log("seen " + BladeMpClient.fxSeen(ctx, WATCH));
         return BladeMpClient.fx(ctx, WATCH, "cleave") == 3
                 && BladeMpClient.fx(ctx, WATCH, "sunder") == 0
-                && BladeMpClient.cuesOnWielder(ctx, WATCH) == 3;
+                && BladeMpClient.onStruck(ctx, WATCH, BladeMoves.HIT_CUE) == 2
+                && BladeMpClient.onStruck(ctx, WATCH, BladeMoves.HEAVY_HIT_CUE) == 1;
     }
 
     private static boolean sawTheDash(TestContext ctx) {

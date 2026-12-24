@@ -3,9 +3,13 @@ package com.lowdragmc.esexamples.cinderfall.test;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -14,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -22,6 +27,7 @@ import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
+import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.GroundTrailComponent;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.dev.BladeAssets;
@@ -70,8 +76,8 @@ import org.jetbrains.annotations.Nullable;
  * went on, how the body turns and moves (by ticks), the blade's FX and the blows' FX as they spawn, and the blows on a
  * body in front, each landing once.
  *
- * <p>The body struck is a bare pig, one of Minecraft's own mobs with no ability system: a blow's FX is the swing's, at
- * the hit, and shows on it all the same.
+ * <p>The body struck is a bare pig, one of Minecraft's own mobs with no ability system: the FX of what it is hurt by
+ * shows on it all the same.
  */
 @LDLRegisterClient(
         name = "es_examples_cinderfall_combat",
@@ -214,6 +220,7 @@ public class BladeMovesScenario implements UIScenario {
         guard(s);
         guardCuts(s);
         dash(s);
+        whatIsNotTakenIsNotSeen(s);
         walkingThenPutAway(s);
 
         s.timeoutMs(5_000).waitUntil("⭐ the moves go here", ctx -> !given(ctx.mc().player));
@@ -385,7 +392,10 @@ public class BladeMovesScenario implements UIScenario {
             ctx.log("seen " + fx);
             return fx.count("cleave") == 3 && fx.count("sunder") == 0;
         });
-        s.check("⭐ each blow shown where the blade met the body", ctx -> ctx.<FxSeen>get(FX).cuesOnWielder() == 3);
+        s.check("⭐ each blow shown on the body struck", ctx -> {
+            FxSeen fx = ctx.get(FX);
+            return fx.onStruck(BladeMoves.HIT_CUE) == 2 && fx.onStruck(BladeMoves.HEAVY_HIT_CUE) == 1;
+        });
     }
 
     /** Pressed after the cleave's window: the cleave plays out to the end of its recovery, and nothing follows. */
@@ -559,7 +569,8 @@ public class BladeMovesScenario implements UIScenario {
                     && fx.count("charge_release_ground") == 1
                     && fx.count("sunder") == 0;
         });
-        s.check("⭐ the drop shown where the blade met the body", ctx -> ctx.<FxSeen>get(FX).cuesOnWielder() == 1);
+        s.check("⭐ the drop shown on the body struck",
+                ctx -> ctx.<FxSeen>get(FX).onStruck(BladeMoves.HEAVY_HIT_CUE) == 1);
     }
 
     /**
@@ -743,7 +754,7 @@ public class BladeMovesScenario implements UIScenario {
             return ticks <= 14;
         });
         s.timeoutMs(3_000).waitUntil("⭐ the parry shown at the blade", ctx -> look(ctx)
-                && ctx.<FxSeen>get(FX).cuesOnWielder() >= 1);
+                && ctx.<FxSeen>get(FX).onWielder(BladeMoves.PARRIED_CUE) == 1);
         s.timeoutMs(3_000).waitUntilServer("held, past the parry", sc -> {
             AbilitySystemComponent system = AbilitySystems.of(sc.player());
             return !system.hasTag(EsGameplayTags.STATE_GUARD_PARRY_WINDOW)
@@ -760,7 +771,7 @@ public class BladeMovesScenario implements UIScenario {
         s.timeoutMs(3_000).waitUntil("⭐ the guard reels in its hit here", ctx -> look(ctx)
                 && BladeMoves.GUARD_HIT_SECTION.equals(section(me(ctx))));
         s.timeoutMs(3_000).waitUntil("⭐ and the block shown at the blade", ctx -> look(ctx)
-                && ctx.<FxSeen>get(FX).cuesOnWielder() >= 2);
+                && ctx.<FxSeen>get(FX).onWielder(BladeMoves.BLOCKED_CUE) == 1);
         s.timeoutMs(3_000).waitUntil("back to holding", ctx -> BladeMoves.GUARD_LOOP.equals(section(me(ctx))));
 
         s.step("walk forward under it", ctx -> {
@@ -986,6 +997,96 @@ public class BladeMovesScenario implements UIScenario {
             ctx.log(String.format(Locale.ROOT, "the second dash turned the body %.1f°", facing));
             return Math.abs(facing - 90f) < 15f;
         });
+    }
+
+    // ---- struck as the dragon strikes
+
+    /**
+     * The dragon's bite, by the body in front, wounds the player where it is taken: whole, and a fifth of it past the
+     * guard. Parried, dodged or on a player nothing hurts, no wound is seen: the parry alone.
+     */
+    private static void whatIsNotTakenIsNotSeen(ScenarioBuilder s) {
+        s.server("back at the start, stamina full", sc -> {
+            placeAll(sc);
+            AbilitySystems.of(sc.player()).attributes().setBase(AttributeSets.STAMINA, BladeMoves.STAMINA);
+        });
+        s.timeoutMs(3_000).waitUntil("full here", ctx -> stamina(me(ctx)) == BladeMoves.STAMINA);
+        startFacingSouth(s);
+
+        watch(s);
+        s.server("bitten", BladeMovesScenario::bite);
+        wounds(s, "⭐ the wound seen", 1);
+
+        watch(s);
+        s.step("hold the right button", ctx -> ClientKeys.hold(GUARD, 1f));
+        s.timeoutMs(3_000).waitUntilServer("bitten as it parries", sc -> {
+            if (!AbilitySystems.of(sc.player()).hasTag(EsGameplayTags.STATE_GUARD_PARRY_WINDOW)) {
+                return false;
+            }
+            bite(sc);
+            return true;
+        });
+        wounds(s, "⭐ parried: no wound, the parry seen", 0);
+        s.check("the parry", ctx -> ctx.<FxSeen>get(FX).onWielder(BladeMoves.PARRIED_CUE) == 1);
+        s.timeoutMs(3_000).waitUntilServer("held, past the parry", sc -> {
+            AbilitySystemComponent system = AbilitySystems.of(sc.player());
+            return !system.hasTag(EsGameplayTags.STATE_GUARD_PARRY_WINDOW)
+                    && BladeMoves.GUARD_LOOP.equals(section(sc.player()));
+        });
+        watch(s);
+        s.server("bitten", BladeMovesScenario::bite);
+        wounds(s, "⭐ blocked, a fifth of it taken: the wound seen", 1);
+        s.check("and the block", ctx -> ctx.<FxSeen>get(FX).onWielder(BladeMoves.BLOCKED_CUE) == 1);
+        s.step("let go", ctx -> ClientKeys.hold(GUARD, 0f));
+        guardOver(s);
+
+        watch(s);
+        s.step("press the dodge", ctx -> ClientKeys.hold(DODGE, 1f));
+        s.timeoutMs(3_000).waitUntilServer("bitten as it slips by", sc -> {
+            if (!AbilitySystems.of(sc.player()).hasTag(EsGameplayTags.STATE_INVULNERABLE)) {
+                return false;
+            }
+            bite(sc);
+            return true;
+        });
+        s.step("let go of it", ctx -> ClientKeys.hold(DODGE, 0f));
+        wounds(s, "⭐ dodged: no wound", 0);
+        s.timeoutMs(3_000).waitUntil("the dash over", ctx -> ref(me(ctx)).isEmpty());
+
+        s.setGameMode(GameType.CREATIVE);
+        watch(s);
+        s.server("bitten, in creative", BladeMovesScenario::bite);
+        wounds(s, "⭐ nothing hurts it: no wound", 0);
+        s.setGameMode(GameType.SURVIVAL);
+    }
+
+    /** Watches from here on, once what was seen before has played out. */
+    private static void watch(ScenarioBuilder s) {
+        s.timeoutMs(5_000).waitUntil("the last one's FX played out", ctx -> FxSeen.noCues(me(ctx)));
+        s.step("watch", ctx -> ctx.put(FX, new FxSeen()));
+    }
+
+    /** After ten ticks of looking: that many of the bite's wounds seen on the player since the watch began. */
+    private static void wounds(ScenarioBuilder s, String what, int many) {
+        s.step("from here", ctx -> ctx.put(FROM_TICK, me(ctx).tickCount));
+        s.timeoutMs(3_000).waitUntil("a while", ctx -> look(ctx)
+                && me(ctx).tickCount - ctx.<Integer>get(FROM_TICK) >= 10);
+        s.check(what, ctx -> {
+            ctx.log("seen " + ctx.get(FX));
+            return ctx.<FxSeen>get(FX).onWielder(DragonMoves.HIT_REND) == many;
+        });
+    }
+
+    /** The effect the dragon's jaws put on whom they shut on, put on the player by the body in front. */
+    private static void bite(ServerContext sc) {
+        ServerPlayer player = sc.player();
+        Entity from = sc.level().getEntity(sc.<Integer>get(TARGET));
+        AbilitySystemComponent system = AbilitySystems.of(player);
+        EffectDef bite = GameplayAssets.get(ESAssetKinds.EFFECT, system, DragonMoves.DAMAGE);
+        HitResult hit = HitResult.found(player, null, from.position(), null, false);
+        player.setHealth(player.getMaxHealth());
+        system.applyEffect(system.makeOutgoingSpec(bite, 1, EffectContext.from(from, from).withHitResult(hit))
+                .setByCaller(EsGameplayTags.DATA_DAMAGE, BLOW), from.getId());
     }
 
     // ---- the pieces

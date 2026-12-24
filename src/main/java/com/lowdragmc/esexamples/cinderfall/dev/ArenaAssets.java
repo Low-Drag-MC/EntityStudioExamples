@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
@@ -412,7 +413,7 @@ public final class ArenaAssets {
 
     /** The art's material on {@code part}, the first one: one with a base colour texture. */
     static MaterialData art(ESObject part) {
-        String[] slots = part.getComponent(MeshRendererComponent.class).materials();
+        String[] slots = part.getComponent(MeshRendererBase.class).materials();
         Material imported = slots.length == 0 ? null : AssetLookup.findByRef(MaterialResource.INSTANCE, slots[0]);
         if (!(imported instanceof MaterialData art) || art.param(BuiltinShaders.BASE_COLOR) == null) {
             throw new IllegalStateException(
@@ -449,7 +450,7 @@ public final class ArenaAssets {
         return write(new MaterialData("wind_" + kind, graph, params, state));
     }
 
-    private static String write(MaterialData material) {
+    static String write(MaterialData material) {
         return BladeAssets.write(
                 "material/" + material.name() + ".es_material.nbt",
                 MaterialResource.INSTANCE.getName(),
@@ -644,7 +645,7 @@ public final class ArenaAssets {
 
     // ---- GLSL pieces
 
-    private static ExpressionNode.PortSpec port(String name, String type) {
+    static ExpressionNode.PortSpec port(String name, String type) {
         return new ExpressionNode.PortSpec(name, type);
     }
 
@@ -669,7 +670,7 @@ public final class ArenaAssets {
     }
 
     /** {@link ShaderGraphBuilder} over one graph, the stages on the right and the nodes where they are placed. */
-    private static final class Graph {
+    static final class Graph {
         private static final float STAGE_X = 820;
 
         private final ESShaderGraph graph = ShaderGraphBuilder.empty();

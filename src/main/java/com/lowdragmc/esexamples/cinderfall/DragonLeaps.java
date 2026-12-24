@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.runtime.camera.CameraShakes;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
@@ -150,6 +151,20 @@ public final class DragonLeaps {
                         .byObjectTypes(CollisionChannels.WORLD_ID)
                         .ignore(self)
                         .test();
+    }
+
+    /** Whether it is up in the air: about to leap it is on its wings before its feet leave the ground. */
+    static boolean isAloft(LivingEntity self) {
+        CharacterMovementComponent mover = ESEntityRuntime.find(self, CharacterMovementComponent.class);
+        return mover != null && mover.isAirborne() && !hasFloor(self, self.position(), 1);
+    }
+
+    /** Down to the ground, if it was on its wings or about to be. */
+    static void offItsWings(LivingEntity self) {
+        CharacterMovementComponent mover = ESEntityRuntime.find(self, CharacterMovementComponent.class);
+        if (mover != null && mover.isAirborne()) {
+            mover.queueNextMode(MovementModes.FALLING);
+        }
     }
 
     /** Whether a leap back ends on its own ground, and on a floor. */

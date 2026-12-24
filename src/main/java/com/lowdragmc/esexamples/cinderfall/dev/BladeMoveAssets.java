@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
+import com.lowdragmc.entitystudio.core.effects.EffectCue;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
@@ -37,6 +38,8 @@ import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.warp.WarpRotationMethod;
+import com.lowdragmc.entitystudio.core.warp.WarpRotationType;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
@@ -71,6 +74,8 @@ import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.InputLockWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.InterruptWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
+import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
+import com.lowdragmc.entitystudio.runtime.notify.SteeredBy;
 import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
 import com.lowdragmc.entitystudio.runtime.notify.TurnWindowNotify;
 import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
@@ -78,6 +83,7 @@ import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.esexamples.cinderfall.BladeFinish;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.GroundRiftComponent;
@@ -95,6 +101,7 @@ import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -191,7 +198,7 @@ public final class BladeMoveAssets {
      * @param stagger seconds
      * @param poise   how much of theirs it wears
      */
-    private record Blow(String effect, float damage, float stagger, float poise, GameplayTag cue) {}
+    private record Blow(String effect, float damage, float stagger, float poise) {}
 
     static final Swing CLEAVE = new Swing("zj_light_1", 2.55f, 0.08f, 0.76f, 1.04f, 1.16f, 1.45f, 0.60f, 1.12f);
     /** Its stroke goes on past the cut, the blade brought down from over the head to the ground. */
@@ -281,26 +288,28 @@ public final class BladeMoveAssets {
     static Built build(Map<String, String> clips, Skeleton skeleton) {
         Matrix4f blade = bladeOnGrip(skeleton);
         String damage = expect(BladeMoves.DAMAGE, write("ability/zuijin_damage.es_effect.nbt", EffectCodec.TYPE,
-                EffectCodec.write(damage())));
+                EffectCodec.write(damage(BladeMoves.HIT_CUE))));
         String heavy = expect(BladeMoves.HEAVY_DAMAGE, write("ability/zuijin_heavy_damage.es_effect.nbt",
-                EffectCodec.TYPE, EffectCodec.write(damage())));
+                EffectCodec.TYPE, EffectCodec.write(damage(BladeMoves.HEAVY_HIT_CUE))));
+        String underfoot = expect(BladeMoves.RIFT_EFFECT, write("ability/zuijin_rift_damage.es_effect.nbt",
+                EffectCodec.TYPE, EffectCodec.write(damage(null))));
         cues();
         expect(BladeMoves.STAMINA_SET, write("ability/stamina.es_attribute_set.nbt", AttributeSetCodec.TYPE,
                 AttributeSetCodec.write(stamina())));
 
         montage(BladeMoves.CLEAVE_MONTAGE, "zuijin_cleave", swing(clips, blade, "zuijin_cleave", CLEAVE, new Blow(damage,
-                BladeMoves.CLEAVE_DAMAGE, BladeMoves.CLEAVE_STAGGER, BladeMoves.CLEAVE_POISE, BladeMoves.HIT_CUE)));
+                BladeMoves.CLEAVE_DAMAGE, BladeMoves.CLEAVE_STAGGER, BladeMoves.CLEAVE_POISE)));
         montage(BladeMoves.REVERSE_MONTAGE, "zuijin_reverse", swing(clips, blade, "zuijin_reverse", REVERSE,
-                new Blow(damage, BladeMoves.REVERSE_DAMAGE, BladeMoves.REVERSE_STAGGER, BladeMoves.REVERSE_POISE,
-                        BladeMoves.HIT_CUE)));
+                new Blow(damage, BladeMoves.REVERSE_DAMAGE, BladeMoves.REVERSE_STAGGER, BladeMoves.REVERSE_POISE)));
         montage(BladeMoves.CRASH_MONTAGE, "zuijin_crash", swing(clips, blade, "zuijin_crash", CRASH, new Blow(heavy,
-                BladeMoves.CRASH_DAMAGE, BladeMoves.CRASH_STAGGER, BladeMoves.CRASH_POISE, BladeMoves.HEAVY_HIT_CUE)));
+                BladeMoves.CRASH_DAMAGE, BladeMoves.CRASH_STAGGER, BladeMoves.CRASH_POISE)));
         montage(BladeMoves.CHARGE_MONTAGE, "zuijin_charge", charge(clips, blade));
         montage(BladeMoves.RELEASE_MONTAGE, "zuijin_release", release(clips, blade, false));
         montage(BladeMoves.FULL_RELEASE_MONTAGE, "zuijin_release_full", release(clips, blade, true));
-        rift(damage);
+        rift(underfoot);
         montage(BladeMoves.GUARD_MONTAGE, "zuijin_guard", guard(clips));
         montage(BladeMoves.DASH_MONTAGE, "zuijin_dash", dash(clips));
+        montage(BladeFinish.STRIKER_MONTAGE, "zuijin_finish", finish(clips, blade));
         expect(BladeMoves.MOVES_GRAPH, write("ability/zuijin_moves.es_combo_graph.nbt", ComboGraphCodec.TYPE,
                 ComboGraphCodec.write(string())));
 
@@ -310,7 +319,8 @@ public final class BladeMoveAssets {
                 new AbilitySetDef.Entry(BladeMoves.CHARGE, BladeMoves.CHARGE_INPUT),
                 new AbilitySetDef.Entry(BladeMoves.GUARD, BladeMoves.GUARD_INPUT),
                 new AbilitySetDef.Entry(BladeMoves.GUARD_HIT),
-                new AbilitySetDef.Entry(BladeMoves.DODGE, BladeMoves.DODGE_INPUT));
+                new AbilitySetDef.Entry(BladeMoves.DODGE, BladeMoves.DODGE_INPUT),
+                new AbilitySetDef.Entry(BladeFinish.ID));
         return new Built(keys, abilities);
     }
 
@@ -406,8 +416,7 @@ public final class BladeMoveAssets {
                 .effect(StandardEffects.STAGGER)
                 .setByCaller(EsGameplayTags.DATA_DURATION, blow.stagger())
                 .effect(StandardEffects.POISE_DAMAGE)
-                .setByCaller(EsGameplayTags.DATA_POISE_DAMAGE, blow.poise())
-                .cue(blow.cue());
+                .setByCaller(EsGameplayTags.DATA_POISE_DAMAGE, blow.poise());
         notifies.state(swing.cutFrom(), swing.cutTo(), ATTACKS, cut);
         boolean finisher = swing.nextTo() <= 0f;
         if (!finisher) {
@@ -421,7 +430,7 @@ public final class BladeMoveAssets {
                 EsGameplayTags.ABILITY_ATTACK_HEAVY.name())));
         notifies.state(0f, swing.cancelAt(), CUTS, lock());
         turns(notifies, swing);
-        notifies.state(swing.slashFrom(), swing.slashTo(), FX, slash(blade, swing));
+        notifies.state(swing.slashFrom(), swing.slashTo(), FX, slash(blade, swing.slashFrom(), swing.slashTo()));
         return once(clips, swing, notifies);
     }
 
@@ -561,7 +570,7 @@ public final class BladeMoveAssets {
     private static Timeline release(Map<String, String> clips, Matrix4f blade, boolean full) {
         Notifies notifies = new Notifies();
         AttackNotify cut = attack(blade, full ? "zuijin_release_full" : "zuijin_release");
-        cut.actions().eventToInstigator(BladeMoves.RELEASE_STRUCK).cue(BladeMoves.HEAVY_HIT_CUE);
+        cut.actions().eventToInstigator(BladeMoves.RELEASE_STRUCK);
         notifies.state(RELEASE.cutFrom(), RELEASE.cutTo(), ATTACKS, cut);
         guardCutsAll(notifies, RELEASE.cancelAt());
         notifies.state(RELEASE.cancelAt(), RELEASE.length(), CUTS, new InterruptWindowNotify(List.of(
@@ -570,7 +579,8 @@ public final class BladeMoveAssets {
                 EsGameplayTags.ABILITY_ATTACK.name())));
         notifies.state(0f, RELEASE.cancelAt(), CUTS, lock());
         notifies.state(0f, RELEASE.length(), TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
-        notifies.state(RELEASE.slashFrom(), RELEASE.slashTo(), FX, slash(blade, RELEASE));
+        notifies.state(RELEASE.slashFrom(), RELEASE.slashTo(), FX,
+                slash(blade, RELEASE.slashFrom(), RELEASE.slashTo()));
         PlayPhotonFxNotify burst = bladeFx(blade, "charge_release");
         burst.setAttached(false);
         notifies.instant(0f, FX, burst);
@@ -613,7 +623,7 @@ public final class BladeMoveAssets {
     /**
      * The crack's hurting parts, as the prefab the full drop raises ({@link BladeMoves#RIFT}): {@link #RIFT_PARTS}
      * boxes one after another along its front (−Z), opening in order as the crack runs out, each hurting whoever stands
-     * in it ({@link GroundRiftComponent}) with the blade's damage, by {@link BladeMoves#RIFT_DAMAGE}.
+     * in it ({@link GroundRiftComponent}) by {@link BladeMoves#RIFT_DAMAGE}.
      */
     private static void rift(String damage) {
         ESObject root = new ESObject("zuijin_rift");
@@ -712,6 +722,83 @@ public final class BladeMoveAssets {
                 notifies.events);
     }
 
+    // ---- the finish: whoever strikes it, from the end of the swing that killed the dragon on ({@link BladeFinishStage})
+
+    private static final String IDLE_CLIP = "zj_idle";
+    private static final float IDLE = 3.6f;
+    /** The leap ({@code tools/cinderfall/zuijin_moves.py}): off the ground, the blade coming down, into the neck, landed. */
+    private static final String LEAP_CLIP = "zj_leap";
+
+    private static final float LEAP = 0.94f;
+    private static final float LEAP_LEAVES = 0.18f;
+    private static final float LEAP_SWINGS = 0.50f;
+    private static final float LEAP_SLOWS = 0.72f;
+    private static final float LEAP_CUTS = 0.76f;
+    private static final float LEAP_LANDS = 0.80f;
+    /** How slow it goes for the moment the blade is in the neck. */
+    private static final float LEAP_SLOWED = 0.3f;
+    /** Where the drop's take has the pose the leap lands in, and goes on from. */
+    private static final float LEAP_ENDS_IN_RELEASE = 0.5f;
+
+    /**
+     * Stands and faces it while it is thrown back and goes down, charges the blade, leaps, and cuts: at the moment the
+     * dragon's side of it has the blow ({@link DragonMoveAssets#FINISH_CUT}). Then up again, and stands there. The leap
+     * is bent to end where the sequence says, before its neck.
+     */
+    private static Timeline finish(Map<String, String> clips, Matrix4f blade) {
+        float cut = DragonMoveAssets.FINISH_CUT - BladeFinishStage.STRIKER_FROM;
+        float leap = cut - LEAP_SLOWS - (LEAP_CUTS - LEAP_SLOWS) / LEAP_SLOWED;
+        float charge = leap - CHARGE_WINDUP;
+        float slows = leap + LEAP_SLOWS;
+        float lands = slows + (LEAP_LANDS - LEAP_SLOWS) / LEAP_SLOWED;
+        float rises = lands + LEAP - LEAP_LANDS;
+        float stands = rises + RELEASE.length() - LEAP_ENDS_IN_RELEASE;
+        float over = stands + IDLE;
+        String idle = rooted(clips, IDLE_CLIP, IDLE);
+        String leaping = rooted(clips, LEAP_CLIP, LEAP);
+
+        Notifies notifies = new Notifies();
+        notifies.state(0f, over, CUTS, new InputLockWindowNotify(
+                        List.of(CharacterIntentBlock.MOVE, CharacterIntentBlock.JUMP, CharacterIntentBlock.CROUCH), false)
+                .setSteeredBy(SteeredBy.ANYONE));
+        notifies.state(0f, leap, TURNS, facing(BladeFinishStage.WHOLE));
+        notifies.state(leap, lands, TURNS, facing(BladeFinishStage.NECK));
+        notifies.state(leap + LEAP_LEAVES, lands, TURNS,
+                new MotionWarpNotify(BladeFinishStage.LANDS).setWarpRotation(false));
+        notifies.state(charge, leap, FX, timedBladeFx(blade, "charge"));
+        notifies.state(charge, leap, FX, timedGroundFx("charge_ground"));
+        PlayPhotonFxNotify burst = bladeFx(blade, "charge_release");
+        burst.setAttached(false);
+        notifies.instant(leap + LEAP_LEAVES, FX, burst);
+        notifies.instant(leap + LEAP_LEAVES, FX, groundFx("charge_release_ground", new Vector3f()));
+        notifies.state(leap + LEAP_SWINGS, lands, FX, slash(blade, leap + LEAP_SWINGS, lands));
+        // landed as the drop lands
+        notifies.instant(lands, FX, groundFx(RIFT_FX, new Vector3f(BladeMoves.RIFT_AT)));
+        return new Timeline(
+                PlayerAnimLayers.SLOT_FULL_BODY,
+                List.of(
+                        new MontageSegment(idle, 0f, IDLE - charge, IDLE, 1f, 1),
+                        new MontageSegment(rooted(clips, CHARGE_CLIP, CHARGE_WINDUP), charge, 0f, CHARGE_WINDUP, 1f, 1),
+                        new MontageSegment(leaping, leap, 0f, LEAP_SLOWS, 1f, 1),
+                        new MontageSegment(leaping, slows, LEAP_SLOWS, LEAP_LANDS, LEAP_SLOWED, 1),
+                        new MontageSegment(leaping, lands, LEAP_LANDS, LEAP, 1f, 1),
+                        new MontageSegment(rooted(clips, RELEASE.clip(), RELEASE.length()), rises, LEAP_ENDS_IN_RELEASE,
+                                RELEASE.length(), 1f, 1),
+                        new MontageSegment(idle, stands, 0f, IDLE, 1f, 1)),
+                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
+                0.25f,
+                SWING_BLEND_OUT,
+                notifies.events);
+    }
+
+    private static MotionWarpNotify facing(String target) {
+        return new MotionWarpNotify(target)
+                .setWarpTranslation(false)
+                .setRotationType(WarpRotationType.FACING)
+                .setRotationMethod(WarpRotationMethod.CONSTANT_RATE)
+                .setWarpMaxRotationRate(SWING_TURN_RATE);
+    }
+
     /**
      * An Attack Window of the blade: its cutting length as a capsule on the grip, where the blade bone holds it, swept
      * between ticks along the pose, each body once.
@@ -759,11 +846,11 @@ public final class BladeMoveAssets {
      * stretched by the same share, so the art's stagger between them stays, and so does the run of its colour, which
      * the trail's shader reads as how far through its life the trail is.
      */
-    private static TimedPhotonFxNotify slash(Matrix4f blade, Swing swing) {
+    private static TimedPhotonFxNotify slash(Matrix4f blade, float from, float to) {
         TimedPhotonFxNotify notify = timedBladeFx(blade, SLASH_FX);
         Map<String, Integer> trails = slashTrails();
         int longest = trails.values().stream().max(Integer::compare).orElseThrow();
-        float share = (swing.slashTo() - swing.slashFrom()) * TICKS_PER_SECOND / longest;
+        float share = (to - from) * TICKS_PER_SECOND / longest;
         List<FxDrive> drives = new ArrayList<>();
         trails.forEach((name, ticks) -> drives.add(FxPropertyDrive.seeded(
                 name, "config.duration", new float[] {Math.max(1, Math.round(ticks * share))}, Interpolation.STEP)));
@@ -901,14 +988,17 @@ public final class BladeMoveAssets {
     // ---- damage and what it looks like
 
     /**
-     * {@code es:damage_execution}: the window's {@code data.damage}, or the attacker's attack power without one. Its FX
-     * is the window's, not the effect's: played where the blade met the body, a body with no ability system included.
+     * {@code es:damage_execution}: the window's {@code data.damage}, or the attacker's attack power without one. Its FX,
+     * {@code looks}, is the effect's and not the window's: a blow parried or dodged met the body as well.
      */
-    static EffectDef damage() {
-        return EffectDef.builder("")
+    static EffectDef damage(@Nullable GameplayTag looks) {
+        EffectDef.Builder damage = EffectDef.builder("")
                 .execution(DamageExecution.ID)
-                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(EsGameplayTags.EFFECT_DAMAGE)))
-                .build();
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(BladeMoves.BLOW)));
+        if (looks != null) {
+            damage.cue(EffectCue.atHit(GameplayTagContainer.of(looks)));
+        }
+        return damage.build();
     }
 
     /**
@@ -918,9 +1008,8 @@ public final class BladeMoveAssets {
     static final Vector3f FRONT_OUT_OF_THE_SURFACE = new Vector3f(-90f, 0f, 0f);
 
     /**
-     * The hits' FX where the blade met the body (the Attack Window's Cues, on the wielder, at the hit); the heavy one's
-     * front (its +Z) out of the surface struck. The guard's and the parry's at the guarding blade, facing the body's
-     * front, from where the guard takes blows.
+     * The hits' FX where the blade met the body; the heavy one's front (its +Z) out of the surface struck. The guard's
+     * and the parry's at the guarding blade, facing the body's front, from where the guard takes blows.
      */
     private static void cues() {
         cue("zuijin_hit", GameplayCueNotifyDef.burst(BladeMoves.HIT_CUE, List.of(new CueParticle(

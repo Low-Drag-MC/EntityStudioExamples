@@ -108,7 +108,7 @@ public final class DragonSignatures {
                 return;
             }
             boolean crashed = run.system().hasTag(CRASHED);
-            falling = !crashed && mover.isAirborne() && !DragonLeaps.hasFloor(self, self.position(), 1);
+            falling = !crashed && DragonLeaps.isAloft(self);
             mover.queueNextMode(crashed ? MovementModes.FLYING : MovementModes.FALLING);
             DragonMoves.endsWith(run, crashed
                     ? DragonMoves.montageTask(run, DragonMoves.COLLAPSE_MONTAGE, DragonMoves.SECTION_CRASH, true,
@@ -424,7 +424,6 @@ public final class DragonSignatures {
     public static final float EMBER_REACH = 2.6f;
     private static final float EMBER_HIGH = 3f;
 
-
     /** Plays where a ball of fire is coming down, from its being seen to be until it has. */
     public static final GameplayTag EMBER_CUE = GameplayTag.of(EsGameplayTags.CUE.name() + ".dreadmaw.ember");
 
@@ -645,8 +644,22 @@ public final class DragonSignatures {
                 && EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(body) && !spared.excludes(body));
     }
 
+    /** Each as if struck in the middle: where the fire is seen to catch it. */
     private static void burn(AbilitySystemComponent system, List<Entity> bodies, float damage) {
-        put(system, bodies, DragonMoves.FIRE_DAMAGE, EsGameplayTags.DATA_DAMAGE, damage);
+        EffectDef def = GameplayAssets.get(ESAssetKinds.EFFECT, system, DragonMoves.FIRE_DAMAGE);
+        if (def == null) {
+            return;
+        }
+        Vector3f up = new Vector3f(0, 1, 0);
+        EffectContext from = EffectContext.from(system.hostEntity(), system.hostEntity());
+        for (Entity body : bodies) {
+            Vec3 middle = body.getBoundingBox().getCenter();
+            Vector3d at = new Vector3d(middle.x, middle.y, middle.z);
+            HitResult hit = HitResult.make(false, false, 1f, 0f, at, at, up, up, body, null, null, at, at, null);
+            system.applySpecToTargets(TargetDataHandle.fromActor(body),
+                    system.makeOutgoingSpec(def, 1, from.withHitResult(hit))
+                            .setByCaller(EsGameplayTags.DATA_DAMAGE, damage), null);
+        }
     }
 
     private static void put(

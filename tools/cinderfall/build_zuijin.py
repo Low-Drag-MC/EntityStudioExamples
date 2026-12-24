@@ -12,6 +12,8 @@ pivot where it was. The blade mesh is baked into the new rest so rest and bind s
 The asset's clips are in place and its sheet lists how far each one moves along +Z. One-shots get that as root
 translation (played as root motion); loops stay in place because the movement layers move the player themselves.
 
+Last the one take the art has none for is added (zuijin_moves.py).
+
 Plain glTF edits instead of a round trip through Blender: Blender's importer re-orients bones, and the exported rest
 rotations would no longer match es:player's, which the clips are played on by bone name.
 """
@@ -431,3 +433,5 @@ if __name__ == '__main__':
     source, motion, target = sys.argv[1:4]
     build(source, motion, target)
     check(source, target)
+    from zuijin_moves import add_moves
+    add_moves(target)

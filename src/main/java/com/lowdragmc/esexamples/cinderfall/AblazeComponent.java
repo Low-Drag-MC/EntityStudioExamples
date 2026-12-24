@@ -32,7 +32,7 @@ public class AblazeComponent extends ESComponent {
 
     @Configurable(name = "es_examples_cinderfall.ablaze.calm_glow", tips = "es_examples_cinderfall.ablaze.calm_glow.tips")
     @ConfigNumber(range = {0, 100}, wheel = 0.1)
-    private float calmGlow = 2.8f;
+    private float calmGlow = 1f;
 
     @Configurable(name = "es_examples_cinderfall.ablaze.burning_glow",
             tips = "es_examples_cinderfall.ablaze.burning_glow.tips")

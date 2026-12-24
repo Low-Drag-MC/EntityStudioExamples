@@ -1,14 +1,19 @@
 package com.lowdragmc.esexamples.cinderfall.test.mp;
 
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
+import com.lowdragmc.esexamples.cinderfall.BurnsAwayComponent;
+import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.test.FxSeen;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import java.util.ArrayList;
@@ -104,6 +109,51 @@ public final class BladeMpClient {
         return null;
     }
 
+    // ---- the dragon
+
+    /** Whether what this client looks through is a sequence's. */
+    public static boolean viewIsTheSequences() {
+        return SequenceEye.isHeld();
+    }
+
+    /** The one dragon here; null for none. */
+    @Nullable
+    public static Entity dragon(TestContext ctx) {
+        var level = ctx.mc().level;
+        if (level == null) {
+            return null;
+        }
+        for (Entity each : level.entitiesForRendering()) {
+            if (each instanceof StudioLivingEntity living && DragonMoves.DREADMAW.equals(living.prefabRef())) {
+                return living;
+            }
+        }
+        return null;
+    }
+
+    /** Whether it is here with its body built. */
+    public static boolean dragonIsHere(TestContext ctx) {
+        return burning(dragon(ctx)) != null;
+    }
+
+    @Nullable
+    private static BurnsAwayComponent burning(@Nullable Entity dragon) {
+        return dragon == null ? null : ESEntityRuntime.find(dragon, BurnsAwayComponent.class);
+    }
+
+    /** Whether as much of it is burnt away here as it has burnt for on the server, since the game tick {@code since}. */
+    public static boolean dragonHasBurnt(TestContext ctx, long since) {
+        Entity dragon = dragon(ctx);
+        BurnsAwayComponent burns = burning(dragon);
+        if (burns == null || burns.gone() == 0f) {
+            return false;
+        }
+        float seen = burns.gone() * burns.seconds();
+        float burnt = Math.min(burns.seconds(), (dragon.level().getGameTime() - since) / 20f);
+        ctx.log("seen to have burnt for " + seen + " of " + burnt);
+        return Math.abs(seen - burnt) < 0.35f;
+    }
+
     // ---- the watch
 
     /**
@@ -182,8 +232,9 @@ public final class BladeMpClient {
         return ctx.<Watch>get(key).fx.count(label);
     }
 
-    public static int cuesOnWielder(TestContext ctx, String key) {
-        return ctx.<Watch>get(key).fx.cuesOnWielder();
+    /** How many times {@code cue} was seen on the body struck. */
+    public static int onStruck(TestContext ctx, String key, GameplayTag cue) {
+        return ctx.<Watch>get(key).fx.onStruck(cue);
     }
 
     public static String fxSeen(TestContext ctx, String key) {

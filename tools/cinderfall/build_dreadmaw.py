@@ -102,9 +102,9 @@ def looks(gltf, binary):
             gltf['animations'].append(animation)
 
 
-def add_moves(gltf, binary):
-    """The takes put together in dreadmaw_moves.py, every bone keyed at each frame; places only where they change."""
-    for move in moves(gltf, binary):
+def add(gltf, binary, made):
+    """Adds takes put together as in dreadmaw_moves.py, every bone keyed at each frame; places only where they change."""
+    for move in made:
         frames = move.frames()
         times = append(gltf, binary, [(t,) for t, _ in frames], 'SCALAR')
         animation = {'name': move.name, 'channels': [], 'samplers': []}
@@ -146,7 +146,7 @@ def build(source, out):
         print('%-12s root was at (%.2f, %.2f, %.2f), %.1f degrees off; ends (%.2f, %.2f, %.2f) from its start'
               % ((name,) + tuple(start) + (off,) + tuple(end)))
     looks(gltf, binary)
-    add_moves(gltf, binary)
+    add(gltf, binary, moves(gltf, binary))
     astray = [a['name'] for a in gltf['animations'] if not starts_at_rest(gltf, binary, a, root)]
     assert not astray, astray
     gltf['buffers'][0]['byteLength'] = len(binary)

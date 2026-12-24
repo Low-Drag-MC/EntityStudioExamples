@@ -46,12 +46,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.esexamples.cinderfall.AblazeComponent;
+import com.lowdragmc.esexamples.cinderfall.BurnsAwayComponent;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.DreadmawAnimUpdate;
@@ -119,6 +121,9 @@ public final class DragonAssets {
 
     static final String GLOW_ABLAZE = NS + ":textures/entity/dreadmaw_ablaze.png";
 
+    /** Dead, its body burns away in so many seconds. */
+    static final float BURNS_FOR = 4f;
+
     // ---- its ground
 
     static final float WAKE_RADIUS = 16f;
@@ -162,6 +167,7 @@ public final class DragonAssets {
         DragonMoveAssets.expect(DragonMoves.BLUEPRINT, blueprint);
         DragonBrainAssets.build();
         DragonStage.buildEntrance();
+        BladeFinishStage.build();
         if (!PrefabLoader.write(DragonMoves.DREADMAW, prefab(source))) {
             throw new IllegalStateException("could not write the prefab " + DragonMoves.DREADMAW);
         }
@@ -414,6 +420,12 @@ public final class DragonAssets {
         AblazeComponent ablaze = new AblazeComponent();
         ablaze.setTextures(GLOW_CALM, GLOW_ABLAZE);
         root.addComponent(ablaze);
+        BurnsAwayComponent burnsAway = new BurnsAwayComponent();
+        List<MeshRendererBase> hide = new ArrayList<>();
+        root.getComponentsInChildren(MeshRendererBase.class, hide);
+        burnsAway.setMaterial(DragonSkin.build(hide.getFirst().owner()));
+        burnsAway.setSeconds(BURNS_FOR);
+        root.addComponent(burnsAway);
         // over its back, for what it lights is the floor and itself
         bone(root, "Chest").addChild(CourtAssets.firelight("firelight", new Vector3f(0f, 0.4f, 3f), 14f, 22f));
 

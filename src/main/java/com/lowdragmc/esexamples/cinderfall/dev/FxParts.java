@@ -200,10 +200,14 @@ final class FxParts {
         renderer.setVelocityScale(velocityScale);
     }
 
+    /** Before the smoke (-1), which is before all else: what lies on the ground covers none of it. */
+    static final int ON_THE_GROUND = -2;
+
     /** Lying on the ground, as large as it is made however near one is. */
     static void flat(ParticleConfig config) {
         config.renderer.setRenderMode(ParticleRendererSetting.Mode.Horizontal);
         config.renderer.setMaxParticleSize(0f);
+        config.renderer.setOrderInLayer(ON_THE_GROUND);
     }
 
     /** Turned any way in its own picture's plane as it starts, and by {@code spin} degrees a second after. */

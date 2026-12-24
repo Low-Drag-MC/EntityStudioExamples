@@ -11,23 +11,28 @@ import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitMovementModeChangeTask;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
+import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
 
@@ -45,6 +50,9 @@ public final class DragonMoves {
 
     /** The dragon's prefab. */
     public static final ResourceLocation DREADMAW = ResourceLocation.fromNamespaceAndPath(NS, "dreadmaw");
+
+    /** What it is, on it for as long as it lives: whoever kills it is told so. */
+    public static final GameplayTag KIND = GameplayTag.of("creature.dreadmaw");
 
     // ---- the abilities, by what they are
 
@@ -77,9 +85,28 @@ public final class DragonMoves {
     public static final GameplayTag ASLEEP = GameplayTag.of("state.dreadmaw.asleep");
     /** Held all through its second phase, until it rests. */
     public static final GameplayTag ABLAZE = GameplayTag.of("state.dreadmaw.ablaze");
+    /** Dead and lying there, its body burns away ({@link BurnsAwayComponent}). */
+    public static final GameplayTag BURNING_AWAY = GameplayTag.of("state.dreadmaw.burning_away");
+
+    private static final String HITS = EsGameplayTags.CUE_HIT.name() + ".dreadmaw";
+    /** Whom its jaws and claws wound, where they did. */
+    public static final GameplayTag HIT_REND = GameplayTag.of(HITS + ".rend");
+    /** Its tail, its wings and all its weight. */
+    public static final GameplayTag HIT_CRUSH = GameplayTag.of(HITS + ".crush");
+
+    public static final GameplayTag HIT_FIRE = GameplayTag.of(HITS + ".fire");
 
     /** Plays on it for as long as it is that. */
     public static final GameplayTag ABLAZE_CUE = GameplayTag.of(EsGameplayTags.CUE.name() + ".dreadmaw.ablaze");
+
+    public static final GameplayTag BURNING_AWAY_CUE =
+            GameplayTag.of(EsGameplayTags.CUE.name() + ".dreadmaw.burning_away");
+
+    /**
+     * What a sequence that has it as it dies says once it is down, as its own death leaves it: from there on it lies as it
+     * always does, and burns away. One that is over without having said so leaves it to die by itself.
+     */
+    public static final String DOWN_EVENT = "down";
 
     /** The part of the fight an attack belongs to. */
     public enum Phase {
@@ -219,8 +246,10 @@ public final class DragonMoves {
     public static final String KINDLE_MONTAGE = montage("kindle");
     /** Played by its entrance's sequence ({@link DragonEntrance}), and by none of its abilities. */
     public static final String ENTRANCE_MONTAGE = montage("entrance");
-    /** A blow's damage: the number its window hands over. */
+    /** What its jaws and claws do: the number the window hands over, the wound shown where it is taken. */
     public static final String DAMAGE = BladeMoves.ref("ability/dreadmaw_damage.es_effect.nbt");
+    /** What is struck with the whole of a tail, a wing or a foot: the same, shown as a blow. */
+    public static final String BLOW_DAMAGE = BladeMoves.ref("ability/dreadmaw_blow.es_effect.nbt");
     /** The fire's: a guard does not stop it, and whom it hurts it sets alight. */
     public static final String FIRE_DAMAGE = BladeMoves.ref("ability/dreadmaw_fire.es_effect.nbt");
     /** All its weight come down on somebody: no guard stops that either. */
@@ -235,6 +264,8 @@ public final class DragonMoves {
     public static final String ABLAZE_EFFECT = BladeMoves.ref("ability/dreadmaw_ablaze.es_effect.nbt");
     /** Put on it as its poise breaks: helpless, and hurt more. */
     public static final String BROKEN_EFFECT = BladeMoves.ref("ability/dreadmaw_broken.es_effect.nbt");
+    /** On its dead body from when it begins to burn away until it is gone. */
+    public static final String BURNING_AWAY_EFFECT = BladeMoves.ref("ability/dreadmaw_burning_away.es_effect.nbt");
 
     public static final String VITALS_SET = BladeMoves.ref("ability/dreadmaw_vitals.es_attribute_set.nbt");
     public static final String ABILITIES = BladeMoves.ref("ability/dreadmaw.es_ability_set.nbt");
@@ -249,6 +280,8 @@ public final class DragonMoves {
     public static final String SECTION_FALL = "fall";
 
     public static final String SECTION_DIE = "die";
+    /** Dead already: the last of {@link #SECTION_DIE}, held. */
+    public static final String SECTION_LIE_DEAD = "lie_dead";
     /** Its poise broken: {@link #SECTION_FALL} from the air, then one of these two, then down until it mends, then up. */
     public static final String SECTION_COLLAPSE = "collapse";
 
@@ -292,8 +325,8 @@ public final class DragonMoves {
     /** How much of its health comes back a second while it rests: all of it in twenty. */
     public static final float REST_HEALING_PER_SECOND = HEALTH / 20f;
 
-    /** How long the body lies there once its death has played, seconds. */
-    public static final float DEATH_LINGERS = 1.5f;
+    /** How long the body lies there once its death has played before it burns away, seconds. */
+    public static final float DEATH_LINGERS = 0.6f;
 
     /** Its death's own length, seconds; {@code DragonMoveAssets} checks the take against it. */
     public static final float DEATH_SECONDS = 3f;
@@ -523,54 +556,122 @@ public final class DragonMoves {
     }
 
     /**
-     * Its death: the montage holds its last pose, and the body goes {@link #DEATH_LINGERS} after it was reached. In the
-     * air it falls first, and dies where it comes down.
+     * Its death: it falls over, in the air down to the ground first, lies there for {@link #DEATH_LINGERS} and burns away.
+     *
+     * <p>What killed it may finish it another way: a sequence that has its body the tick after and says when it is down
+     * ({@link #DOWN_EVENT}) goes on in place of the first of that. A tick, as whoever killed it is told right after the
+     * body is.
      */
     private static final class Death implements GameplayAbility {
+        private static final float ONE_TICK = 0.05f;
+
+        private final List<Subscription> finishing = new ArrayList<>();
         private boolean down;
 
         @Override
         public void onActivate(AbilityActivation run) {
-            LivingEntity self = run.system().hostEntity() instanceof LivingEntity living ? living : null;
-            CharacterMovementComponent mover =
-                    self == null ? null : ESEntityRuntime.find(self, CharacterMovementComponent.class);
-            StateTreeComponent brain = self == null ? null : ESEntityRuntime.find(self, StateTreeComponent.class);
+            LivingEntity self = DragonLeaps.host(run);
+            if (self == null) {
+                run.end(true);
+                return;
+            }
+            StateTreeComponent brain = ESEntityRuntime.find(self, StateTreeComponent.class);
             if (brain != null) {
                 brain.stopLogic("it is dead");
             }
-            if (self != null) {
-                DragonSignatures.fightIsOver(self);
-            }
-            // about to leap it is on its wings before its feet leave the ground
-            boolean falls = mover != null && mover.isAirborne() && !DragonLeaps.hasFloor(self, self.position(), 1);
+            DragonSignatures.fightIsOver(self);
+            DragonLeaps.after(run, ONE_TICK, () -> {
+                SequencePlayer sequence = finishedBy(self);
+                if (sequence == null) {
+                    fallsOver(run, self);
+                } else {
+                    goesAlong(run, self, sequence);
+                }
+            });
+        }
+
+        private void fallsOver(AbilityActivation run, LivingEntity self) {
+            boolean falls = DragonLeaps.isAloft(self);
+            DragonLeaps.offItsWings(self);
             // the run ends a tick before the body goes: faded out with it, the body would start to rise
             run.beginTask(montageTask(run, DEATH_MONTAGE, falls ? SECTION_FALL : SECTION_DIE, false));
             if (!falls) {
-                dies(run);
+                DragonLeaps.after(run, DEATH_SECONDS, () -> lies(run));
                 return;
             }
-            mover.queueNextMode(MovementModes.FALLING);
             WaitMovementModeChangeTask landing =
                     WaitMovementModeChangeTask.createWaitMovementModeChange(run, MovementModes.WALKING);
             landing.onChange.add(change -> comesDown(run));
             run.beginTask(landing);
-            WaitDelayTask never = WaitDelayTask.waitDelay(run, FALLS_AT_MOST);
-            never.onFinish.add(done -> comesDown(run));
-            run.beginTask(never);
+            DragonLeaps.after(run, FALLS_AT_MOST, () -> comesDown(run));
         }
 
         private void comesDown(AbilityActivation run) {
             if (!down) {
                 down = true;
                 run.montageJumpToSection(SECTION_DIE);
-                dies(run);
+                DragonLeaps.after(run, DEATH_SECONDS, () -> lies(run));
             }
         }
 
-        private static void dies(AbilityActivation run) {
-            WaitDelayTask over = WaitDelayTask.waitDelay(run, DEATH_SECONDS + DEATH_LINGERS);
-            over.onFinish.add(done -> run.end(false));
-            run.beginTask(over);
+        /** The sequence that finishes it. Any other that still has it is over: it has no part to play any more. */
+        @Nullable
+        private static SequencePlayer finishedBy(LivingEntity self) {
+            for (SequencePlayer sequence : Sequences.playing(self.level())) {
+                if (!sequence.holds(self)) {
+                    continue;
+                }
+                if (saysItIsDown(sequence.sequence())) {
+                    return sequence;
+                }
+                sequence.stop();
+            }
+            return null;
+        }
+
+        private static boolean saysItIsDown(Sequence sequence) {
+            return sequence.tracks().stream().anyMatch(track -> track instanceof EventTrack events
+                    && events.keys().stream().anyMatch(key -> key.name().equals(DOWN_EVENT)));
+        }
+
+        private void goesAlong(AbilityActivation run, LivingEntity self, SequencePlayer sequence) {
+            finishing.add(sequence.onEvent(DOWN_EVENT, said -> {
+                letGo();
+                run.beginTask(montageTask(run, DEATH_MONTAGE, SECTION_LIE_DEAD, false));
+                lies(run);
+            }));
+            finishing.add(sequence.onFinished(played -> {
+                letGo();
+                fallsOver(run, self);
+            }));
+        }
+
+        private void letGo() {
+            finishing.forEach(Subscription::close);
+            finishing.clear();
+        }
+
+        private static void lies(AbilityActivation run) {
+            DragonLeaps.after(run, DEATH_LINGERS, () -> {
+                LivingEntity self = DragonLeaps.host(run);
+                BurnsAwayComponent burns = self == null ? null : ESEntityRuntime.find(self, BurnsAwayComponent.class);
+                EffectDef burning = GameplayAssets.get(ESAssetKinds.EFFECT, run.system(), BURNING_AWAY_EFFECT);
+                if (burns == null || burning == null) {
+                    run.end(false);
+                    return;
+                }
+                run.applyGameplayEffectToOwner(burning, 1, 1);
+                DragonLeaps.after(run, burns.seconds(), () -> {
+                    run.end(false);
+                    // not left to Minecraft, which would puff smoke over a body that is not there any more
+                    self.remove(Entity.RemovalReason.KILLED);
+                });
+            });
+        }
+
+        @Override
+        public void onEnd(AbilityActivation run, boolean cancelled) {
+            letGo();
         }
     }
 

@@ -63,6 +63,8 @@ import org.joml.Vector3fc;
  *                          start of it is out of reach of blows
  * </pre>
  *
+ * <p>What it kills it may finish off besides, in a sequence of its own: the dragon ({@link BladeFinish}).
+ *
  * <p>Every move is a montage both the player's client and the server play, the client ahead of the server; which part
  * of it may be cut short by which other move is its montage's (Interruptible Windows), as is when a swing cuts and
  * whom ({@code Attack Window}s): the server lands each blow once a swing. The montages, the combo graph, the effects
@@ -112,6 +114,10 @@ public final class BladeMoves {
     public static final String DAMAGE = ref("ability/zuijin_damage.es_effect.nbt");
     /** The ground crash's and the moon drop's: the heavy blow's FX. */
     public static final String HEAVY_DAMAGE = ref("ability/zuijin_heavy_damage.es_effect.nbt");
+    /** What the split ground does to whoever stands in it: nothing met them there to be shown. */
+    public static final String RIFT_EFFECT = ref("ability/zuijin_rift_damage.es_effect.nbt");
+    /** What every one of its damage effects is: by it a death is known to be the blade's ({@link BladeFinish}). */
+    public static final GameplayTag BLOW = GameplayTag.of(EsGameplayTags.EFFECT_DAMAGE.name() + ".zuijin");
     /** Stamina, a hundred of it — to be the bow's as well. */
     public static final String STAMINA_SET = ref("ability/stamina.es_attribute_set.nbt");
 
@@ -230,6 +236,7 @@ public final class BladeMoves {
         GameplayAbilities.register(GUARD, guard(), Guard::new);
         GameplayAbilities.register(GUARD_HIT, guardHit(), GuardHit::new);
         GameplayAbilities.register(DODGE, dodge(), Dodge::new);
+        GameplayAbilities.register(BladeFinish.ID, BladeFinish.settings(), BladeFinish.Finish::new);
     }
 
     // ---- the settings

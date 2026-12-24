@@ -2,6 +2,7 @@
 
 #moj_import <fog.glsl>
 #moj_import <es_examples_cinderfall:lava.glsl>
+#moj_import <es_examples_cinderfall:fire.glsl>
 
 uniform float FogStart;
 uniform float FogEnd;
@@ -19,8 +20,11 @@ in vec4 vertexColor;
 
 out vec4 fragColor;
 
-const float RUN = 96.0 / 15.0;
-const float RUN_FINE = 160.0 / 15.0;
+// how often a second the fire running outwards is drawn afresh, and how far it goes in that time
+const float AGAIN = 1.3;
+const float RUNS = 7.0;
+// squares to a block
+const float SQUARES = 6.0;
 
 // Fire running over the floor from where it comes down, round what stands in its way. Red is how far it has come, alpha
 // how much is left of it; of one that only glows, how brightly it does.
@@ -46,28 +50,55 @@ void main() {
         fragColor = linear_fog(vec4(lava_light(0.3 + 0.42 * hot), glow), vertexDistance, FogStart, FogEnd, FogColor);
         return;
     }
+    at = (floor(at * SQUARES) + 0.5) / SQUARES;
     vec2 off = at - vec2(0.0, Floor.y);
     float away = length(off);
     vec2 way = off / max(away, 1e-3);
-    float aside = way.x * 7.0 + way.y * 12.7;
-    float broad = lava_fbm(vec2(aside, away * 0.32 - t * RUN * 0.5));
-    float fine = lava_fbm(vec2(aside * 2.3 + 41.0, away * 0.85 - t * RUN_FINE * 0.5));
-    float fire = 0.55 * broad + 0.45 * fine;
-
+    float reach = vertexColor.r * (Floor.x + Floor.y) * 1.1;
     // how far outside the clear place, negative in it
     vec2 middle = vec2(0.0, -0.5 * (Clear.y + Clear.z));
     vec2 edge = abs(at - middle) - vec2(Clear.x, 0.5 * (Clear.z - Clear.y));
     float outside = length(max(edge, 0.0)) + min(max(edge.x, edge.y), 0.0);
-    float burns = smoothstep(-0.2, Clear.w, outside + (fire - 0.5) * 1.2);
+    // where no noise brings it: most of the floor at either end of the fire, and always the clear place
+    if (rim > Floor.x || vertexColor.a < 0.01 || away - reach > 3.5 || outside < -1.4) {
+        discard;
+    }
 
-    float reach = vertexColor.r * (Floor.x + Floor.y) * 1.1;
-    float come = smoothstep(0.0, 5.0, reach - away);
-    float inside = (fire - 0.42) + 0.55 * come * burns - (1.0 - vertexColor.a) * 0.9
-            - 0.8 * smoothstep(Floor.x - 3.0, Floor.x, rim);
-    float alpha = smoothstep(0.0, 0.2, inside) * come * burns;
+    // two runs of noise going outwards, each started afresh while only the other is seen
+    float gas = 0.0;
+    float strands = 0.0;
+    for (int i = 0; i < 2; i++) {
+        float run = t * AGAIN + 0.5 * float(i);
+        float gone = fract(run);
+        float seen = 1.0 - abs(2.0 * gone - 1.0);
+        // a whole number of 60 in the 1200 seconds lava_seconds starts over after
+        vec2 from = at - way * RUNS * (gone - 0.5) + 7.3 * mod(floor(run), 60.0) + 31.0 * float(i);
+        from += 5.0 * (vec2(fire_noise(from * 0.21 + 5.0), fire_noise(from * 0.21 + 47.0)) - 0.5);
+        // drawn out along its way
+        float broad = 0.0;
+        float fine = 0.0;
+        for (int k = 0; k < 3; k++) {
+            broad += fire_noise((from + way * 0.9 * float(k)) * 0.4) / 3.0;
+        }
+        for (int k = 0; k < 3; k++) {
+            fine += fire_noise((from + way * 0.9 * float(k)) * 1.25 + 2.0 * broad) / 3.0;
+        }
+        broad = 0.5 + 1.25 * (broad - 0.5);
+        fine = 0.5 + 1.5 * (fine - 0.5);
+        gas += seen * (0.5 * broad + 0.33 * fine + 0.17 * fire_noise(from * 3.1 + 2.6 * fine));
+        strands += seen * abs(2.0 * fire_noise(from * 0.62 + 2.4 * fine + way * broad) - 1.0);
+    }
+
+    float burns = smoothstep(-0.2, Clear.w, outside + (gas - 0.5) * 1.6);
+    float come = smoothstep(0.0, 5.0, reach - away + (gas - 0.5) * 5.0);
+    float left = come * burns * vertexColor.a * (1.0 - smoothstep(Floor.x - 3.0, Floor.x, rim));
+    float gap = 1.0 - smoothstep(0.05, 0.4, strands);
+    float heat = clamp((gas - 0.34) * 2.5 - 0.26 * gap + 0.3 * exp(-away * 0.12) - 0.9 * (1.0 - left), 0.0, 1.0);
+    // what does not burn is burnt
+    float alpha = left * mix(0.72, 1.0, smoothstep(0.1, 0.25, heat));
     if (alpha < 0.01) {
         discard;
     }
-    float heat = 0.32 + 0.5 * inside + 0.4 * (fine - 0.5);
-    fragColor = linear_fog(vec4(lava_light(max(heat, 0.3)), alpha), vertexDistance, FogStart, FogEnd, FogColor);
+    vec3 light = mix(vec3(0.055, 0.022, 0.024), fire_light(heat), smoothstep(0.06, 0.2, heat));
+    fragColor = linear_fog(vec4(light, alpha), vertexDistance, FogStart, FogEnd, FogColor);
 }

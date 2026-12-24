@@ -497,6 +497,8 @@ public final class DreadmawSignatureGameTest {
                 ESExamples.LOGGER.info("[dreadmaw] fire out of the sky took {} of somebody who stood there", lost);
                 assertTrue(helper, "⭐ thrice on who stays: " + lost, lost >= 3 * DragonMoves.EMBER_DAMAGE);
                 assertTrue(helper, "⭐ and it sets them alight", BodyTags.has(player, EsGameplayTags.STATE_BURNING));
+                assertTrue(helper, "⭐ they know whose it is: " + player.getLastHurtByMob(),
+                        player.getLastHurtByMob() == dragon);
                 assertTrue(helper, "it is over", !system.isAbilityActive(DragonMoves.EMBER_RAIN.id()));
             }
             if (t > second && t < third) {

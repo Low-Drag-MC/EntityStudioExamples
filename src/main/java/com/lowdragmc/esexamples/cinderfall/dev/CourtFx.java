@@ -85,13 +85,10 @@ final class CourtFx {
         config = embers.config;
         config.setAutoPrewarm(false);
         config.setStartLifetime(between(18, 34));
-        config.setStartSize(cube(size(0.09f, 0.22f)));
+        FlameFx.embers(config, 0.09f, 0.22f, 2.6f);
         DragonFx.round(config, 1.7f, 0.5f);
         DragonFx.rises(config, 1f, 3.6f);
         wander(config, 0.5f, 0.5f);
-        sizes(config, curve(0f, 1f, 0f, 1f, 0.7f, 0.8f, 1f, 0f));
-        colors(config, 0xFFFFE8B0, 0xFFFFA040, 0xFFD84018);
-        picture(config, GLOW, BlendMode.Preset.ADDITIVE, 2.6f, 0f);
         write(FOLDER + STONE_CALLS, List.of(mark, light, embers), STONE_REACH);
     }
 
@@ -120,9 +117,12 @@ final class CourtFx {
         }
         ParticleEmitter flash = DragonFx.flash(5f, 6);
         flash.config.shape.setPosition(new NumberFunction3(0, 2.4f, 0));
-        ParticleEmitter gout = once("Gout", 6, 0, 16);
-        DragonFx.flame(gout.config, 2.6f, 5f);
+        ParticleEmitter gout = flow("Gout", 5f, 0, 5, 16);
+        gout.config.setStartLifetime(between(9, 16));
+        FlameFx.tongues(gout.config, 2.2f, 3.4f, 1.15f);
         DragonFx.round(gout.config, 1.2f, 1f);
+        gout.config.shape.setPosition(new NumberFunction3(0, 1.1f, 0));
+        DragonFx.rises(gout.config, 3f, 8f);
         ParticleEmitter sparks = DragonFx.sparks(34, 13f, 0);
         sparks.config.shape.setPosition(new NumberFunction3(0, 2.4f, 0));
         parts.addAll(List.of(flash, gout, sparks, DragonFx.shock("Ring", 7f, 0, 10), DragonFx.dust(20, 1.9f, 6.5f, 0),
@@ -183,19 +183,22 @@ final class CourtFx {
         List<ParticleEmitter> parts = new ArrayList<>();
         for (int side = 0; side < 2; side++) {
             for (int size = 0; size < 2; size++) {
-                float tall = size == 0 ? 5.2f : 2.8f;
+                float tall = size == 0 ? 3.6f : 2f;
                 ParticleEmitter fire = emitter((size == 0 ? "Tall" : "Low") + (side == 0 ? " east" : " west"),
-                        size == 0 ? 0.24f : 0.4f, 52, 0f);
+                        size == 0 ? 3f : 3.6f, 17, 0f);
                 ParticleConfig config = fire.config;
                 config.setAutoPrewarm(false);
-                config.setStartLifetime(between(30, 52));
-                DragonFx.flame(config, tall * 0.62f, tall);
-                sizes(config, curve(0f, 1f, 0f, 0.05f, 0.25f, 1f, 0.75f, 0.9f, 1f, 0f));
+                config.setStartLifetime(between(10, 17));
+                FlameFx.tongues(config, tall * 0.7f, tall, 1.05f);
+                DragonFx.rises(config, 0f, 0.4f * tall);
                 Circle arc = new Circle();
                 arc.setRadius(size == 0 ? 25.6f : 24.6f);
                 arc.setRadiusThickness(0.08f);
                 arc.setArc(ARC);
+                // at so many places of it, a fire at each: one tongue alone would hang in the air
+                arc.getShapeArc().setArcSpread(size == 0 ? 1 / 8f : 1 / 11f);
                 config.shape.setShape(arc);
+                config.shape.setPosition(new NumberFunction3(0, 0.16f * tall, 0));
                 // it starts at +x and goes round by +z, a turn takes it back: the middle of each at ±x
                 config.shape.setRotation(new NumberFunction3(0, side == 0 ? ARC / 2 : ARC / 2 - 180f, 0));
                 parts.add(fire);
