@@ -164,13 +164,13 @@ public final class BowMpScenario implements MPScenario {
 
     // ---- the moves
 
-    /** Three presses, an arrow each. */
+    /** Three presses, each a little before another arrow may be nocked: an arrow each. */
     private void string(MPScenarioBuilder s) {
         fromTheStart(s);
         s.client(WIELDER, "A shoots the three", b -> {
             for (int i = 0; i < 3; i++) {
                 tap(b, SHOOT);
-                b.ticks(8);
+                b.ticks(6);
             }
         });
         s.timeoutMs(5_000).serverWaitUntil("⭐ B took three on the server", sc -> blows.size() >= 3);
@@ -219,9 +219,11 @@ public final class BowMpScenario implements MPScenario {
                     BladeMpClient.press(DODGE, false);
                     BowMpClient.walk(ctx, false, false);
                 }));
+        s.timeoutMs(2_000).serverWaitUntil("⭐ paid for, once", sc ->
+                Math.abs(stamina(sc.player(WIELDER)) - (Stamina.MAX - Stamina.BOW_DODGE_COST)) < 1e-3);
         s.serverSettle(25);
-        s.server("⭐ paid for once", sc -> sc.check("its stamina is coming back from " + Stamina.BOW_DODGE_COST + " less",
-                stamina(sc.player(WIELDER)) >= Stamina.MAX - Stamina.BOW_DODGE_COST));
+        s.server("⭐ and no more", sc -> sc.check("its stamina is coming back: " + stamina(sc.player(WIELDER)),
+                stamina(sc.player(WIELDER)) > Stamina.MAX - Stamina.BOW_DODGE_COST));
         whereAIs(s, -1, 0, 3.3, DODGE_TICK);
         s.allClients("⭐ the dodge and nothing else", b -> b.check("its take",
                 ctx -> played(ctx, List.of(BowMoves.DODGE_MONTAGE))));

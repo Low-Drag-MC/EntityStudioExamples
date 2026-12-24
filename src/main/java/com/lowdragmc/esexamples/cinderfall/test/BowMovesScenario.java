@@ -106,6 +106,11 @@ public class BowMovesScenario implements UIScenario {
 
     private static final int WALL_AHEAD = 22;
 
+    /** Clicks in a row, and the ticks between two: just under {@link BowMoves#CHAIN}. */
+    private static final int CLICKS = 6;
+
+    private static final int CLICKS_APART = 8;
+
     /** How far off the crosshair's line an arrow may end, blocks: its own thickness. */
     private static final double OFF_LINE = 0.13;
 
@@ -139,6 +144,7 @@ public class BowMovesScenario implements UIScenario {
 
         facesTheCamera(s);
         string(s);
+        everyClick(s);
         for (float pitch : new float[] {0f, -14f, 9f}) {
             drawnInFull(s, pitch);
         }
@@ -213,6 +219,28 @@ public class BowMovesScenario implements UIScenario {
                     && watch(ctx).landings().stream().allMatch(each -> each.offLine() < OFF_LINE
                             && target(ctx).getBoundingBox().inflate(0.2).contains(each.at()));
         });
+    }
+
+    /**
+     * Clicking a little faster than the bow shoots: each click is an arrow, also one that falls between the end of a
+     * take, which comes with a frame, and the next arrow's time, which comes with a tick.
+     */
+    private static void everyClick(ScenarioBuilder s) {
+        back(s, 0f);
+        s.step("begin", ctx -> watch(ctx).begin());
+        for (int i = 0; i < CLICKS; i++) {
+            s.step("press", ctx -> ClientKeys.hold(SHOOT, 1f));
+            s.ticks(2);
+            s.step("let go", ctx -> ClientKeys.hold(SHOOT, 0f));
+            s.ticks(CLICKS_APART - 2);
+        }
+        s.timeoutMs(3_000).waitUntil("played out", ctx -> playing(me(ctx)).isEmpty());
+        s.ticks(6);
+        s.check("⭐ an arrow for every click", ctx -> {
+            ctx.log(watch(ctx).landings().size() + " arrows of " + CLICKS + " clicks");
+            return watch(ctx).landings().size() == CLICKS;
+        });
+        s.checkServer("⭐ and there", sc -> blows(sc).size() == CLICKS);
     }
 
     /** Held to the full and let go: the arrow is there in that frame and ends on the crosshair's line, on the wall. */

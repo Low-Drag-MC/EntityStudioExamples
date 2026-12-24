@@ -3,11 +3,14 @@ package com.lowdragmc.esexamples.cinderfall.test;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
 
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -23,6 +26,7 @@ import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.ESExamples;
 import com.lowdragmc.esexamples.cinderfall.BowAim;
 import com.lowdragmc.esexamples.cinderfall.BowMoves;
+import com.lowdragmc.esexamples.cinderfall.BowOrder;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.CinderfallTypes;
 import com.lowdragmc.esexamples.cinderfall.Fighters;
@@ -44,6 +48,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -54,8 +59,10 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
@@ -105,19 +112,7 @@ public final class BowMovesGameTest {
     @GameTest(template = "empty", batch = "xingqi_grants")
     @PrefixGameTestTemplate(false)
     public static void theBowGivesItsMovesAndTakesThemBack(GameTestHelper helper) {
-        CinderfallTypes.register();
-        ground(helper);
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.setGameMode(GameType.SURVIVAL);
-        for (ServerPlayer each : helper.getLevel().getServer().getPlayerList().getPlayers()) {
-            ChannelAttributes.getOrCreateCommonChannels(each.connection.getConnection(), ConnectionProtocol.PLAY)
-                    .add(SyncAttachmentsPayload.TYPE.id());
-        }
-        Vec3 at = helper.absoluteVec(STAND);
-        player.moveTo(at.x, at.y, at.z, 0f, 0f);
-        IESEntity.of(player).addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
-        player.doTick();
-        settle(player);
+        ServerPlayer player = barePlayer(helper);
         double bare = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
 
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CinderfallItems.XINGQI.get()));
@@ -203,6 +198,157 @@ public final class BowMovesGameTest {
             assertEq(helper, "⭐ what each did", List.of(2.5f, 2.5f, 3.5f, 2.5f), yard.blowsOn(target));
             yard.atRest("after the string");
             assertEq(helper, "⭐ free of charge", Stamina.MAX, stamina(yard.system), 1e-3);
+            return true;
+        });
+    }
+
+    /** Pressed again right as a drawn arrow leaves: the next is an arrow as well, only not sooner than one may follow. */
+    @GameTest(template = "empty", batch = "xingqi_after_drawn", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aPressRightAfterADrawnArrowIsAnArrow(GameTestHelper helper) {
+        Yard yard = new Yard(helper);
+        Pig target = yard.pig(AHEAD);
+        int held = 34;
+        yard.everyTick(t -> {
+            if (t == 0) {
+                yard.hold(BowMoves.SHOOT_INPUT);
+            }
+            if (t == held) {
+                yard.letGo(BowMoves.SHOOT_INPUT);
+            }
+            if (t == held + 1) {
+                yard.tap(BowMoves.SHOOT_INPUT);
+            }
+            if (t < held + 40) {
+                return false;
+            }
+            assertEq(helper, "⭐ both", List.of(BowMoves.FULL_DAMAGE, 2.5f), yard.blowsOn(target));
+            yard.atRest("after them");
+            return true;
+        });
+    }
+
+    /** Somebody pressed against the wielder is nearer than the arrow's tip, and struck all the same, alone. */
+    @GameTest(template = "empty", batch = "xingqi_pressed", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void somebodyPressedAgainstItIsStruck(GameTestHelper helper) {
+        Yard yard = new Yard(helper);
+        Pig close = yard.pig(0.92);
+        Vec3 there = close.position();
+        Pig behind = yard.pig(AHEAD);
+        yard.everyTick(t -> {
+            // they push each other apart
+            close.setPos(there);
+            if (t == 0) {
+                assertEq(helper, "⭐ aimed at", close, BowAim.of(yard.body).target());
+                yard.tap(BowMoves.SHOOT_INPUT);
+            }
+            if (t == 15) {
+                assertEq(helper, "⭐ a quick arrow", List.of(2.5f), yard.blowsOn(close));
+                yard.hold(BowMoves.SHOOT_INPUT);
+            }
+            if (t == 15 + 34) {
+                yard.letGo(BowMoves.SHOOT_INPUT);
+            }
+            if (t < 15 + 34 + 15) {
+                return false;
+            }
+            assertEq(helper, "⭐ and a full one", List.of(2.5f, BowMoves.FULL_DAMAGE), yard.blowsOn(close));
+            assertEq(helper, "⭐ nobody behind them", List.of(), yard.blowsOn(behind));
+            return true;
+        });
+    }
+
+    /**
+     * A player gone to another dimension is the same one there, and what they sent out here is over: it neither hurts
+     * whom it was meant for nor goes on for ever.
+     */
+    @GameTest(template = "empty", batch = "xingqi_elsewhere", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void goneToAnotherDimensionNothingOfTheirsGoesOnHere(GameTestHelper helper) {
+        Yard yard = new Yard(helper);
+        Pig target = yard.pig(AHEAD + 8);
+        ServerPlayer player = player(helper);
+        ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
+        assertTrue(helper, "there is another one", nether != null);
+        yard.others.add(player);
+        yard.everyTick(t -> {
+            if (t == 0) {
+                Vec3 from = player.getEyePosition().add(0, -0.6, 1);
+                Vec3 at = target.getBoundingBox().getCenter();
+                // slow enough to be under way as they leave
+                StarArrowComponent.shoot(player, from, at.subtract(from), 20f, BowMoves.Shot.FULL,
+                        BowMoves.blowFor(BowMoves.Shot.FULL, 2f), 0f);
+                StarHuntComponent.hunt(player, from, at, target, 0f);
+                StarRainComponent.fall(player, target.position());
+                // and one after them, by somebody who stays
+                StarHuntComponent.hunt(yard.body, yard.body.getEyePosition(), player.position(), player, 0f);
+            }
+            if (t == 2) {
+                assertTrue(helper, "all under way", yard.flying(StarArrowComponent.class) == 1
+                        && yard.flying(StarHuntComponent.class) == 2
+                        && yard.flying(StarRainComponent.class) == 1);
+                Vec3 there = player.position();
+                player.changeDimension(new DimensionTransition(nether, there, Vec3.ZERO, 0f, 0f,
+                        DimensionTransition.DO_NOTHING));
+                assertTrue(helper, "the same player, there", player.level() == nether && !player.isRemoved());
+            }
+            if (t == 4) {
+                assertEq(helper, "⭐ what they sent out is over", List.of(0, 1, 0), List.of(
+                        yard.flying(StarArrowComponent.class),
+                        yard.flying(StarHuntComponent.class),
+                        yard.flying(StarRainComponent.class)));
+            }
+            if (t < 150) {
+                return false;
+            }
+            assertEq(helper, "⭐ nobody hurt here", List.of(), yard.blowsOn(target));
+            assertEq(helper, "⭐ nor there", List.of(), yard.blowsOn(player));
+            assertTrue(helper, "⭐ and the hunt after them over", yard.flying(StarHuntComponent.class) == 0);
+            return true;
+        });
+    }
+
+    /**
+     * A client that had pressed before it heard of its own perfect dodge draws as ever: the server, which knows of the
+     * dodge by then, waits for what the client says it shot.
+     */
+    @GameTest(template = "empty", batch = "xingqi_unheard", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void aDrawBegunBeforeAPerfectDodgeIsHeardOfGoesOn(GameTestHelper helper) {
+        Yard yard = new Yard(helper);
+        ServerPlayer player = player(helper);
+        yard.others.add(player);
+        Vec3 off = new Vec3(-4, 0, 0);
+        player.setPos(player.position().add(off));
+        Pig target = yard.pig(AHEAD);
+        target.setPos(target.position().add(off));
+        AbilitySystemComponent system = AbilitySystems.of(player);
+        StarBowComponent bow = StarBowComponent.of(player);
+        int shoot = system.abilityNamed(BowMoves.SHOOT).handle();
+        PredictionKey key = new PredictionKey(1_100, 0, false);
+        PredictionKey shot = new PredictionKey(1_101, 0, false);
+        yard.everyTick(t -> {
+            player.doTick();
+            if (t == 0) {
+                system.handleGameplayEvent(GameplayEventData.of(BowMoves.PERFECT_DODGE, target, player, 1f));
+                assertTrue(helper, "the counter open", bow.mayCounter());
+                system.serverTryActivateAbility(shoot, true, key, null);
+            }
+            if (t == 26) {
+                assertTrue(helper, "⭐ it is still drawing", system.isAbilityActive(BowMoves.SHOOT)
+                        && MontagePlays.blueprintOf(system.owner()).montages().instances().stream()
+                                .anyMatch(each -> each.isActive() && BowMoves.DRAW_MONTAGE.equals(each.assetRef())));
+                Vec3 at = target.getBoundingBox().getCenter();
+                Vec3 tip = player.getEyePosition().add(0, -0.3, 0.9);
+                system.serverSetReplicatedTargetData(shoot, key,
+                        TargetDataHandle.of(new BowOrder(tip, at, 1.3f, 0, null)), GameplayTag.NONE, shot);
+            }
+            if (t < 50) {
+                return false;
+            }
+            assertEq(helper, "⭐ what the client says it shot", List.of(BowMoves.FULL_DAMAGE), yard.blowsOn(target));
+            assertTrue(helper, "over", !system.isAbilityActive(BowMoves.SHOOT));
             return true;
         });
     }
@@ -352,12 +498,18 @@ public final class BowMovesGameTest {
             Vec3 far = BowMoves.believed(yard.body, eyes.add(0, 0, 40));
             assertTrue(helper, "⭐ far off: no further than an arm and a step: " + far.distanceTo(eyes),
                     far.distanceTo(eyes) < 4);
-            assertTrue(helper, "⭐ may hunt somebody near", BowAim.mayHunt(yard.body, target));
-            assertTrue(helper, "⭐ not a friend", !BowAim.mayHunt(yard.body, friend));
-            assertTrue(helper, "⭐ not itself", !BowAim.mayHunt(yard.body, yard.body));
-            target.setPos(target.position().add(0, 0, 200));
-            assertTrue(helper, "⭐ not somebody far away", !BowAim.mayHunt(yard.body, target));
+            Vec3 at = target.getBoundingBox().getCenter();
+            assertTrue(helper, "⭐ may hunt somebody ahead", BowAim.mayHunt(yard.body, target, at));
+            assertTrue(helper, "⭐ not a friend", !BowAim.mayHunt(yard.body, friend, at));
+            assertTrue(helper, "⭐ not itself", !BowAim.mayHunt(yard.body, yard.body, at));
+            Vec3 there = target.position();
+            target.setPos(there.add(0, 0, 200));
+            assertTrue(helper, "⭐ not somebody far away", !BowAim.mayHunt(yard.body, target, at));
+            target.setPos(there.add(0, 0, -2 * AHEAD));
+            assertTrue(helper, "⭐ nor behind its back", !BowAim.mayHunt(yard.body, target, at));
+            target.setPos(there);
             yard.wall(3, Blocks.STONE);
+            assertTrue(helper, "⭐ nor behind a wall", !BowAim.mayHunt(yard.body, target, at));
             Vec3 through = BowMoves.believed(yard.body, eyes.add(0, 0, 3));
             assertTrue(helper, "⭐ not from the other side of a wall: " + through.subtract(eyes),
                     through.z - eyes.z < 2.5);
@@ -401,6 +553,29 @@ public final class BowMovesGameTest {
             }
             assertEq(helper, "⭐ a full arrow", List.of(BowMoves.FULL_DAMAGE), yard.blowsOn(target));
             yard.atRest("after them");
+            return true;
+        });
+    }
+
+    /** A body no player steers dodges the way its mind has it go. */
+    @GameTest(template = "empty", batch = "xingqi_dodge_way", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theDodgeGoesTheWayABodyIsSteered(GameTestHelper helper) {
+        Yard yard = new Yard(helper);
+        Vec3 start = yard.body.position();
+        yard.everyTick(t -> {
+            if (t == 0) {
+                // to its left: east, facing south
+                yard.body.xxa = 1f;
+                yard.tap(BowMoves.DODGE_INPUT);
+                yard.body.xxa = 0f;
+            }
+            if (t < 12) {
+                return false;
+            }
+            Vec3 off = yard.body.position().subtract(start);
+            assertTrue(helper, "⭐ four blocks to the left: " + off,
+                    off.x > 3.3 && off.x < 4.7 && Math.abs(off.z) < 0.1);
             return true;
         });
     }
@@ -502,7 +677,125 @@ public final class BowMovesGameTest {
         });
     }
 
+    /**
+     * The string a perfect dodge has drawn is let down when its time is over, though another dodge and a flinch have
+     * been played since.
+     */
+    @GameTest(template = "empty", batch = "xingqi_phase_over", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theStringAPerfectDodgeDrewIsLetDownAgain(GameTestHelper helper) {
+        Yard yard = new Yard(helper);
+        Pig striker = yard.pig(AHEAD);
+        int over = ticks(BowMoves.COUNTER_WINDOW) + 3;
+        yard.everyTick(t -> {
+            if (t == 0) {
+                yard.tap(BowMoves.DODGE_INPUT);
+            }
+            if (t == 3) {
+                assertEq(helper, "dodged", 0f, yard.struckBy(striker), 1e-4);
+            }
+            if (t == 12) {
+                assertTrue(helper, "drawn", yard.plays(BowMoves.DRAW_MONTAGE));
+                yard.tap(BowMoves.DODGE_INPUT);
+            }
+            if (t == 13) {
+                assertTrue(helper, "dodging again, still drawn",
+                        yard.plays(BowMoves.DODGE_MONTAGE) && yard.plays(BowMoves.DRAW_MONTAGE));
+            }
+            if (t == 22) {
+                assertEq(helper, "struck", 10f, yard.struckBy(striker), 1e-3);
+            }
+            if (t == 23) {
+                assertTrue(helper, "flinching, still drawn",
+                        yard.plays(BowMoves.HURT_MONTAGE) && yard.plays(BowMoves.DRAW_MONTAGE));
+            }
+            if (t < over + 6) {
+                return false;
+            }
+            yard.atRest("no arrow shot in time");
+            return true;
+        });
+    }
+
+    /** A counter follows a quick arrow at once: a dodge lay between, and its press may have been kept for it. */
+    @GameTest(template = "empty", batch = "xingqi_phase_quick", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCounterRightAfterAQuickArrowFlies(GameTestHelper helper) {
+        Yard yard = new Yard(helper);
+        Pig target = yard.pig(AHEAD);
+        Pig striker = yard.pig(AHEAD);
+        striker.setPos(striker.position().add(4, 0, 0));
+        yard.everyTick(t -> {
+            if (t == 0) {
+                yard.tap(BowMoves.SHOOT_INPUT);
+            }
+            if (t == 1) {
+                yard.tap(BowMoves.DODGE_INPUT);
+            }
+            if (t == 4) {
+                assertEq(helper, "dodged", 0f, yard.struckBy(striker), 1e-4);
+            }
+            if (t == 6) {
+                yard.tap(BowMoves.SHOOT_INPUT);
+            }
+            if (t < 50) {
+                return false;
+            }
+            assertEq(helper, "⭐ all three", List.of(2.5f, BowMoves.COUNTER_DAMAGE,
+                    rounded(BowMoves.COUNTER_DAMAGE * BowMoves.ECHO_SHARE)), yard.blowsOn(target));
+            yard.atRest("after them");
+            return true;
+        });
+    }
+
+    /** What a perfect dodge gives is only for one: a client cannot ask for it, nor does it start of itself. */
+    @GameTest(template = "empty", batch = "xingqi_phase_asked", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void nobodyAsksForAPerfectDodge(GameTestHelper helper) {
+        Yard yard = new Yard(helper);
+        ServerPlayer player = player(helper);
+        yard.others.add(player);
+        AbilitySystemComponent system = AbilitySystems.of(player);
+        int phase = system.abilityNamed(BowMoves.PHASE).handle();
+        yard.everyTick(t -> {
+            player.doTick();
+            system.serverTryActivateAbility(phase, true, new PredictionKey(1_200 + t, 0, false),
+                    GameplayEventData.of(BowMoves.PERFECT_DODGE, yard.body, player, 1f));
+            assertTrue(helper, "⭐ not for a client", !StarBowComponent.of(player).mayCounter()
+                    && !system.isAbilityActive(BowMoves.PHASE));
+            yard.system.tryActivateAbility(yard.system.abilityNamed(BowMoves.PHASE).handle());
+            assertTrue(helper, "⭐ nor with nothing dodged", !yard.bow().mayCounter()
+                    && !yard.system.isAbilityActive(BowMoves.PHASE));
+            return t >= 5;
+        });
+    }
+
     // ---- the hunt
+
+    /** A wall raised as the arrows part stops them: there is no straight way to the hunted any more. */
+    @GameTest(template = "empty", batch = "xingqi_hunt_wall", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void theHuntsArrowsDoNotGoThroughAWall(GameTestHelper helper) {
+        Yard yard = new Yard(helper);
+        Pig target = yard.pig(AHEAD + 3);
+        int wall = 5;
+        yard.everyTick(t -> {
+            if (t == 0) {
+                StarHuntComponent.hunt(yard.body, yard.body.getEyePosition(),
+                        target.getBoundingBox().getCenter(), target, 0f);
+            }
+            if (t == 1) {
+                yard.across(wall, Blocks.STONE);
+            }
+            if (t < 80) {
+                return false;
+            }
+            yard.across(wall, Blocks.AIR);
+            assertEq(helper, "⭐ none came through", List.of(), yard.blowsOn(target));
+            assertTrue(helper, "⭐ and they are gone", yard.flying(StarHuntComponent.class) == 0);
+            return true;
+        });
+    }
 
     /** Twelve arrows and the great one, all on whoever is ahead; paid for, and not again for nine seconds. */
     @GameTest(template = "empty", batch = "xingqi_hunt", timeoutTicks = 300)
@@ -786,6 +1079,33 @@ public final class BowMovesGameTest {
         ExampleTests.loadAround(helper.getLevel(), KEPT);
     }
 
+    /** A player wearing the built-in player, with nothing in hand; to be ticked by the test, and left at its end. */
+    private static ServerPlayer barePlayer(GameTestHelper helper) {
+        CinderfallTypes.register();
+        ground(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        for (ServerPlayer each : helper.getLevel().getServer().getPlayerList().getPlayers()) {
+            ChannelAttributes.getOrCreateCommonChannels(each.connection.getConnection(), ConnectionProtocol.PLAY)
+                    .add(SyncAttachmentsPayload.TYPE.id());
+        }
+        Vec3 at = helper.absoluteVec(STAND);
+        player.moveTo(at.x, at.y, at.z, 0f, 0f);
+        IESEntity.of(player).addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+        player.doTick();
+        settle(player);
+        return player;
+    }
+
+    /** One with the bow in hand. */
+    private static ServerPlayer player(GameTestHelper helper) {
+        ServerPlayer player = barePlayer(helper);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CinderfallItems.XINGQI.get()));
+        player.doTick();
+        settle(player);
+        return player;
+    }
+
     private static void settle(Entity body) {
         ESLevelRuntime.tick(body);
         ESLevelRuntime.tick(body);
@@ -902,6 +1222,15 @@ public final class BowMovesGameTest {
             for (int x = -2; x <= 6; x++) {
                 for (int y = 2; y <= 6; y++) {
                     helper.setBlock(BlockPos.containing(STAND.x + x - 2, y, STAND.z + ahead), of);
+                }
+            }
+        }
+
+        /** Across the whole floor and up over it, so far ahead. */
+        void across(int ahead, Block of) {
+            for (int x = -10; x <= 12; x++) {
+                for (int y = 2; y <= 9; y++) {
+                    helper.setBlock(BlockPos.containing(x, y, STAND.z + ahead), of);
                 }
             }
         }
@@ -1025,7 +1354,13 @@ public final class BowMovesGameTest {
 
         private void clear() {
             ear.close();
-            others.forEach(Entity::discard);
+            for (Entity other : others) {
+                if (other instanceof ServerPlayer player) {
+                    player.getServer().getPlayerList().remove(player);
+                } else {
+                    other.discard();
+                }
+            }
             if (side != null) {
                 helper.getLevel().getScoreboard().removePlayerTeam(side);
             }
