@@ -10,15 +10,20 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.esexamples.ESExamples;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
 
@@ -59,6 +64,27 @@ public final class ExampleTests {
                 helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
             }
         }
+    }
+
+    /**
+     * Has {@code forced} chunks tick what stands in them from the start: a forced chunk does only once those two out
+     * from it are loaded, which on a busy machine a new world's worker threads take hundreds of a test's ticks over.
+     */
+    public static void loadAround(ServerLevel level, Collection<ChunkPos> forced) {
+        Set<ChunkPos> around = new HashSet<>();
+        for (ChunkPos each : forced) {
+            for (int x = -2; x <= 2; x++) {
+                for (int z = -2; z <= 2; z++) {
+                    around.add(new ChunkPos(each.x + x, each.z + z));
+                }
+            }
+        }
+        around.forEach(each -> level.getChunk(each.x, each.z));
+    }
+
+    /** Whether each of {@code chunks} ticks what stands in it. */
+    public static boolean ticking(ServerLevel level, Collection<ChunkPos> chunks) {
+        return chunks.stream().allMatch(each -> level.isPositionEntityTicking(each.getWorldPosition()));
     }
 
     /** A pig with nothing to do, so it stays where a test puts it and vanilla's physics still run on it. */

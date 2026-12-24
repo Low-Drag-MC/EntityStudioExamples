@@ -38,6 +38,7 @@ import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves.Attack;
 import com.lowdragmc.esexamples.cinderfall.DreadmawLook;
 import com.lowdragmc.esexamples.cinderfall.LairComponent;
+import com.lowdragmc.esexamples.test.ExampleTests;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
@@ -717,6 +718,7 @@ public final class DreadmawGameTest {
                 }
             }
         }
+        ExampleTests.loadAround(helper.getLevel(), KEPT);
         return Vec3.atBottomCenterOf(middle.above());
     }
 
@@ -755,6 +757,9 @@ public final class DreadmawGameTest {
                 return;
             }
             if (first[0] < 0) {
+                if (!ExampleTests.ticking(helper.getLevel(), KEPT)) {
+                    return;
+                }
                 first[0] = (int) helper.getTick();
             }
             try {

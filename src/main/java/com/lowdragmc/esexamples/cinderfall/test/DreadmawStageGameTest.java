@@ -26,6 +26,7 @@ import com.lowdragmc.esexamples.cinderfall.DragonEntrance;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.LairComponent;
 import com.lowdragmc.esexamples.cinderfall.dev.DragonStage;
+import com.lowdragmc.esexamples.test.ExampleTests;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
@@ -411,6 +412,7 @@ public final class DreadmawStageGameTest {
                 }
             }
         }
+        ExampleTests.loadAround(level, kept);
         // the corner that is the smallest once it is turned
         BlockPos corner = rotation == Rotation.CLOCKWISE_90 ? new BlockPos(-85, CORNER.getY(), -82) : CORNER;
         CompletableFuture<ScenePlacement> placing =
@@ -445,7 +447,7 @@ public final class DreadmawStageGameTest {
                     ScenePlacement.Anchor point = placed.anchor(DragonStage.MIDDLE).orElseThrow();
                     stage[0] = new Stage(level, (StudioLivingEntity) dragons.getFirst(), player, point.pos(), point.yaw());
                 }
-                if (stage[0].dragon.tickCount == 0) {
+                if (stage[0].dragon.tickCount == 0 || first[0] < 0 && !ExampleTests.ticking(level, kept)) {
                     return;
                 }
                 if (first[0] < 0) {
