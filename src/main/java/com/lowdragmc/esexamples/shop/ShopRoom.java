@@ -45,6 +45,8 @@ public final class ShopRoom {
     public static final Vector3f CANDLE = new Vector3f(0.92f, 1.155f, -1.86f);
     /** How tall the candle is when it is lit. */
     public static final float CANDLE_HIGH = 0.43f;
+    /** Where the sign beside the door hangs: it turns there. */
+    public static final Vector3f SIGN = new Vector3f(0f, 3.94f, 6.05f);
     public static final Vector3f COINS = new Vector3f(-0.431f, 1.116f, -1.728f);
     public static final Vector3f STOVE = new Vector3f(3.35f, FLOOR, -3.35f);
     public static final Vector3f CHIMNEY = new Vector3f(3.43f, 9.55f, -3.40f);

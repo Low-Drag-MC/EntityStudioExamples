@@ -47,13 +47,10 @@ final class HouseAssets {
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("no material for the shop's " + slot)));
         // the import may number a name that something else of the file has too
-        for (String moves : List.of("bell", "candle", "sign", "water")) {
-            house.childObjects().stream()
-                    .filter(child -> child.name().matches(moves + "(_\\d+)?"))
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalStateException("the shop has no " + moves))
-                    .setName(moves);
-        }
+        named(house, "water").setName("water");
+        hinged(house, "bell", ShopRoom.BELL);
+        hinged(house, "candle", ShopRoom.CANDLE);
+        hinged(house, "sign", ShopRoom.SIGN);
         house.addChild(ground());
         house.addChild(furniture());
         house.addChild(yard());
@@ -64,6 +61,24 @@ final class HouseAssets {
         root.addChild(house);
         root.addComponent(new ShopComponent());
         Files.prefab(ShopRoom.SHOP, root);
+    }
+
+    private static ESObject named(ESObject house, String name) {
+        return house.childObjects().stream()
+                .filter(child -> child.name().matches(name + "(_\\d+)?"))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("the shop has no " + name));
+    }
+
+    /** Puts what moves under an object at the place it moves about: the import leaves every part's origin at the house's. */
+    private static void hinged(ESObject house, String name, Vector3f at) {
+        ESObject shape = named(house, name);
+        shape.setName(name + "_shape");
+        shape.transform().localPosition(-at.x, -at.y, -at.z);
+        ESObject hinge = new ESObject(name);
+        hinge.transform().localPosition(at.x, at.y, at.z);
+        house.addChild(hinge);
+        shape.setParent(hinge, false);
     }
 
     // ---- what stands in one's way, and what one stands on
