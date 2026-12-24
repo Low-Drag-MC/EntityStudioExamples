@@ -21,8 +21,9 @@ The effects name the other files by location ("<pack>:textures/fx/X.png", "<pack
 ("file(assets/<pack>/shader_graph/X)"); those strings are rewritten to the new places, the path as
 "file(./ldlib2/assets/es_examples_cinderfall/shader_graph/<pack>/X)". An effect is gzipped NBT and a
 string's length is written before it, so the file is read and written again as NBT rather than patched in place. The
-only other changes are GPU instancing, turned on for the graphs in OBJECT_SPACE_GRAPHS, and the depth test, off for the
-parts in DRAWN_OVER. Anything that still names the pack afterwards stops the script.
+only other changes are GPU instancing, turned on for the graphs in OBJECT_SPACE_GRAPHS, the depth test, off for the
+parts in DRAWN_OVER, the colours of OUT_OF_A_GATE, and the pictures of the packs in TURNING_ALONE that turn on their quad.
+Anything that still names the pack afterwards stops the script.
 
 An effect the art has for one side only is made for the other too, mirrored left to right with its meshes (MIRRORED).
 """
@@ -32,6 +33,8 @@ from pathlib import Path
 NS = 'es_examples_cinderfall'
 
 
+# The packs whose pictures that turn on their quad are drawn once: the bow's.
+TURNING_ALONE = {'xingqi', 'xqquick', 'xqseek', 'xqpulse'}
 # The folder of a pack whose own name says little.
 FOLDERS = {'xingqi': 'xingqi/bow', 'xqquick': 'xingqi/quick', 'xqseek': 'xingqi/hunt', 'xqpulse': 'xingqi/rain'}
 
@@ -81,6 +84,17 @@ DRAWN_OVER = {'zuijin': {
 
 
 # ---- NBT, kept as read: names and strings as their bytes, numbers as their bytes
+
+# By pack and effect: the emitters told through their colour's green how much of them is out of a gate they come down
+# through, and how much that is, by the emitter's own ticks. The art's own player writes it every frame from where the
+# spear is; its way down is always the same, so here it is part of their colour over their lifetime.
+def spear_out(tick):
+    height = (12.4 - 5.61 * (1 - (1 - min(tick / 24, 1)) ** 2)) * (1 - max(0, min((tick - 24) / 7, 1)) ** 3)
+    return max(0, min((12.4 - height) / 10.4, 1))
+
+
+OUT_OF_A_GATE = {'xqpulse': {'judgement': ({'spear', 'spear_inner'}, 31, spear_out)}}
+
 
 def read_exact(f, n):
     data = f.read(n)
@@ -194,6 +208,30 @@ def without_depth_test(kind, value):
     return [(child, name, without_depth_test(child, payload)) for child, name, payload in value]
 
 
+def turning_alone(kind, value):
+    """The payload with every picture that turns on its quad drawn once, and how many were not: a picture that repeats
+    comes round into the quad's corners a second time as it turns."""
+    if kind == 9:
+        done = [turning_alone(value[0], item) for item in value[1]]
+        return (value[0], [item for item, _ in done]), sum(n for _, n in done)
+    if kind != 10:
+        return value, 0
+    parts = children(value)
+    if (b'rotationSpeed' in parts and struct.unpack('>f', parts[b'rotationSpeed'][1])[0] != 0
+            and parts[b'uvSource'][1] == b'MESH' and parts[b'polar'][1] == b'\0'
+            and parts[b'tiling'][1] == (5, [struct.pack('>f', 1)] * 2)
+            and parts[b'scroll'][1] == (5, [struct.pack('>f', 0)] * 2)
+            and parts[b'wrapU'][1] == parts[b'wrapV'][1] == b'REPEAT'):
+        return [(child, name, b'CLIP' if name in (b'wrapU', b'wrapV') else payload)
+                for child, name, payload in value], 1
+    entries, total = [], 0
+    for child, name, payload in value:
+        payload, n = turning_alone(child, payload)
+        entries.append((child, name, payload))
+        total += n
+    return entries, total
+
+
 def draw_over(root, emitters):
     """The effect with the emitters of these names drawn over everything."""
     left = {name.encode() for name in emitters}
@@ -214,6 +252,51 @@ def draw_over(root, emitters):
     root = walk(10, root)
     if left:
         raise ValueError('no emitters named %s' % sorted(left))
+    return root
+
+
+def out_of_a_gate(root, emitters, lasts, out):
+    """The emitters' colour over their lifetime, white until lasts ticks in, with its green what out says."""
+    done = set()
+
+    def floats(items):
+        return 5, [struct.pack('>f', item) for item in items]
+
+    def keyed(config):
+        fields = children(config)
+        life = number(fields[b'startLifetime'][1])
+        ticks = sorted(set(range(0, lasts, 3)) | set(range(24, lasts + 1)))
+
+        def gradient(kind, value):
+            if kind == 10:
+                return [(c, n, floats(keys([struct.unpack('>f', i)[0] for i in v[1]])) if n == b'rgb' else
+                         gradient(c, v)) for c, n, v in value]
+            return value
+
+        def keys(rgb):
+            old = [rgb[i:i + 4] for i in range(0, len(rgb), 4)]
+            after = [key for key in old if key[0] * life > lasts + .01]
+            if any(key[1:] != [1, 1, 1] for key in old if key not in after):
+                raise ValueError('the emitter is coloured otherwise than it was: %s' % old)
+            made = [[tick / life, 1, out(tick), 1] for tick in ticks] + after
+            return [channel for key in made for channel in key]
+
+        return [(c, n, gradient(c, v) if n == b'colorOverLifetime' else v) for c, n, v in config]
+
+    def walk(kind, value):
+        if kind == 9:
+            return value[0], [walk(value[0], item) for item in value[1]]
+        if kind != 10:
+            return value
+        name = children(value).get(b'name', (0, b''))
+        if name[0] == 8 and name[1].decode('utf-8') in emitters and b'config' in children(value):
+            done.add(name[1].decode('utf-8'))
+            return [(c, n, keyed(v) if n == b'config' else v) for c, n, v in value]
+        return [(c, n, walk(c, v)) for c, n, v in value]
+
+    root = walk(10, root)
+    if done != emitters:
+        raise ValueError('no emitter named %s' % (emitters - done))
     return root
 
 
@@ -402,6 +485,12 @@ def main(file, target):
             if dest.endswith('.fx'):
                 name, root = read_fx(data)
                 root = draw_over(root, DRAWN_OVER.get(pack, {}).get(Path(dest).stem, ()))
+                if Path(dest).stem in OUT_OF_A_GATE.get(pack, {}):
+                    root = out_of_a_gate(root, *OUT_OF_A_GATE[pack][Path(dest).stem])
+                if pack in TURNING_ALONE:
+                    root, turned = turning_alone(10, root)
+                    if turned:
+                        print('%s: %d pictures turn alone' % (dest, turned))
                 data = write_fx(name, rewrite_fx(root, pack, changed))
             elif pack.encode() in data:
                 raise ValueError('%s names %s and is not an effect' % (info.filename, pack))

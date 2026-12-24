@@ -13,7 +13,8 @@ the bow's rig follows the body. So:
     rest. XingQi rests at the angle it has standing in xq_idle.
   * its limbs, its string and what hangs off it are not kept: every take bends the limbs by one number and moves the
     string straight back by another, which the bow's own blueprint does from curves. The one track kept for that is
-    StringCenter's place, which the example's generator reads the curves off (BowAssets).
+    StringCenter's place in the takes that draw or loose, which the example's generator reads the curves off
+    (BowMoveAssets).
 
 Drawing and loosing are played from the spine up over whatever the legs do. The takes turn the hips, each its own way,
 and bend the back to make up for it; over the hips of another the bow would point elsewhere. So in every take the hips'
@@ -44,11 +45,14 @@ def eight(name):
 
 
 # loops keep every other frame: they are slow and there are many
-LOOPS = ['xq_idle', 'xq_ready', 'xq_hold_full', 'xq_air', 'xq_phase_wait'] \
-    + eight('xq_walk') + eight('xq_run') + eight('xq_halfstep') + eight('xq_strafe')
-WHOLE = ['xq_jump', 'xq_land', 'xq_counter', 'xq_echo', 'xq_phase_rise', 'xq_quick_1', 'xq_quick_2', 'xq_quick_3',
-         'xq_draw_full', 'xq_cancel_full', 'xq_release_half', 'xq_release_full', 'xq_equip', 'xq_hit_l', 'xq_hit_r']
-TRAVELLING = eight('xq_dash') + eight('xq_focus') + eight('xq_blink') + eight('xq_phase')
+STANCE_LOOPS = ['xq_idle', 'xq_ready', 'xq_air'] + eight('xq_walk') + eight('xq_run') + eight('xq_halfstep')
+LOOPS = STANCE_LOOPS + ['xq_hold_full']
+STANCE_WHOLE = ['xq_jump', 'xq_land']
+WHOLE = STANCE_WHOLE + ['xq_counter', 'xq_quick_1', 'xq_quick_2', 'xq_quick_3', 'xq_draw_full', 'xq_release_half',
+                        'xq_release_full', 'xq_equip', 'xq_hit_l', 'xq_hit_r']
+TRAVELLING = eight('xq_dash') + eight('xq_phase')
+# played by the wielder's own body, which has no string
+STANCES = set(STANCE_LOOPS + STANCE_WHOLE)
 HANGS_FROM_HIPS = ('spine', 'upper_leg_l', 'upper_leg_r')
 
 
@@ -130,6 +134,8 @@ def build(art, target):
     def put(source, name, kind):
         take, count = source.take(name)
         made = rebuilt(take, count, rests, hold, bow_bones)
+        if name in STANCES:
+            del made[(STRING, 'translation')]
         step = 1
         if kind == 'loop':
             made, step = thinned(made, count), 2
@@ -214,7 +220,7 @@ def build(art, target):
         anim = {'name': name, 'samplers': [], 'channels': []}
         for (bone, path), values in take.items():
             still = rests[bone][0 if path == 'translation' else 1]
-            if bone != STRING and steady(values, still):
+            if steady(values, still):
                 continue
             anim['channels'].append({'sampler': len(anim['samplers']), 'target': {'node': index[bone], 'path': path}})
             anim['samplers'].append({'input': clock, 'interpolation': 'LINEAR', 'output': out.floats(
@@ -260,12 +266,30 @@ def arrow_of(path, bow_gltf, bow_binary):
             'indices': [i[0] for i in read_accessor(gltf, binary, primitive['indices'])]}
 
 
+def streak(sides=8, rings=((0.0, 0.15), (-0.03, 1.0), (-0.35, 0.8), (-1.0, 0.1))):
+    """What an arrow draws behind it: a tube from the origin back along -Z, one long and one thick, to be stretched.
+    V runs from its tail at 0 to its head at 1, U round it."""
+    positions, normals, uvs, indices = [], [], [], []
+    for z, radius in rings:
+        for k in range(sides + 1):
+            x, y = math.cos(2 * math.pi * k / sides), math.sin(2 * math.pi * k / sides)
+            positions.append((x * radius, y * radius, z))
+            normals.append((x, y, 0.0))
+            uvs.append((k / sides, 1.0 + z))
+    for ring in range(len(rings) - 1):
+        for k in range(sides):
+            a = ring * (sides + 1) + k
+            b = a + sides + 1
+            indices += [a, a + 1, b, b, a + 1, b + 1]
+    return positions, normals, uvs, indices
+
+
 def alone(stellar, motion, path):
-    """The arrow by itself, unskinned: +Y of its own model to +Z, its tip at the origin."""
+    """The arrow by itself, unskinned: +Y of its own model to +Z, its tip at the origin; and its streak."""
     turn = ARROW_ON_STRING[1]
     source, source_binary = read_glb(motion.path)
-    gltf = {'asset': {'version': '2.0'}, 'scene': 0, 'scenes': [{'nodes': [0]}],
-            'nodes': [{'name': 'Stellar', 'mesh': 0}],
+    gltf = {'asset': {'version': '2.0'}, 'scene': 0, 'scenes': [{'nodes': [0, 1]}],
+            'nodes': [{'name': 'Stellar', 'mesh': 0}, {'name': 'Streak', 'mesh': 1}],
             'materials': source['materials'], 'textures': source['textures'], 'images': source['images'],
             'samplers': source.get('samplers', []), 'accessors': source['accessors'],
             'bufferViews': source['bufferViews'], 'extensionsUsed': source.get('extensionsUsed', [])}
@@ -278,8 +302,14 @@ def alone(stellar, motion, path):
             'TEXCOORD_0': out.floats(stellar['uvs'], 'VEC2', target=34962)},
         'indices': ints(out, [(i,) for i in stellar['indices']], 'SCALAR', 5123, 34963),
         'material': 0}]}]
+    positions, normals, uvs, indices = streak()
+    gltf['meshes'].append({'name': 'Streak_Geo', 'primitives': [{
+        'attributes': {'POSITION': out.floats(positions, 'VEC3', bounds=True, target=34962),
+                       'NORMAL': out.floats(normals, 'VEC3', target=34962),
+                       'TEXCOORD_0': out.floats(uvs, 'VEC2', target=34962)},
+        'indices': ints(out, [(i,) for i in indices], 'SCALAR', 5123, 34963),
+        'material': 0}]})
     pack(gltf, out, path)
-
 
 
 def pack(gltf, out, path):
