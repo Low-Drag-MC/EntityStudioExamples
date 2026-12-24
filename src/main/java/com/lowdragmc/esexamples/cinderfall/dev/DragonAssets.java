@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
@@ -53,14 +54,17 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.esexamples.cinderfall.AblazeComponent;
+import com.lowdragmc.esexamples.cinderfall.BattleMusicComponent;
 import com.lowdragmc.esexamples.cinderfall.BurnsAwayComponent;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
+import com.lowdragmc.esexamples.cinderfall.CinderfallSounds;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.DreadmawAnimUpdate;
 import com.lowdragmc.esexamples.cinderfall.DreadmawLook;
 import com.lowdragmc.esexamples.cinderfall.DreadmawNeckComponent;
 import com.lowdragmc.esexamples.cinderfall.HurtPartComponent;
 import com.lowdragmc.esexamples.cinderfall.LairComponent;
+import com.lowdragmc.esexamples.cinderfall.MusicStage;
 import com.lowdragmc.esexamples.cinderfall.RetinueComponent;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -404,6 +408,7 @@ public final class DragonAssets {
         lair.setRoamRadius(LEASH_RADIUS);
         lair.setHeight(GROUND_HEIGHT);
         root.addComponent(lair);
+        root.addComponent(music());
         AIControllerComponent controller = new AIControllerComponent();
         controller.setTeam(EsGameplayTags.TEAM_MONSTERS);
         root.addComponent(controller);
@@ -447,6 +452,29 @@ public final class DragonAssets {
         simmer.addComponent(embers);
         bone(root, "Head").addChild(simmer);
         return root;
+    }
+
+    /** Beyond its ground it is heard so many blocks more: the way in to it is as long. */
+    private static final float HEARD_BEYOND = 20f;
+
+    /** The music of its fight. It kindles, and falls, in silence. */
+    private static BattleMusicComponent music() {
+        BattleMusicComponent music = new BattleMusicComponent();
+        music.setStages(List.of(
+                MusicStage.of(DragonMoves.BURNING_AWAY, CinderfallSounds.MUSIC_VICTORY)
+                        .toItsEnd(CinderfallSounds.MUSIC_VICTORY_SECONDS)
+                        .fades(0f, 3f),
+                MusicStage.of(EsGameplayTags.STATE_DEAD, ""),
+                MusicStage.of(DragonMoves.ABLAZE, CinderfallSounds.MUSIC_FIGHT_ABLAZE).fades(0f, 1.2f),
+                MusicStage.of(DragonMoves.KINDLING, ""),
+                MusicStage.of(DragonMoves.ENTERING, CinderfallSounds.MUSIC_ENTRANCE)
+                        .once(CinderfallSounds.MUSIC_ENTRANCE_SECONDS)
+                        .fades(0f, 0.3f),
+                MusicStage.of(DragonMoves.ASLEEP, CinderfallSounds.MUSIC_LAIR).fades(3f, 2.5f),
+                // the entrance's last bars go on into it
+                MusicStage.of(GameplayTag.NONE, CinderfallSounds.MUSIC_FIGHT).fades(0f, 2f).waits(4f)));
+        music.setBeyond(HEARD_BEYOND);
+        return music;
     }
 
     private static BossBarComponent bar(String title, BossEvent.BossBarColor color) {

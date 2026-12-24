@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ESShaderGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
+import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -28,6 +29,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
+import com.lowdragmc.esexamples.cinderfall.CinderfallSounds;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
@@ -57,6 +59,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.AABB;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -222,6 +225,18 @@ public final class ArenaAssets {
             burning(FlameFx.SMALL, 29.7f, 44.72f), burning(FlameFx.MIDDLE, 43.64f, 1.17f),
             burning(FlameFx.GREAT, 43.87f, 8.14f), burning(FlameFx.SMALL, 50.86f, -1.45f));
 
+    /** The braziers of {@link #FLAMES}, heard by themselves: the bowls' are one great fire each. */
+    private static final Set<Integer> BRAZIERS = Set.of(6, 7);
+
+    /** Where the lake is heard, on its surface: round the floor, and either side of the way to it. */
+    private static final List<Vector3f> LAPPING = List.of(
+            new Vector3f(33f, LAKE, 0f), new Vector3f(17f, LAKE, 29f), new Vector3f(-17f, LAKE, 29f),
+            new Vector3f(-33f, LAKE, 0f), new Vector3f(-17f, LAKE, -29f), new Vector3f(17f, LAKE, -29f),
+            new Vector3f(20f, LAKE, 48f), new Vector3f(-20f, LAKE, 48f));
+
+    /** The wind over all of it. */
+    private static final Vector3f WIND_FROM = new Vector3f(0f, 26f, 8f);
+
     private static Flame burning(FlameFx.Kind kind, float x, float z) {
         return new Flame(kind, x, LAKE, z);
     }
@@ -285,8 +300,12 @@ public final class ArenaAssets {
         flames.transform().localRotation(new Quaternionf().rotationY((float) Math.PI));
         for (int i = 0; i < FLAMES.size(); i++) {
             Flame flame = FLAMES.get(i);
-            flames.addChild(effect(flameName(i), flame.kind.id(), flame.kind.reach(),
-                    new Vector3f(flame.x, flame.y, flame.z)));
+            ESObject burns = effect(flameName(i), flame.kind.id(), flame.kind.reach(),
+                    new Vector3f(flame.x, flame.y, flame.z));
+            if (BRAZIERS.contains(i)) {
+                burns.addComponent(sound(CinderfallSounds.ARENA_BRAZIER_LOOP));
+            }
+            flames.addChild(burns);
         }
         root.addChild(flames);
         AmbientFx.build();
@@ -294,8 +313,14 @@ public final class ArenaAssets {
         ambience.transform().localRotation(new Quaternionf().rotationY((float) Math.PI));
         ambience.addChild(ambient("Air", AmbientFx.AIR, new Vector3f()));
         for (int i = 0; i < FIRES.size(); i++) {
-            ambience.addChild(ambient("Fire Sparks " + (i + 1), AmbientFx.FIRE_SPARKS, FIRES.get(i)));
+            ESObject fire = ambient("Fire Sparks " + (i + 1), AmbientFx.FIRE_SPARKS, FIRES.get(i));
+            fire.addComponent(sound(CinderfallSounds.ARENA_CROWN_LOOP));
+            ambience.addChild(fire);
         }
+        for (int i = 0; i < LAPPING.size(); i++) {
+            ambience.addChild(heardAt("Lake " + (i + 1), CinderfallSounds.ARENA_LAVA_LOOP, LAPPING.get(i)));
+        }
+        ambience.addChild(heardAt("Wind", CinderfallSounds.ARENA_WIND_LOOP, WIND_FROM));
         root.addChild(ambience);
         // its pictures are the lava's and the dragon's too
         DragonFx.build();
@@ -313,7 +338,23 @@ public final class ArenaAssets {
         object.transform().setLocalPosition(new Vector3f(fall.x, fall.y, fall.z), false);
         object.transform().localRotation(new Quaternionf().rotationY((float) Math.atan2(fall.outX, fall.outZ)));
         object.addComponent(playing(fall.kind.id(), fall.kind.boundsCenter(), fall.kind.boundsSize()));
+        object.addComponent(sound(CinderfallSounds.ARENA_LAVAFALL_LOOP));
         return object;
+    }
+
+    private static ESObject heardAt(String name, String sound, Vector3f at) {
+        ESObject object = new ESObject(name);
+        object.transform().setLocalPosition(new Vector3f(at), false);
+        object.addComponent(sound(sound));
+        return object;
+    }
+
+    /** A sound of the place, over and over. */
+    static AudioComponent sound(String sound) {
+        AudioComponent audio = new AudioComponent();
+        audio.sound = sound;
+        audio.category = SoundSource.AMBIENT;
+        return audio;
     }
 
     /** The object that plays the flame {@code index} of {@link #FLAMES}. */

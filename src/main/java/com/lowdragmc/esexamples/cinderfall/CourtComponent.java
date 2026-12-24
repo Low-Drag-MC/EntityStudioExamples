@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples.cinderfall;
 
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -103,9 +104,18 @@ public class CourtComponent extends ESComponent {
         }
 
         @Nullable
-        FxPlayer effect(String name) {
+        <T> T part(String name, Class<T> type) {
             ESObject object = at.findByName(name);
-            return object == null ? null : object.getComponent(FxPlayer.class);
+            return object == null ? null : object.getComponent(type);
+        }
+
+        void sounds(String name, float volume, float pitch) {
+            AudioComponent audio = part(name, AudioComponent.class);
+            if (audio != null) {
+                audio.volume = volume;
+                audio.pitch = pitch;
+                audio.play();
+            }
         }
     }
 
@@ -301,7 +311,7 @@ public class CourtComponent extends ESComponent {
 
     private static void shows(Place place, Stone now) {
         boolean calls = now == Stone.STIRRED || now == Stone.RAISED;
-        FxPlayer calling = place.effect(CALLS);
+        FxPlayer calling = place.part(CALLS, FxPlayer.class);
         if (calling != null && calling.isPlaying() != calls) {
             if (calls) {
                 calling.play();
@@ -309,11 +319,24 @@ public class CourtComponent extends ESComponent {
                 calling.stop(false);
             }
         }
-        // one it finds as it comes into view has been so for a while
-        String moment = place.shown == null ? "" : now == Stone.RAISED ? RISES : now == Stone.BROKEN ? BREAKS : "";
-        FxPlayer happens = moment.isEmpty() ? null : place.effect(moment);
+        if (place.shown == null) {
+            // one it finds as it comes into view has been so for a while
+            return;
+        }
+        FxPlayer happens = switch (now) {
+            case RAISED -> place.part(RISES, FxPlayer.class);
+            case BROKEN -> place.part(BREAKS, FxPlayer.class);
+            default -> null;
+        };
         if (happens != null) {
             happens.play();
+        }
+        switch (now) {
+            // all of them at once
+            case STIRRED -> place.sounds(RISES, 0.3f, 1.2f);
+            case RAISED -> place.sounds(RISES, 1f, 1f);
+            case SUNK -> place.sounds(RISES, place.shown == Stone.RAISED ? 0.7f : 0.2f, 0.85f);
+            case BROKEN -> place.sounds(BREAKS, 1f, 1f);
         }
     }
 

@@ -5,11 +5,14 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
+import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.esexamples.cinderfall.CinderfallSounds;
 import com.lowdragmc.esexamples.cinderfall.CourtComponent;
 import java.util.List;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.AABB;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -118,8 +121,10 @@ public final class CourtAssets {
         place.addChild(pillar);
 
         place.addChild(effect(CourtComponent.CALLS, CourtFx.STONE_CALLS, true));
-        place.addChild(effect(CourtComponent.RISES, CourtFx.STONE_RISES, false));
-        place.addChild(effect(CourtComponent.BREAKS, CourtFx.STONE_BREAKS, false));
+        place.addChild(heard(effect(CourtComponent.RISES, CourtFx.STONE_RISES, false),
+                CinderfallSounds.ARENA_COURT_STONE));
+        place.addChild(heard(effect(CourtComponent.BREAKS, CourtFx.STONE_BREAKS, false),
+                CinderfallSounds.ARENA_COURT_BREAKS));
         return place;
     }
 
@@ -139,6 +144,16 @@ public final class CourtAssets {
     private static ESObject effect(String name, String fx, boolean loops) {
         ESObject object = new ESObject(name);
         object.addComponent(playing(fx, CourtFx.STONE_REACH, loops));
+        return object;
+    }
+
+    /** {@code object} with a sound, played once each time it is asked to be. */
+    private static ESObject heard(ESObject object, String sound) {
+        AudioComponent audio = ArenaAssets.sound(sound);
+        audio.category = SoundSource.HOSTILE;
+        audio.looping = false;
+        audio.autoPlay = false;
+        object.addComponent(audio);
         return object;
     }
 
