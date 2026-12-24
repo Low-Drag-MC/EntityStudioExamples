@@ -27,8 +27,10 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import net.minecraft.client.OptionInstance;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.Musics;
 import net.minecraft.sounds.SoundSource;
@@ -36,16 +38,20 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.ClientHooks;
+import net.neoforged.neoforge.client.event.sound.PlaySoundEvent;
+import net.neoforged.neoforge.common.NeoForge;
 
 /**
  * The dragon's fight as a client hears it, from its engine's end: the music through the whole of it — its lair's, its
  * entrance's with the landing on its beat, the fight's from the bar that one ends on, silence, the second phase's,
- * silence, the last — and every move of it with its wind-up, its strike and what it strikes. Gone from in the middle and
- * come back to, with the resources reloaded and the slider down and up again, the music is there as before.
+ * silence, the last — and every move of it with its wind-up, its strike and what it strikes, and no longer than it is
+ * seen. Gone from in the middle and come back to, from afar, from another dimension and from the dead, with the resources
+ * reloaded and the slider down and up again, the music is there as before.
  */
 @LDLRegisterClient(
         name = "es_examples_cinderfall_sounds",
@@ -60,6 +66,7 @@ public class BattleSoundsScenario implements UIScenario {
     private static final String HEALTH = "sounds.health";
     private static final String HEARD = "sounds.heard";
     private static final String SLIDER = "sounds.slider";
+    private static final String MUTING = "sounds.muting";
 
     private static final String LAIR = "music.lair";
     private static final String ENTRANCE = "music.entrance";
@@ -67,6 +74,10 @@ public class BattleSoundsScenario implements UIScenario {
     private static final String ABLAZE = "music.fight_ablaze";
     private static final String VICTORY = "music.victory";
     private static final List<String> MUSIC = List.of(LAIR, ENTRANCE, FIGHT, ABLAZE, VICTORY);
+
+    private static final String BREATH = "dragon.breath_loop";
+    /** What goes on for as long as something is seen, and must not beyond it. */
+    private static final List<String> HELD = List.of(BREATH, "dragon.pyre_loop");
 
     /** Where in the entrance's music the whole orchestra comes in, seconds. */
     private static final float ON_ITS_BEAT = 14.15f;
@@ -144,6 +155,14 @@ public class BattleSoundsScenario implements UIScenario {
         });
         s.timeoutMs(10_000).waitUntil("⭐ its entrance's music", ctx -> volume(ctx, ENTRANCE) == 1f);
         s.checkServer("with its entrance", sc -> !Sequences.playing(sc.level()).isEmpty());
+        // longer than the ticks a client makes up for: counted by those, the piece would end late and leave a silence
+        s.step("a frame of a second and a half", ctx -> {
+            try {
+                Thread.sleep(1_500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
         s.timeoutMs(40_000).waitUntil("⭐ then the fight's", ctx -> heard(ctx).count(FIGHT) == 1);
         s.step("⭐ on the beats it was cut to", ctx -> {
             told(ctx, "its entrance", heard(ctx).last(ENTRANCE));
@@ -159,17 +178,38 @@ public class BattleSoundsScenario implements UIScenario {
         });
         s.ticks(20);
         alone(s, FIGHT);
+        s.step("⭐ a foot comes down once, however aslant it walks", ctx -> {
+            int[] steps = stepsAndPairs(ctx);
+            // one pair can be: halfway between two walks each is as much of the pose as the other
+            ctx.check("⭐ of its steps, those with another right on their heels", steps[0] > 4 && steps[1] <= 1,
+                    "at most one", steps[1] + " of " + steps[0]);
+        });
 
         s.server("nothing of its own from here", sc -> {
             DreadmawGameTest.standsStill(dragon(sc));
             abilities(sc).cancelAllAbilities(null);
         });
         FIRST.forEach(move -> move(s, move));
+        cutShort(s);
         alone(s, FIGHT);
         onlyOnce(s, FIGHT);
 
         s.step("the resources reloaded: the engine lets go of all it plays", ctx -> ctx.mc().getSoundManager().reload());
         s.timeoutMs(5_000).waitUntil("⭐ it comes back in", ctx -> volume(ctx, FIGHT) == 1f);
+        s.step("another mod that lets none of it through, and all let go again", ctx -> {
+            Consumer<PlaySoundEvent> muting = event -> {
+                if (event.getName().equals(ResourceLocation.parse(CinderfallSounds.id(FIGHT)).getPath())) {
+                    event.setSound(null);
+                }
+            };
+            NeoForge.EVENT_BUS.addListener(PlaySoundEvent.class, muting);
+            ctx.put(MUTING, muting);
+            heard(ctx).clear();
+            ctx.mc().getSoundManager().reload();
+        });
+        s.ticks(90);
+        s.check("⭐ tried once, and left at that", ctx -> heard(ctx).count(FIGHT) == 1);
+        s.step("without that mod", BattleSoundsScenario::unmuted);
         s.step("the slider all the way down", ctx -> {
             OptionInstance<Double> slider = ctx.mc().options.getSoundSourceOptionInstance(SoundSource.MUSIC);
             ctx.put(SLIDER, slider.get());
@@ -203,10 +243,47 @@ public class BattleSoundsScenario implements UIScenario {
                 ctx -> volume(ctx, ABLAZE) == 1f);
         alone(s, ABLAZE);
 
+        s.server("into another dimension", sc -> {
+            ServerPlayer player = sc.player();
+            player.setGameMode(GameType.CREATIVE);
+            player.getAbilities().flying = true;
+            player.onUpdateAbilities();
+            player.teleportTo(sc.server().getLevel(Level.NETHER), 0, 140, 0, 0f, 0f);
+        });
+        s.timeoutMs(20_000).waitUntil("there", ctx -> ctx.level() != null
+                && ctx.level().dimension() == Level.NETHER && ctx.mc().screen == null);
+        s.check("⭐ none of it there", ctx -> MUSIC.stream().allMatch(name -> volume(ctx, name) == 0f));
+        s.step("listen anew", ctx -> heard(ctx).clear());
+        s.ticks(30);
+        s.check("⭐ nor started", ctx -> MUSIC.stream().allMatch(name -> heard(ctx).count(name) == 0));
+        s.server("back", sc -> {
+            Vec3 at = middle(sc);
+            sc.player().teleportTo(sc.server().overworld(), at.x, at.y + 0.05, at.z - 14, 0f, 0f);
+            DreadmawGameTest.canBeFought(sc.player());
+            stand(sc, -14);
+        });
+        s.timeoutMs(20_000).waitUntil("⭐ in the middle of it again", ctx -> volume(ctx, ABLAZE) == 1f);
+        alone(s, ABLAZE);
+
+        s.server("the player dies", sc -> sc.player().hurt(sc.level().damageSources().genericKill(), Float.MAX_VALUE));
+        s.timeoutMs(5_000).waitUntil("dead", ctx -> !ctx.mc().player.isAlive());
+        s.timeoutMs(5_000).waitUntil("⭐ the music stops", ctx -> volume(ctx, ABLAZE) == 0f);
+        s.step("up again", ctx -> {
+            ctx.mc().player.respawn();
+            ctx.mc().setScreen(null);
+        });
+        s.timeoutMs(20_000).waitUntil("alive", ctx -> ctx.mc().player != null && ctx.mc().player.isAlive());
+        s.server("back to it", sc -> {
+            DreadmawGameTest.canBeFought(sc.player());
+            stand(sc, -14);
+        });
+        s.timeoutMs(20_000).waitUntil("⭐ and it is there again", ctx -> volume(ctx, ABLAZE) == 1f);
+
         dies(s);
 
         s.teardown("the ear, the slider", ctx -> {
             slider(ctx);
+            unmuted(ctx);
             SoundsHeard heard = ctx.get(HEARD);
             if (heard != null) {
                 heard.close();
@@ -252,24 +329,45 @@ public class BattleSoundsScenario implements UIScenario {
         s.timeoutMs(30_000).waitUntilServer("done", sc -> !abilities(sc).isAbilityActive(move.attack().id()));
         s.ticks(5);
         s.step("⭐ heard of " + name, ctx -> {
-            told(ctx, name, heard(ctx).own().isEmpty() ? 0 : heard(ctx).own().getFirst().tick());
+            told(ctx, name, heard(ctx).own().isEmpty() ? 0 : heard(ctx).own().getFirst().at());
             inOrder(ctx, name, move.heard());
             ctx.check("⭐ from a place, all of it but the music", heard(ctx).own().stream()
                     .noneMatch(each -> each.sound().isRelative() && !each.id().getPath().startsWith("music.")));
+            HELD.forEach(held -> ctx.check("⭐ over with it: " + held, volume(ctx, held) == 0f, 0f, volume(ctx, held)));
         });
     }
 
-    private static void kindles(ScenarioBuilder s) {
-        s.server("on the floor, its poise mended", sc -> {
-            Vec3 at = middle(sc);
-            abilities(sc).removeActiveEffectsWithGrantedTags(
-                    GameplayTagContainer.of(EsGameplayTags.STATE_POISE_BROKEN));
-            abilities(sc).cancelAllAbilities(null);
-            StudioLivingEntity dragon = dragon(sc);
-            ESEntityRuntime.find(dragon, CharacterMovementComponent.class).queueNextMode(MovementModes.WALKING);
-            dragon.moveTo(at.x, at.y + 0.02, at.z, 180f, 0f);
-            stand(sc, -14);
+    /** Breathing fire, and stopped in the middle of it: what is heard of the fire stops as well. */
+    private static void cutShort(ScenarioBuilder s) {
+        s.server("on the floor, its poise mended", BattleSoundsScenario::onTheFloor);
+        s.ticks(15);
+        s.step("listen", ctx -> heard(ctx).clear());
+        s.server("it breathes", sc -> {
+            AbilitySystemComponent system = abilities(sc);
+            system.removeActiveEffectsWithGrantedTags(
+                    GameplayTagContainer.of(DragonMoves.BREATH_LEFT.cooldownTag()));
+            sc.check("it starts", system.tryActivateAbility(system.abilityNamed(DragonMoves.BREATH_LEFT.id()).handle()));
         });
+        s.timeoutMs(8_000).waitUntil("the fire heard", ctx -> heard(ctx).count(BREATH) == 1 && volume(ctx, BREATH) > 0f);
+        s.server("stopped there", sc -> abilities(sc).cancelAllAbilities(null));
+        s.timeoutMs(1_000).waitUntil("⭐ no longer heard", ctx -> volume(ctx, BREATH) == 0f);
+        s.check("before its end", ctx -> heard(ctx).count("dragon.breath_end") == 0);
+        s.ticks(10);
+        s.check("⭐ nor again", ctx -> heard(ctx).count(BREATH) == 1 && volume(ctx, BREATH) == 0f);
+    }
+
+    private static void onTheFloor(ServerContext sc) {
+        Vec3 at = middle(sc);
+        abilities(sc).removeActiveEffectsWithGrantedTags(GameplayTagContainer.of(EsGameplayTags.STATE_POISE_BROKEN));
+        abilities(sc).cancelAllAbilities(null);
+        StudioLivingEntity dragon = dragon(sc);
+        ESEntityRuntime.find(dragon, CharacterMovementComponent.class).queueNextMode(MovementModes.WALKING);
+        dragon.moveTo(at.x, at.y + 0.02, at.z, 180f, 0f);
+        stand(sc, -14);
+    }
+
+    private static void kindles(ScenarioBuilder s) {
+        s.server("on the floor, its poise mended", BattleSoundsScenario::onTheFloor);
         s.ticks(15);
         s.step("listen", ctx -> heard(ctx).clear());
         s.server("it kindles", sc -> sc.check("it starts",
@@ -279,9 +377,10 @@ public class BattleSoundsScenario implements UIScenario {
         s.timeoutMs(8_000).waitUntil("⭐ the second phase's", ctx -> volume(ctx, ABLAZE) == 1f);
         s.timeoutMs(20_000).waitUntilServer("done", sc -> !abilities(sc).isAbilityActive(DragonMoves.KINDLE_ID));
         s.step("⭐ with the fire", ctx -> {
-            told(ctx, "kindling", heard(ctx).own().getFirst().tick());
+            told(ctx, "kindling", heard(ctx).own().getFirst().at());
             float burst = since(ctx, "dragon.kindle_burst", ABLAZE);
             ctx.check("⭐ as it bursts out of it", Math.abs(burst) <= 0.25f, 0, burst);
+            ctx.check("⭐ out of silence", heard(ctx).over(ABLAZE) == 0f, 0f, heard(ctx).over(ABLAZE));
             inOrder(ctx, "kindling", List.of("grumble", "kindle_gather", "kindle_burst", "roar_fury"));
         });
     }
@@ -337,16 +436,31 @@ public class BattleSoundsScenario implements UIScenario {
     }
 
     /** What was heard, with the seconds since {@code from}, for whoever reads the log. */
-    private static void told(TestContext ctx, String what, int from) {
+    private static void told(TestContext ctx, String what, long from) {
         StringBuilder line = new StringBuilder();
         for (SoundsHeard.Heard each : heard(ctx).own()) {
-            line.append(String.format(Locale.ROOT, " %s %.2f", each.id().getPath(), (each.tick() - from) / 20f));
+            line.append(String.format(Locale.ROOT, " %s %.2f", each.id().getPath(), (each.at() - from) / 1000f));
         }
         ESExamples.LOGGER.info("[sounds] {}:{}", what, line);
     }
 
+    /** How many of its steps were heard, and how many of those within a sixth of a second of the one before. */
+    private static int[] stepsAndPairs(TestContext ctx) {
+        int steps = 0;
+        int pairs = 0;
+        long before = 0;
+        for (SoundsHeard.Heard each : heard(ctx).own()) {
+            if (each.id().getPath().equals("dragon.step")) {
+                pairs += each.at() - before < 160 ? 1 : 0;
+                before = each.at();
+                steps++;
+            }
+        }
+        return new int[] {steps, pairs};
+    }
+
     private static float since(TestContext ctx, String from, String to) {
-        return (heard(ctx).last(to) - heard(ctx).last(from)) / 20f;
+        return (heard(ctx).last(to) - heard(ctx).last(from)) / 1000f;
     }
 
     private static SoundsHeard heard(TestContext ctx) {
@@ -361,6 +475,13 @@ public class BattleSoundsScenario implements UIScenario {
         Double was = ctx.get(SLIDER);
         if (was != null) {
             ctx.mc().options.getSoundSourceOptionInstance(SoundSource.MUSIC).set(was);
+        }
+    }
+
+    private static void unmuted(TestContext ctx) {
+        Consumer<PlaySoundEvent> muting = ctx.get(MUTING);
+        if (muting != null) {
+            NeoForge.EVENT_BUS.unregister(muting);
         }
     }
 

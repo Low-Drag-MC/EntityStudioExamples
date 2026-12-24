@@ -131,6 +131,8 @@ public final class BattleMusicMpScenario implements MPScenario {
         s.allClients("⭐ both hear the second phase's", b -> b.timeoutMs(20_000)
                 .waitUntil("there it is", ctx -> volume(ctx, ABLAZE) == 1f && volume(ctx, FIGHT) == 0f)
                 .ticks(20)
+                .check("⭐ out of silence: the fight's had died down as it kindled",
+                        ctx -> BattleMusicMpClient.over(ctx, ABLAZE) == 0f)
                 .check("and the burst, once", ctx -> BattleMusicMpClient.count(ctx, "dragon.kindle_burst") == 1));
         s.server("the last blow", sc -> dragon(sc).hurt(level(sc).damageSources().genericKill(), Float.MAX_VALUE));
         s.allClients("⭐ both hear the last of it", b -> b.timeoutMs(30_000)

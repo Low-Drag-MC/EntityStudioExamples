@@ -26,6 +26,10 @@ final class BattleMusicMpClient {
         return ctx.<SoundsHeard>get(HEARD).count(sound);
     }
 
+    static float over(TestContext ctx, String sound) {
+        return ctx.<SoundsHeard>get(HEARD).over(sound);
+    }
+
     static float volume(TestContext ctx, String sound) {
         return ctx.<SoundsHeard>get(HEARD).volume(sound);
     }

@@ -21,6 +21,8 @@ import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.MusicStage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -57,6 +59,10 @@ public final class CinderfallSoundsGameTest {
     private static final String SILENCE = "";
     /** Where the number of channels is in an Ogg Vorbis file: in its first packet, after a page header of one segment. */
     private static final int CHANNELS_AT = 39;
+    /** "OggS", and the least a page's header is long. */
+    private static final int OGG_PAGE = 0x5367674F;
+
+    private static final int PAGE_HEADER = 27;
 
     private CinderfallSoundsGameTest() {}
 
@@ -96,6 +102,33 @@ public final class CinderfallSoundsGameTest {
         helper.succeed();
     }
 
+    /** A piece played once is over when the code says so: what comes after it comes in there. */
+    @GameTest(template = "empty", batch = "cinderfall_sounds")
+    @PrefixGameTestTemplate(false)
+    public static void aPieceIsAsLongAsItSays(GameTestHelper helper) {
+        lasts(helper, CinderfallSounds.MUSIC_ENTRANCE, CinderfallSounds.MUSIC_ENTRANCE_SECONDS);
+        lasts(helper, CinderfallSounds.MUSIC_VICTORY, CinderfallSounds.MUSIC_VICTORY_SECONDS);
+        helper.succeed();
+    }
+
+    private static void lasts(GameTestHelper helper, String sound, float said) {
+        String name = ResourceLocation.parse(sound).getPath();
+        float lasts = seconds(asset("sounds/" + name.replace('.', '/') + ".ogg"));
+        assertTrue(helper, "⭐ " + name + " lasts " + said + " s: " + lasts, Math.abs(lasts - said) < 0.01f);
+    }
+
+    /** Of two whose grounds one stands on. */
+    @GameTest(template = "empty", batch = "cinderfall_sounds")
+    @PrefixGameTestTemplate(false)
+    public static void whoseMusicIsHeard(GameTestHelper helper) {
+        assertTrue(helper, "⭐ the nearer one's", BattleMusicComponent.isHeardOver(true, 10, true, 20)
+                && !BattleMusicComponent.isHeardOver(false, 20, false, 10));
+        assertTrue(helper, "⭐ but the one's that is fighting, however far",
+                BattleMusicComponent.isHeardOver(true, 40, false, 5)
+                        && !BattleMusicComponent.isHeardOver(false, 5, true, 40));
+        helper.succeed();
+    }
+
     /** By name alone does a montage, a cue or a component say what it plays, and a wrong one is only silent. */
     @GameTest(template = "empty", batch = "cinderfall_sounds")
     @PrefixGameTestTemplate(false)
@@ -107,7 +140,7 @@ public final class CinderfallSoundsGameTest {
             if (!name.endsWith(".nbt") && !name.endsWith(".esprefab")) {
                 return;
             }
-            boolean mine = name.contains("dreadmaw") || name.contains("cinderfall_arena");
+            boolean mine = Stream.of("dreadmaw", "cinderfall_arena", "zuijin").anyMatch(name::contains);
             sounds(nbt(path), sound -> {
                 ResourceLocation id = ResourceLocation.tryParse(sound);
                 if (id == null || mine && !id.getNamespace().equals(CinderfallExample.NS)) {
@@ -120,9 +153,10 @@ public final class CinderfallSoundsGameTest {
                 }
             });
         });
-        assertEq(helper, "⭐ all of them there, the dragon's and the arena's all the example's own", List.of(), wrong);
+        assertEq(helper, "⭐ all there, the dragon's, the arena's and the blade's all the example's own", List.of(), wrong);
+        // the bow's and the player's are played by code, which names them by constant
         Set<String> unheard = events.stream()
-                .filter(name -> name.startsWith("dragon.") || name.startsWith("arena.") || name.startsWith("music."))
+                .filter(name -> Stream.of("dragon.", "arena.", "music.", "blade.").anyMatch(name::startsWith))
                 .filter(name -> !played.contains(name))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEq(helper, "⭐ and every one of those played by something", Set.of(), unheard);
@@ -153,6 +187,7 @@ public final class CinderfallSoundsGameTest {
                         return false;
                     }
                     assertEq(helper, "⭐ asleep" + at, CinderfallSounds.MUSIC_LAIR, heard(music));
+                    assertTrue(helper, "⭐ which is no fight yet", !music.stageNow().isFighting());
                     BattleMusicComponent.Ground ground = music.ground();
                     assertTrue(helper, "⭐ heard on its ground" + at, ground.holds(stage.player()));
                     stage.put(ground.radius() + 3, 0);
@@ -185,6 +220,7 @@ public final class CinderfallSoundsGameTest {
                         return false;
                     }
                     assertEq(helper, "⭐ the fight" + at, CinderfallSounds.MUSIC_FIGHT, heard(music));
+                    assertTrue(helper, "⭐ heard over another's", music.stageNow().isFighting());
                     standsStill(stage.dragon());
                     system.cancelAllAbilities(null);
                     stage.dragon().moveTo(stage.middle().x, stage.middle().y, stage.middle().z, stage.yaw(), 0f);
@@ -282,8 +318,22 @@ public final class CinderfallSoundsGameTest {
     }
 
     private static int channels(Path ogg) {
-        try (var in = Files.newInputStream(ogg)) {
-            return in.readNBytes(CHANNELS_AT + 1)[CHANNELS_AT];
+        return bytes(ogg)[CHANNELS_AT];
+    }
+
+    /** Its last page says how many samples there are up to its end. */
+    private static float seconds(Path ogg) {
+        ByteBuffer file = ByteBuffer.wrap(bytes(ogg)).order(ByteOrder.LITTLE_ENDIAN);
+        int page = file.capacity() - PAGE_HEADER;
+        while (file.getInt(page) != OGG_PAGE) {
+            page--;
+        }
+        return file.getLong(page + 6) / (float) file.getInt(CHANNELS_AT + 1);
+    }
+
+    private static byte[] bytes(Path file) {
+        try {
+            return Files.readAllBytes(file);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

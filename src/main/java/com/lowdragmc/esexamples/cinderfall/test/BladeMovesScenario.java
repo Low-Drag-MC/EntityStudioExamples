@@ -48,12 +48,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -120,6 +123,13 @@ public class BladeMovesScenario implements UIScenario {
     private static final String HOLD_SEEN = "zuijin.hold_seen";
     private static final String HOLD_GAP = "zuijin.hold_gap";
     private static final String GAP = "zuijin.gap";
+    private static final String HEARD = "zuijin.heard";
+
+    private static final String CHARGE_HEARD = "blade.charge";
+    private static final String CHARGE_FULL_HEARD = "blade.charge_full";
+    private static final String CHARGE_LOOP_HEARD = "blade.charge_loop";
+    private static final String DRAG_HEARD = "blade.drag_loop";
+    private static final String HURT_HEAVY = "player.hurt_heavy";
 
     private static final KeySpec ATTACK = KeySpec.raw(BladeMoveAssets.ATTACK_KEY);
     private static final KeySpec GUARD = KeySpec.raw(BladeMoveAssets.GUARD_KEY);
@@ -205,6 +215,7 @@ public class BladeMovesScenario implements UIScenario {
             sc.put(EAR, ear);
             placeAll(sc);
         });
+        s.step("listen", ctx -> ctx.put(HEARD, new SoundsHeard()));
         s.step("hold the blade", ctx -> ctx.mc().player.getInventory().selected = BLADE_SLOT);
         // the body's blueprint runs while the body is drawn, and a blow is what the player watched land
         s.step("watch from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
@@ -228,12 +239,23 @@ public class BladeMovesScenario implements UIScenario {
         dash(s);
         whatIsNotTakenIsNotSeen(s);
         walkingThenPutAway(s);
+        s.step("⭐ every sound of the blade heard in all this", ctx -> {
+            Set<String> silent = BuiltInRegistries.SOUND_EVENT.keySet().stream()
+                    .filter(id -> id.getNamespace().equals(CinderfallExample.NS) && id.getPath().startsWith("blade."))
+                    .map(ResourceLocation::getPath)
+                    .collect(Collectors.toCollection(TreeSet::new));
+            silent.removeAll(heard(ctx).ever());
+            ctx.check("⭐ all of them", silent.isEmpty(), Set.of(), silent);
+        });
 
         s.timeoutMs(5_000).waitUntil("⭐ the moves go here", ctx -> !given(ctx.mc().player));
         s.timeoutMs(5_000).waitUntilServer("⭐ and there, the stamina staying with the blade still carried",
                 sc -> !given(sc.player()) && AbilitySystems.of(sc.player()).attributes().has(AttributeSets.STAMINA));
 
         s.teardown("keys", ctx -> {
+            if (heard(ctx) != null) {
+                heard(ctx).close();
+            }
             ClientKeys.clearOverrides();
             Minecraft.getInstance().options.keyUp.setDown(false);
             Minecraft.getInstance().options.keyRight.setDown(false);
@@ -277,6 +299,7 @@ public class BladeMovesScenario implements UIScenario {
         s.step("walk left", ctx -> ctx.mc().options.keyLeft.setDown(true));
         s.timeoutMs(3_000).waitUntil("⭐ walking, the blade's tip lays its trail", ctx -> laying(ctx)
                 && FxSeen.playingOn(me(ctx), HeldWeapons.MOUNT, TRAIL) == 1);
+        s.timeoutMs(2_000).waitUntil("⭐ heard scraping", ctx -> heard(ctx).volume(DRAG_HEARD) > 0f);
         s.step("from here", ctx -> {
             ctx.put(FROM_TICK, me(ctx).tickCount);
             ctx.put(LAID, trailPlayer(ctx).fxInstance());
@@ -318,6 +341,12 @@ public class BladeMovesScenario implements UIScenario {
             ctx.log("the trail stopped " + (me(ctx).tickCount - ctx.<Integer>get(FROM_TICK)) + " ticks into the jump");
             return !me(ctx).onGround();
         });
+        s.timeoutMs(1_000).waitUntil("⭐ nor heard there", ctx -> {
+            if (me(ctx).onGround()) {
+                throw new AssertionError("landed, still scraping");
+            }
+            return heard(ctx).volume(DRAG_HEARD) == 0f;
+        });
         s.step("no more jumps", ctx -> ctx.mc().options.keyJump.setDown(false));
         s.timeoutMs(3_000).waitUntil("⭐ landed, walking on, laid again", ctx -> me(ctx).onGround() && laying(ctx)
                 && trailPlayer(ctx).fxInstance() != null && trailPlayer(ctx).fxInstance() != ctx.get(LAID));
@@ -325,6 +354,7 @@ public class BladeMovesScenario implements UIScenario {
         s.timeoutMs(3_000).waitUntil("⭐ the trail goes with it",
                 ctx -> FxSeen.playingOn(me(ctx), HeldWeapons.MOUNT, TRAIL) == 0);
         s.check("and the ink", ctx -> FxSeen.playingOn(me(ctx), HeldWeapons.MOUNT, INK) == 0);
+        s.timeoutMs(1_000).waitUntil("⭐ and its sound", ctx -> heard(ctx).volume(DRAG_HEARD) == 0f);
         s.step("stop", ctx -> ctx.mc().options.keyLeft.setDown(false));
     }
 
@@ -677,6 +707,7 @@ public class BladeMovesScenario implements UIScenario {
         s.server("back at the start", BladeMovesScenario::placeAll);
         s.server("no blows yet", sc -> sc.<List<Float>>get(BLOWS).clear());
         s.step("hold the left button", ctx -> {
+            heard(ctx).clear();
             ctx.put(FX, new FxSeen());
             ctx.put(LAST, 0f);
             ClientKeys.hold(ATTACK, 1f);
@@ -712,6 +743,13 @@ public class BladeMovesScenario implements UIScenario {
                     + ctx.get(FX));
             return last >= 78 && gap <= 2;
         });
+        s.check("⭐ heard rising once, full once, and held on since", ctx -> {
+            SoundsHeard heard = heard(ctx);
+            return heard.count(CHARGE_HEARD) == 1
+                    && heard.count(CHARGE_FULL_HEARD) == 1
+                    && heard.volume(CHARGE_HEARD) == 0f
+                    && heard.volume(CHARGE_LOOP_HEARD) == 1f;
+        });
         s.step("let go", ctx -> {
             ClientKeys.hold(ATTACK, 0f);
             ctx.put(FROM_TICK, me(ctx).tickCount);
@@ -719,6 +757,8 @@ public class BladeMovesScenario implements UIScenario {
         s.timeoutMs(3_000).waitUntil("⭐ the full drop", ctx -> look(ctx)
                 && BladeMoves.montage(BladeMoves.FULL_DROP).equals(ref(me(ctx))));
         s.check("⭐ at once", ctx -> me(ctx).tickCount - ctx.<Integer>get(FROM_TICK) <= 1);
+        s.timeoutMs(1_000).waitUntil("⭐ what was held no longer heard",
+                ctx -> heard(ctx).volume(CHARGE_LOOP_HEARD) == 0f);
         s.timeoutMs(3_000).waitUntilServer("its blow on the body in front",
                 sc -> sc.<List<Float>>get(BLOWS).size() >= 2);
         s.server("the body in front put on the crack, as the blade lands", sc -> {
@@ -856,6 +896,8 @@ public class BladeMovesScenario implements UIScenario {
                 && position(me(ctx)) >= 0.2f);
         s.step("hold the right button too", ctx -> ClientKeys.hold(GUARD, 1f));
         guardCut(s, "⭐ the guard cut the charge");
+        s.timeoutMs(1_000).waitUntil("⭐ and what is heard of it",
+                ctx -> heard(ctx).volume(CHARGE_HEARD) == 0f);
         s.step("let go of both", ctx -> {
             ClientKeys.hold(ATTACK, 0f);
             ClientKeys.hold(GUARD, 0f);
@@ -1050,8 +1092,10 @@ public class BladeMovesScenario implements UIScenario {
         startFacingSouth(s);
 
         watch(s);
+        s.step("listen", ctx -> heard(ctx).clear());
         s.server("bitten", BladeMovesScenario::bite);
         wounds(s, "⭐ the wound seen", 1);
+        s.check("⭐ and heard, half of what the player has", ctx -> heard(ctx).count(HURT_HEAVY) == 1);
 
         watch(s);
         s.step("hold the right button", ctx -> ClientKeys.hold(GUARD, 1f));
@@ -1072,6 +1116,7 @@ public class BladeMovesScenario implements UIScenario {
         watch(s);
         s.server("bitten", BladeMovesScenario::bite);
         wounds(s, "⭐ blocked, a fifth of it taken: the wound seen", 1);
+        s.check("⭐ not heard as a heavy one, nor was the one parried", ctx -> heard(ctx).count(HURT_HEAVY) == 1);
         s.check("and the block", ctx -> ctx.<FxSeen>get(FX).onWielder(BladeMoves.BLOCKED_CUE) == 1);
         s.step("let go", ctx -> ClientKeys.hold(GUARD, 0f));
         guardOver(s);
@@ -1126,6 +1171,10 @@ public class BladeMovesScenario implements UIScenario {
     }
 
     // ---- the pieces
+
+    private static SoundsHeard heard(TestContext ctx) {
+        return ctx.get(HEARD);
+    }
 
     /** The player back at the start, at rest and looking south; the body in front of them where it stands. */
     private static void placeAll(ServerContext sc) {
