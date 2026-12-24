@@ -26,6 +26,7 @@ public final class CinderfallTypes {
     public static ESComponentType ablaze;
     public static ESComponentType court;
     public static ESComponentType burnsAway;
+    public static ESComponentType fighter;
     public static ESComponentType stamina;
 
     private CinderfallTypes() {}
@@ -55,6 +56,8 @@ public final class CinderfallTypes {
                 ESComponentType.of(CourtComponent.TYPE, CourtComponent::new).category(BEAST_CATEGORY));
         burnsAway = ESComponents.register(
                 ESComponentType.of(BurnsAwayComponent.TYPE, BurnsAwayComponent::new).category(BEAST_CATEGORY));
+        fighter = ESComponents.register(
+                ESComponentType.of(FighterComponent.TYPE, FighterComponent::new).category(WEAPON_CATEGORY));
         stamina = ESComponents.register(
                 ESComponentType.of(StaminaComponent.TYPE, StaminaComponent::new).category(WEAPON_CATEGORY));
         Objects.requireNonNull(OnTheWingNotify.TYPE);

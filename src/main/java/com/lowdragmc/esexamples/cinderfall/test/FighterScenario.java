@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
+import com.lowdragmc.esexamples.cinderfall.FighterComponent;
 import com.lowdragmc.esexamples.cinderfall.Fighters;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.Stamina;
@@ -26,6 +27,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -43,6 +45,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import org.jetbrains.annotations.Nullable;
@@ -67,6 +71,8 @@ public class FighterScenario implements UIScenario {
     private static final String HEARD = "fighter.heard";
     private static final String RAN = "fighter.ran";
     private static final String WATCH = "fighter.watch";
+    private static final String HEARTS = "fighter.hearts";
+    private static final String HEARTS_WATCH = "fighter.hearts_watch";
     private static final String TOGGLE = "fighter.toggle";
 
     private static final KeySpec ATTACK = KeySpec.raw(BladeMoveAssets.ATTACK_KEY);
@@ -126,7 +132,9 @@ public class FighterScenario implements UIScenario {
                 && ESEntityRuntime.instance(ctx.mc().player, HeldWeapons.MOUNT) != null
                 && stamina(ctx) == Stamina.MAX);
         s.timeoutMs(5_000).waitUntil("⭐ its bars on the screen", ctx -> hud(ctx).isWidgetVisible());
+        s.step("look for Minecraft's hearts", FighterScenario::watchTheHearts);
         s.ticks(20);
+        s.check("⭐ not drawn", ctx -> ctx.<Integer>get(HEARTS) == 0);
         s.screenshot("full");
 
         s.step("look on while it runs", FighterScenario::watchTheSprint);
@@ -176,7 +184,9 @@ public class FighterScenario implements UIScenario {
         hurtAndArmoured(s);
 
         s.server("the blade given away", sc -> sc.player().getInventory().setItem(BLADE_SLOT, ItemStack.EMPTY));
-        s.timeoutMs(5_000).waitUntil("⭐ the fighter gone, with its bars", ctx -> fighter(ctx) == null);
+        s.timeoutMs(FighterComponent.LINGER_TICKS * 50 + 5_000)
+                .waitUntil("⭐ the fighter gone, with its bars", ctx -> fighter(ctx) == null);
+        s.timeoutMs(2_000).waitUntil("⭐ Minecraft's hearts back", ctx -> ctx.<Integer>get(HEARTS) > 0);
         s.timeoutMs(5_000).waitUntilServer("⭐ and its stamina there", sc -> !AbilitySystems.of(sc.player()).attributes()
                 .has(AttributeSets.STAMINA));
         s.ticks(5);
@@ -196,9 +206,11 @@ public class FighterScenario implements UIScenario {
             options.keySprint.setDown(false);
             options.keyUp.setDown(false);
             ClientKeys.clearOverrides();
-            Object watch = ctx.get(WATCH);
-            if (watch != null) {
-                NeoForge.EVENT_BUS.unregister(watch);
+            for (String listener : List.of(WATCH, HEARTS_WATCH)) {
+                Object watch = ctx.get(listener);
+                if (watch != null) {
+                    NeoForge.EVENT_BUS.unregister(watch);
+                }
             }
             SoundsHeard heard = ctx.get(HEARD);
             if (heard != null) {
@@ -297,6 +309,18 @@ public class FighterScenario implements UIScenario {
         };
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, PlayerTickEvent.Post.class, watch);
         ctx.put(WATCH, watch);
+    }
+
+    /** Counts the frames Minecraft's own hearts are drawn in. */
+    private static void watchTheHearts(TestContext ctx) {
+        ctx.put(HEARTS, 0);
+        Consumer<RenderGuiLayerEvent.Post> watch = event -> {
+            if (event.getName().equals(VanillaGuiLayers.PLAYER_HEALTH)) {
+                ctx.put(HEARTS, ctx.<Integer>get(HEARTS) + 1);
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, RenderGuiLayerEvent.Post.class, watch);
+        ctx.put(HEARTS_WATCH, watch);
     }
 
     private static SoundsHeard heard(TestContext ctx) {

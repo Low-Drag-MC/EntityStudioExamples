@@ -11,7 +11,7 @@ import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 /**
- * No sprint for a player while it is exhausted ({@link Stamina#EXHAUSTED}). Minecraft starts one inside the player's own
+ * No running for a player while it is exhausted ({@link Stamina#EXHAUSTED}). Minecraft starts it inside the player's own
  * movement, from the sprint key held or the forward key tapped twice, and asks nobody: so the key reads as up for as
  * long as that movement is worked out, and is as it was right after, with nothing to press again once the body has
  * recovered. A sprint the forward key started all the same ends the same tick, before the server is told of it.
@@ -25,7 +25,7 @@ final class WindedSprint {
 
     static void register(IEventBus bus) {
         bus.addListener(MovementInputUpdateEvent.class, event -> {
-            if (event.getEntity() instanceof LocalPlayer player && isExhausted(player)) {
+            if (event.getEntity() instanceof LocalPlayer player && mayNotRun(player)) {
                 player.setSprinting(false);
                 lift(true);
             }
@@ -35,7 +35,7 @@ final class WindedSprint {
                 return;
             }
             lift(false);
-            if (player.isSprinting() && isExhausted(player)) {
+            if (player.isSprinting() && mayNotRun(player)) {
                 player.setSprinting(false);
             }
         });
@@ -51,8 +51,8 @@ final class WindedSprint {
         lifted = up;
     }
 
-    private static boolean isExhausted(LocalPlayer player) {
+    private static boolean mayNotRun(LocalPlayer player) {
         AbilitySystemComponent system = AbilitySystems.of(player);
-        return system != null && system.hasTag(Stamina.EXHAUSTED);
+        return system != null && system.hasTag(Stamina.EXHAUSTED) && Stamina.isOnFoot(player);
     }
 }

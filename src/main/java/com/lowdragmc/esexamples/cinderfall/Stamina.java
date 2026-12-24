@@ -71,16 +71,20 @@ public final class Stamina {
             return;
         }
         registered = true;
-        VanillaStates.register(RUNNING, Stamina::runs);
+        VanillaStates.register(
+                RUNNING, body -> body instanceof Player && body.isSprinting() && isOnFoot(body));
         VanillaStates.register(BOUNDLESS, body -> body instanceof Player player && player.getAbilities().instabuild);
     }
 
-    private static boolean runs(LivingEntity body) {
-        return body instanceof Player player
-                && player.isSprinting()
-                && !player.isPassenger()
-                && !player.isSwimming()
-                && !player.isFallFlying()
-                && !player.getAbilities().flying;
+    /**
+     * Whether a sprint of {@code body}'s is a run: what costs stamina, and what there is none of for an exhausted body.
+     * Riding, gliding, flying and swimming are not; under water a sprint is how swimming starts.
+     */
+    public static boolean isOnFoot(LivingEntity body) {
+        return !body.isPassenger()
+                && !body.isSwimming()
+                && !body.isUnderWater()
+                && !body.isFallFlying()
+                && !(body instanceof Player player && player.getAbilities().flying);
     }
 }

@@ -28,6 +28,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDLayer;
 import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.esexamples.cinderfall.FighterComponent;
 import com.lowdragmc.esexamples.cinderfall.Fighters;
 import com.lowdragmc.esexamples.cinderfall.Stamina;
 import com.lowdragmc.esexamples.cinderfall.StaminaComponent;
@@ -129,6 +130,7 @@ public final class FighterAssets {
         grant.setAbilitySetRefs(List.of(grants));
         root.addComponent(grant);
         root.addComponent(new StaminaComponent());
+        root.addComponent(new FighterComponent());
 
         // under Minecraft's own, whose armour and air then stand over its rows
         HUDComponent hud = new HUDComponent();

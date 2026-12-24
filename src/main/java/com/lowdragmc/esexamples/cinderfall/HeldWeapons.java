@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import java.util.List;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
@@ -62,7 +63,9 @@ public final class HeldWeapons {
 
     static void register(IEventBus bus) {
         // one is drawn in the middle of things: what it plays is loaded as the world is entered, not then
-        List<ResourceLocation> prefabs = WEAPONS.stream().map(Weapon::prefab).toList();
+        List<ResourceLocation> prefabs = Stream.concat(
+                        WEAPONS.stream().map(Weapon::prefab), Stream.of(Fighters.FIGHTER))
+                .toList();
         ESPreload.client().keepPreloaded(prefabs);
         ESPreload.server().keepPreloaded(prefabs);
         bus.addListener(LivingEquipmentChangeEvent.class, event -> {
@@ -87,7 +90,6 @@ public final class HeldWeapons {
                 sync(player);
             }
         });
-        Fighters.watch(player);
         sync(player);
     }
 
@@ -96,16 +98,20 @@ public final class HeldWeapons {
         if (player.level().isClientSide()) {
             return;
         }
-        Fighters.sync(player);
         IESEntity body = IESEntity.of(player);
+        boolean builtIn = wearsTheBuiltInPlayer(body);
+        if (!builtIn) {
+            Fighters.takeOff(body);
+        }
         ESMount worn = body.esMount(MOUNT);
-        Weapon wanted = wearsTheBuiltInPlayer(body) ? weaponFor(player.getMainHandItem()) : null;
+        Weapon wanted = builtIn ? weaponFor(player.getMainHandItem()) : null;
         if (wanted == null) {
             if (worn != null && isWeapon(worn.prefab())) {
                 body.removeESMount(MOUNT);
             }
             return;
         }
+        Fighters.putOn(body);
         if (worn == null || !worn.prefab().equals(wanted.prefab())) {
             body.addESMount(new ESMount(MOUNT, wanted.prefab(), ESMountFlags.ADDITIVE));
         }
@@ -126,7 +132,7 @@ public final class HeldWeapons {
         return weaponFor(held) != null;
     }
 
-    static boolean wearsTheBuiltInPlayer(IESEntity body) {
+    private static boolean wearsTheBuiltInPlayer(IESEntity body) {
         ESMount worn = body.esMount(ESMount.BODY);
         return worn != null && worn.prefab().equals(PlayerPrefab.ID);
     }

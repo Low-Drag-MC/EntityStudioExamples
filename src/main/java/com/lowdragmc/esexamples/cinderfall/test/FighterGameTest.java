@@ -4,6 +4,7 @@ import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
@@ -17,6 +18,7 @@ import com.lowdragmc.esexamples.ESExamples;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.CinderfallTypes;
+import com.lowdragmc.esexamples.cinderfall.FighterComponent;
 import com.lowdragmc.esexamples.cinderfall.Fighters;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.Stamina;
@@ -52,7 +54,10 @@ public final class FighterGameTest {
 
     private FighterGameTest() {}
 
-    /** Carried in the hotbar or the off hand, in the hand or not: worn. Anywhere else, or on another body: not. */
+    /**
+     * Worn from the first weapon drawn, until none has been on the player for a while: put aside, in the backpack or
+     * held by the mouse it stays, and gone for a moment it stays too. Not on another body.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void wornWhileAWeaponIsCarried(GameTestHelper helper) {
@@ -63,23 +68,36 @@ public final class FighterGameTest {
 
             inventory.setItem(BLADE_SLOT, blade());
             tick(player, 1);
-            assertTrue(helper, "⭐ carried in the hotbar, not in the hand: worn", worn(player));
-            assertTrue(helper, "the blade itself is not", IESEntity.of(player).esMount(HeldWeapons.MOUNT) == null);
-            tick(player, 1);
+            assertTrue(helper, "in the hotbar, never drawn: not worn", !worn(player));
+            inventory.selected = BLADE_SLOT;
+            tick(player, 2);
+            assertTrue(helper, "⭐ drawn: worn", worn(player));
             assertEq(helper, "⭐ stamina with it, full", Stamina.MAX, stamina(player), 1e-4);
 
+            int past = FighterComponent.LINGER_TICKS + 20;
+            inventory.selected = 0;
+            tick(player, past);
+            assertTrue(helper, "the blade itself put away", IESEntity.of(player).esMount(HeldWeapons.MOUNT) == null);
+            assertTrue(helper, "⭐ in the hotbar: worn still", worn(player));
             inventory.setItem(BLADE_SLOT, ItemStack.EMPTY);
             inventory.setItem(BACKPACK_SLOT, blade());
-            tick(player, 1);
-            assertTrue(helper, "⭐ in the backpack: taken off", !worn(player));
-            tick(player, 1);
+            tick(player, past);
+            assertTrue(helper, "⭐ in the backpack: worn still", worn(player));
+            inventory.setItem(BACKPACK_SLOT, ItemStack.EMPTY);
+            player.containerMenu.setCarried(blade());
+            tick(player, past);
+            assertTrue(helper, "⭐ held by the mouse: worn still", worn(player));
+
+            player.containerMenu.setCarried(ItemStack.EMPTY);
+            tick(player, FighterComponent.LINGER_TICKS - 20);
+            assertTrue(helper, "⭐ gone, for less than it lingers: worn still", worn(player));
+            tick(player, 40);
+            assertTrue(helper, "⭐ gone for longer: taken off", !worn(player));
             assertTrue(helper, "⭐ the stamina with it", !system(player).attributes().has(AttributeSets.STAMINA));
 
-            inventory.setItem(BACKPACK_SLOT, ItemStack.EMPTY);
-            player.setItemInHand(InteractionHand.OFF_HAND, blade());
+            player.setItemInHand(InteractionHand.MAIN_HAND, blade());
             tick(player, 1);
-            assertTrue(helper, "⭐ in the off hand: worn", worn(player));
-
+            assertTrue(helper, "worn again", worn(player));
             IESEntity.of(player).removeESMount(ESMount.BODY);
             tick(player, 1);
             assertTrue(helper, "⭐ the built-in player taken off: not worn", !worn(player));
@@ -89,7 +107,7 @@ public final class FighterGameTest {
         });
     }
 
-    /** Stamina spent with the blade in the hand is still spent with it put aside in the hotbar. */
+    /** Stamina spent with the blade in the hand is still spent with it put aside, or thrown and picked up again. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void staminaKeepsWhileTheHandChanges(GameTestHelper helper) {
@@ -106,6 +124,14 @@ public final class FighterGameTest {
             tick(player, 1);
             assertTrue(helper, "⭐ the stamina as it was, back by a few ticks of rest: " + stamina(player),
                     stamina(player) >= 40f && stamina(player) < 40f + Stamina.REGEN * 0.25f + 0.1f);
+
+            player.getInventory().setItem(BLADE_SLOT, ItemStack.EMPTY);
+            system(player).attributes().setBase(AttributeSets.STAMINA, 0f);
+            tick(player, 45);
+            player.getInventory().setItem(BLADE_SLOT, blade());
+            tick(player, 1);
+            assertTrue(helper, "⭐ thrown and picked up, not full: " + stamina(player),
+                    stamina(player) < 0.6f * Stamina.MAX);
         });
     }
 
@@ -120,14 +146,18 @@ public final class FighterGameTest {
             float spent = Stamina.MAX - stamina(player);
             assertTrue(helper, "⭐ two seconds of running cost " + spent + ", twice " + Stamina.RUN_COST,
                     Math.abs(spent - 2f * Stamina.RUN_COST) <= Stamina.RUN_COST * Stamina.RUN_PERIOD + 0.01f);
+            system(player).attributes().setBase(AttributeSets.STAMINA, 30f);
             player.setSprinting(false);
+            tick(player, 1);
             float before = stamina(player);
-            tick(player, 21);
+            tick(player, (int) (Stamina.REGEN_DELAY * 20f) - 2);
+            assertEq(helper, "⭐ standing, nothing back at first, as after a dodge", before, stamina(player), 1e-3);
+            tick(player, 24);
             float back = stamina(player) - before;
-            assertTrue(helper, "⭐ standing, " + back + " back in a second, about " + Stamina.REGEN,
-                    back > 0.7f * Stamina.REGEN || stamina(player) == Stamina.MAX);
+            assertTrue(helper, "⭐ then " + back + " back in about a second, at " + Stamina.REGEN,
+                    back > 0.7f * Stamina.REGEN && back < 1.3f * Stamina.REGEN);
 
-            tick(player, 40);
+            tick(player, 60);
             assertEq(helper, "full again", Stamina.MAX, stamina(player), 1e-3);
             Pig mount = helper.spawn(EntityType.PIG, 2, 2, 2);
             player.startRiding(mount, true);
@@ -179,6 +209,10 @@ public final class FighterGameTest {
             float delay = Stamina.REGEN_DELAY + Stamina.EXHAUSTED_DELAY;
             assertTrue(helper, "⭐ nothing back for " + seconds + " s, " + delay + " and up to a quarter more",
                     seconds >= delay - 0.051f && seconds <= delay + 0.351f);
+            float had0 = stamina(player);
+            system.attributes().setBase(AttributeSets.STAMINA, Stamina.RECOVERED - 0.5f);
+            assertTrue(helper, "⭐ no dodge though it could be paid for", system.whyNotActivate(dodge) != null);
+            system.attributes().setBase(AttributeSets.STAMINA, had0);
             while (system.hasTag(Stamina.EXHAUSTED) && waited++ < 120) {
                 float had = stamina(player);
                 assertTrue(helper, "⭐ still exhausted with " + had, had < Stamina.RECOVERED + 7.01f);
@@ -193,17 +227,38 @@ public final class FighterGameTest {
         });
     }
 
-    /** The weapon thrown away while exhausted, the exhaustion goes with it. */
+    /** Exhausted, a body does not run; what else Minecraft calls a sprint is left to it, riding for one. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void exhaustedOnlyRunningIsBarred(GameTestHelper helper) {
+        with(helper, player -> {
+            fighter(player);
+            spendAll(player);
+            Pig mount = helper.spawn(EntityType.PIG, 2, 2, 2);
+            player.startRiding(mount, true);
+            tick(player, 1);
+            player.setSprinting(true);
+            tick(player, 2);
+            assertTrue(helper, "exhausted", system(player).hasTag(Stamina.EXHAUSTED));
+            assertTrue(helper, "⭐ carried by something: left as it is", player.isSprinting());
+            player.stopRiding();
+            tick(player, 1);
+            assertTrue(helper, "⭐ on its feet: stopped", !player.isSprinting());
+            mount.discard();
+        });
+    }
+
+    /** The fighter taken off an exhausted body, the exhaustion goes with it. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void exhaustionGoesWithTheFighter(GameTestHelper helper) {
         with(helper, player -> {
             fighter(player);
             AbilitySystemComponent system = system(player);
-            system.attributes().setBase(AttributeSets.STAMINA, 0f);
+            spendAll(player);
             tick(player, 1);
             assertTrue(helper, "exhausted", system.hasTag(Stamina.EXHAUSTED));
-            player.getInventory().setItem(BLADE_SLOT, ItemStack.EMPTY);
+            IESEntity.of(player).removeESMount(Fighters.MOUNT);
             tick(player, 2);
             assertTrue(helper, "taken off", !worn(player));
             assertTrue(helper, "⭐ no longer exhausted", !system.hasTag(Stamina.EXHAUSTED));
@@ -238,10 +293,19 @@ public final class FighterGameTest {
         return new ItemStack(CinderfallItems.ZUIJIN.get());
     }
 
-    /** The blade carried in the hotbar and the fighter running. */
+    /** The fighter worn, the blade drawn once and put aside in the hotbar. */
     private static void fighter(ServerPlayer player) {
         player.getInventory().setItem(BLADE_SLOT, blade());
-        tick(player, 3);
+        player.getInventory().selected = BLADE_SLOT;
+        tick(player, 2);
+        player.getInventory().selected = 0;
+        tick(player, 2);
+    }
+
+    /** All of it gone, held back as by a cost: none comes back before the body has been looked at. */
+    private static void spendAll(ServerPlayer player) {
+        system(player).applyEffectToSelf(GameplayEffects.def(StandardEffects.STAMINA_REGEN_PAUSE));
+        system(player).attributes().setBase(AttributeSets.STAMINA, 0f);
     }
 
     /** As the level would: the player, its inventory looked at, then the trees it wears. */

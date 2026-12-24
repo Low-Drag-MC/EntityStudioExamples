@@ -122,8 +122,8 @@ public final class BladeMovesGameTest {
             List.of(BladeMoves.MOVES, BladeMoves.GUARD, BladeMoves.GUARD_HIT, BladeMoves.DODGE, BladeMoves.DRAW);
 
     /**
-     * Held, the blade gives the player its five moves and its keys, the stamina they spend beside it ({@link Fighters});
-     * given away, all of that is taken back.
+     * Held, the blade gives the player its five moves and its keys, the stamina they spend beside it ({@link Fighters},
+     * which outlasts it); given away, its moves are taken back.
      */
     @GameTest(template = "empty", batch = "zuijin_grants")
     @PrefixGameTestTemplate(false)
@@ -146,7 +146,6 @@ public final class BladeMovesGameTest {
         for (String move : ALL_MOVES) {
             assertTrue(helper, "⭐ put away: " + move + " taken back", system.abilityNamed(move) == null);
         }
-        assertTrue(helper, "⭐ no stamina left on the body", !system.attributes().has(AttributeSets.STAMINA));
         leave(helper, player);
         helper.succeed();
     }

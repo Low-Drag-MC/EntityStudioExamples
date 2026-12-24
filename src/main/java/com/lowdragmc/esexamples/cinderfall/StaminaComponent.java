@@ -3,21 +3,25 @@ package com.lowdragmc.esexamples.cinderfall;
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import net.minecraft.Util;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What a body does with its stamina run out ({@link Stamina}). On the server it is exhausted as the last of it goes, no
- * longer runs, and is itself again once enough is back. On the client of the player whose body it is, a dodge it cannot
+ * What a body does with its stamina that no effect can do for it ({@link Stamina}). On the server it is exhausted as the
+ * last of it goes, no longer runs, and is itself again once enough is back; and as it stops running, what it spent holds
+ * the stamina back as any spending does. On the client of the player whose body it is, a dodge it cannot
  * pay for and the moment it is exhausted are heard, and kept for the HUD to show ({@link #sinceRefused}).
  */
 public class StaminaComponent extends ESComponent {
@@ -36,6 +40,7 @@ public class StaminaComponent extends ESComponent {
     private transient Subscription refusals;
 
     private transient boolean exhausted;
+    private transient boolean ran;
     /** When the last dodge was refused on the player's own client, milliseconds; -1 for none yet. */
     private transient long refusedAt = -1L;
 
@@ -49,9 +54,9 @@ public class StaminaComponent extends ESComponent {
         return bodyHas(Stamina.EXHAUSTED);
     }
 
-    /** Whether its body is running now, on either side. */
+    /** Whether its body is running now and pays for it, on either side: in the middle of a move it does not. */
     public boolean isRunning() {
-        return bodyHas(Stamina.RUNNING);
+        return bodyHas(Stamina.RUNNING) && !bodyHas(EsGameplayTags.STATE_ACTING);
     }
 
     private boolean bodyHas(GameplayTag tag) {
@@ -68,6 +73,7 @@ public class StaminaComponent extends ESComponent {
     public void onDisable() {
         listenTo(null);
         exhausted = false;
+        ran = false;
         refusedAt = -1L;
         AbilitySystemComponent system = AbilitySystems.of(hostEntity());
         // a body going takes its effects with it
@@ -95,6 +101,11 @@ public class StaminaComponent extends ESComponent {
         if (!system.attributes().has(AttributeSets.STAMINA)) {
             return;
         }
+        boolean runs = isRunning() && !system.hasTag(Stamina.BOUNDLESS);
+        if (ran && !runs) {
+            system.applyEffectToSelf(GameplayEffects.def(StandardEffects.STAMINA_REGEN_PAUSE));
+        }
+        ran = runs;
         float stamina = system.attributes().current(AttributeSets.STAMINA);
         if (!system.hasTag(Stamina.EXHAUSTED)) {
             EffectDef exhaustion = stamina > 0f ? null : assets().get(ESAssetKinds.EFFECT, Stamina.EXHAUSTION);
@@ -107,7 +118,7 @@ public class StaminaComponent extends ESComponent {
             return;
         }
         // its client stops by itself once it hears of it; until then, and should it ask again
-        if (body.isSprinting()) {
+        if (body.isSprinting() && body instanceof LivingEntity living && Stamina.isOnFoot(living)) {
             body.setSprinting(false);
         }
     }
