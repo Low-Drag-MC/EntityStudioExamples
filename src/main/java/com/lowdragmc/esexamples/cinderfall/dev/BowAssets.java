@@ -243,14 +243,11 @@ public final class BowAssets {
         }
         // no arrow on the string until one is nocked
         named(rig, StarBowComponent.NOCKED_MESH).setVisible(false);
+        ESObject drawn = new ESObject(StarBowComponent.DRAW_SOUND);
+        drawn.addComponent(sound(BowSounds.DRAW, false));
+        root.addChild(drawn);
         ESObject hum = new ESObject(StarBowComponent.HOLD_SOUND);
-        AudioComponent held = new AudioComponent();
-        held.sound = BowSounds.HOLD;
-        held.category = SoundSource.PLAYERS;
-        held.volume = 0.5f;
-        held.looping = true;
-        held.autoPlay = false;
-        hum.addComponent(held);
+        hum.addComponent(sound(BowSounds.HOLD, true));
         root.addChild(hum);
         ESObject wake = fx(StarBowComponent.PHASE_WAKE, "hunt/wake", true, false);
         wake.transform().setLocalPosition(new Vector3f(0f, 1f, 0f), false);
@@ -301,11 +298,22 @@ public final class BowAssets {
         return root;
     }
 
-    /** An arrow in flight: the model and each kind's trail under the object that flies. */
+    /** A sound that waits to be played, among the players'. */
+    private static AudioComponent sound(String id, boolean looping) {
+        AudioComponent sound = new AudioComponent();
+        sound.sound = id;
+        sound.category = SoundSource.PLAYERS;
+        sound.looping = looping;
+        sound.autoPlay = false;
+        return sound;
+    }
+
+    /** An arrow in flight: the model and each kind's trail under the object that flies, and its sound on it. */
     private static ESObject arrow(SourceModel source) {
         ESObject root = new ESObject("xingqi_arrow");
         root.addComponent(new StarArrowComponent());
         ESObject flying = new ESObject(StarArrowComponent.FLYING);
+        flying.addComponent(sound(BowSounds.FLY, false));
         root.addChild(flying);
         ESObject model = PrefabBuilder.instantiate(flying, source);
         if (model == null) {

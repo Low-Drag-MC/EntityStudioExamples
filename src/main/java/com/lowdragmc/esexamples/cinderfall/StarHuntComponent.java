@@ -310,7 +310,7 @@ public class StarHuntComponent extends ESComponent {
                 place(child(LEAD), fork, ahead);
                 stop(child(LEAD));
                 BowFx.play(owner(), BowMoves.fx("hunt/split"), fork, new Quaternionf());
-                BowFx.sound(level, fork, BowSounds.HUNT_SPLIT, 1f);
+                BowFx.sound(level, fork, BowSounds.HUNT_SPLIT);
             }
         }
         float since = time - TO_THE_FORK;

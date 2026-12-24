@@ -60,8 +60,8 @@ public final class BowFx {
         BowView.felt(at, shake, full, none);
     }
 
-    /** A sound at a place, a little higher or lower each time. */
-    public static void sound(@Nullable Level level, Vec3 at, String sound, float volume) {
+    /** A sound at a place, a little higher or lower each time; how far it carries is its own to say. */
+    public static void sound(@Nullable Level level, Vec3 at, String sound) {
         if (level != null) {
             level.playLocalSound(
                     at.x,
@@ -69,7 +69,7 @@ public final class BowFx {
                     at.z,
                     SoundEvent.createVariableRangeEvent(ResourceLocation.parse(sound)),
                     SoundSource.PLAYERS,
-                    volume,
+                    1f,
                     0.95f + level.random.nextFloat() * 0.1f,
                     false);
         }

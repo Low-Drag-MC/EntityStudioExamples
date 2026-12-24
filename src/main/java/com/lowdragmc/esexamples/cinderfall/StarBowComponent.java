@@ -1,5 +1,6 @@
 package com.lowdragmc.esexamples.cinderfall;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.util.Subscription;
@@ -22,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -73,6 +75,7 @@ public class StarBowComponent extends ESComponent {
     public static final String CAMERA_BOOM = "camera_boom";
 
     /** Heard while the bow is held drawn in full. */
+    public static final String DRAW_SOUND = "draw_sound";
     public static final String HOLD_SOUND = "hold_sound";
     /** Follows the body it is worn on, through a perfect dodge. */
     public static final String PHASE_WAKE = "phase_wake";
@@ -106,7 +109,7 @@ public class StarBowComponent extends ESComponent {
     /** How quickly the trunk is let follow the crosshair from near to far: a share a second. */
     private static final float DISTANCE_RATE = 14f;
 
-    /** Something seen on the bow while the wielder's body plays {@code montage}, between two of its seconds. */
+    /** Something seen or heard of the bow while the wielder's body plays {@code montage}, between two of its seconds. */
     private record Shown(String object, String montage, float from, float until) {}
 
     private static final float ON = Float.MAX_VALUE;
@@ -115,7 +118,10 @@ public class StarBowComponent extends ESComponent {
 
     private static final float HUNT_SHRINKS = 0.68f;
 
-    /** What is seen when. The arrow on the string is an object like the rest. */
+    /**
+     * What is seen and heard when. The arrow on the string is an object like the rest; the draw's sound is one rather
+     * than the montage's for the string to fall silent as it is let go.
+     */
     private static final List<Shown> SHOWN = List.of(
             new Shown(NOCKS[0], BowMoves.QUICK_MONTAGES[0], 0f, BowMoves.QUICK_LOOSES),
             new Shown(NOCKS[1], BowMoves.QUICK_MONTAGES[1], 0f, BowMoves.QUICK_LOOSES),
@@ -126,6 +132,11 @@ public class StarBowComponent extends ESComponent {
             new Shown(NOCKED_MESH, BowMoves.DRAW_MONTAGE, 0f, ON),
             new Shown(DRAW, BowMoves.DRAW_MONTAGE, 0f, BowMoves.DRAW_LASTS),
             new Shown(HOLD, BowMoves.DRAW_MONTAGE, BowMoves.DRAW_LASTS, ON),
+            new Shown(DRAW_SOUND, BowMoves.QUICK_MONTAGES[0], 0f, BowMoves.QUICK_LOOSES),
+            new Shown(DRAW_SOUND, BowMoves.QUICK_MONTAGES[1], 0f, BowMoves.QUICK_LOOSES),
+            new Shown(DRAW_SOUND, BowMoves.QUICK_MONTAGES[2], 0f, BowMoves.QUICK_LOOSES),
+            new Shown(DRAW_SOUND, BowMoves.DRAW_MONTAGE, 0f, BowMoves.DRAW_LASTS),
+            new Shown(DRAW_SOUND, BowMoves.RAIN_MONTAGE, BowMoves.RAIN_NOCKS, BowMoves.RAIN_LOOSES),
             new Shown(HOLD_SOUND, BowMoves.DRAW_MONTAGE, BowMoves.DRAW_LASTS, ON),
             // once the string is far enough back for something to run along it
             new Shown(CURRENTS[0], BowMoves.DRAW_MONTAGE, 0.2f, ON),
@@ -147,6 +158,10 @@ public class StarBowComponent extends ESComponent {
     private static final float FLINCHES_APART = 0.6f;
 
     private static final float FLINCHES_AT = 1f;
+    /** Seconds the sound of a string takes to be gone once it is let go. */
+    private static final float SILENT_IN = 0.08f;
+    /** Seconds within which another skill refused says nothing of its own. */
+    private static final float REFUSED_AGAIN = 0.35f;
 
     // ---- what the abilities keep
 
@@ -172,6 +187,15 @@ public class StarBowComponent extends ESComponent {
 
     @Nullable
     private transient Subscription blows;
+
+    /** On the wielder's own client: whose refusals are listened for, and when the last one was heard. */
+    @Nullable
+    private transient AbilitySystemComponent asked;
+
+    @Nullable
+    private transient Subscription refusals;
+
+    private transient double refusedAt = Double.NEGATIVE_INFINITY;
 
     /** For the wielder's own client: when the string was taken, in the world's seconds; NaN for a slack one. */
     private transient double takenAt = Double.NaN;
@@ -439,6 +463,7 @@ public class StarBowComponent extends ESComponent {
             blows.close();
             blows = null;
         }
+        hearsRefusals(null);
         choosing = false;
         dropCircle();
     }
@@ -460,6 +485,31 @@ public class StarBowComponent extends ESComponent {
                 fromRight(blow.victim(), blow.attacker()) ? 1f : 0f));
     }
 
+    private void hearsRefusals(@Nullable AbilitySystemComponent system) {
+        if (system == asked) {
+            return;
+        }
+        if (refusals != null) {
+            refusals.close();
+        }
+        asked = system;
+        refusals = system == null ? null : system.onAbilityFailed(this::refused);
+    }
+
+    /** A skill still cooling down, or that cannot be paid for, says so to whoever pressed its key. */
+    private void refused(AbilitySystemComponent.AbilityFailed failed) {
+        Entity host = hostEntity();
+        if (host == null
+                || seconds() - refusedAt < REFUSED_AGAIN
+                || !failed.spec().def().settings().assetTags().hasTag(EsGameplayTags.ABILITY_SKILL)
+                || !failed.failureReason().hasTag(AbilitySystemSettings.activateFailCostTag)
+                        && !failed.failureReason().hasTag(AbilitySystemSettings.activateFailCooldownTag)) {
+            return;
+        }
+        refusedAt = seconds();
+        BowFx.sound(level(), host.getEyePosition(), BowSounds.DENY);
+    }
+
     private static boolean fromRight(Entity body, @Nullable Entity striker) {
         if (striker == null) {
             return false;
@@ -475,6 +525,7 @@ public class StarBowComponent extends ESComponent {
         if (!isOwn(host)) {
             return;
         }
+        hearsRefusals(AbilitySystems.of(host));
         PlayerViewPoints.ViewPoint view = PlayerViewPoints.of(host);
         BowAim aim = BowAim.along(host, view);
         double beside = host.getEyePosition().subtract(view.origin()).dot(view.direction());
@@ -633,7 +684,7 @@ public class StarBowComponent extends ESComponent {
         if (sound != null && on) {
             sound.play();
         } else if (sound != null) {
-            sound.stop();
+            sound.fadeOut(SILENT_IN, 0f);
         }
     }
 

@@ -71,6 +71,11 @@ public class StarRainComponent extends ESComponent {
     private static final float SPEAR_GONE = 118;
     private static final float ENDS = 160;
 
+    /** Ticks into its sound at which an arrow is down, and the spear. */
+    private static final float ARROW_HEARD_DOWN = 10;
+
+    private static final float SPEAR_HEARD_DOWN = 24;
+
     // ---- the places, blocks over the circle's middle
 
     private static final float SKY = 12.4f;
@@ -280,7 +285,7 @@ public class StarRainComponent extends ESComponent {
         ascent(before);
         if (passed(before, HEAVEN_AT)) {
             play(HEAVEN);
-            BowFx.sound(level, middle.add(0, SKY, 0), BowSounds.RAIN_OPEN, 3f);
+            BowFx.sound(level, middle.add(0, SKY, 0), BowSounds.RAIN_OPEN);
         }
         for (int i = 0; i < flying.length; i++) {
             drop(level, i, before);
@@ -291,7 +296,7 @@ public class StarRainComponent extends ESComponent {
         spear(level, before);
         if (passed(before, VERDICT_AT)) {
             play(VERDICT);
-            BowFx.sound(level, middle, BowSounds.RAIN_VERDICT, 3f);
+            BowFx.sound(level, middle, BowSounds.RAIN_VERDICT);
             BowFx.felt(middle, BLOW, FELT, UNFELT);
         }
         if (ticks > ENDS) {
@@ -320,6 +325,11 @@ public class StarRainComponent extends ESComponent {
 
     private void drop(Level level, int index, float before) {
         Drop drop = ART.get(index);
+        // one for its wave
+        boolean heard = index % A_WAVE == 0;
+        if (heard && passed(before, drop.start() + drop.lasts() - ARROW_HEARD_DOWN)) {
+            BowFx.sound(level, middle.add(drop.x(), SKY / 2, drop.z()), BowSounds.RAIN_ARROW);
+        }
         if (passed(before, drop.start())) {
             ESObject taken = free.poll();
             flying[index] = taken;
@@ -327,9 +337,6 @@ public class StarRainComponent extends ESComponent {
             FxPlayer player = taken == null ? null : taken.getComponent(FxPlayer.class);
             if (player != null) {
                 BowFx.start(player);
-            }
-            if (index % A_WAVE == 0) {
-                BowFx.sound(level, middle.add(drop.x(), SKY / 2, drop.z()), BowSounds.RAIN_ARROW, 1.4f);
             }
         }
         if (ticks < drop.start() || before >= drop.start() + drop.lasts()) {
@@ -351,8 +358,8 @@ public class StarRainComponent extends ESComponent {
         }
         Vec3 lands = middle.add(drop.x(), grounds[index], drop.z());
         BowFx.play(owner(), BowMoves.fx("rain/land"), lands, new Quaternionf());
-        if (index % A_WAVE == 0) {
-            BowFx.sound(level, lands, BowSounds.RAIN_LAND, 1.2f);
+        if (heard) {
+            BowFx.sound(level, lands, BowSounds.RAIN_LAND);
         }
     }
 
@@ -382,7 +389,9 @@ public class StarRainComponent extends ESComponent {
                 (SKY - SPEAR_SINKS_BY * (1f - (1f - sunk) * (1f - sunk))) * (1f - fallen * fallen * fallen), 0f);
         if (passed(before, SPEAR_AT)) {
             play(SPEAR);
-            BowFx.sound(level, middle.add(0, SKY, 0), BowSounds.RAIN_SPEAR, 3f);
+        }
+        if (passed(before, VERDICT_AT - SPEAR_HEARD_DOWN)) {
+            BowFx.sound(level, middle.add(0, SKY, 0), BowSounds.RAIN_SPEAR);
         }
         if (ticks >= SPEAR_GONE) {
             stop(SPEAR, true);

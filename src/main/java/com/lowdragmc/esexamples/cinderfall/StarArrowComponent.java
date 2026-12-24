@@ -3,6 +3,7 @@ package com.lowdragmc.esexamples.cinderfall;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
@@ -37,7 +38,7 @@ import org.joml.Vector3f;
  * knows of: one that dodged it, or caught it on a shield, is not.
  *
  * <p>Its prefab carries the arrow itself on the object {@value #FLYING}, which is what moves, with an FX Player for each
- * kind of shot under it ({@link BowMoves.Shot#trailObject}).
+ * kind of shot under it ({@link BowMoves.Shot#trailObject}) and what it sounds like going by.
  */
 public class StarArrowComponent extends ESComponent {
 
@@ -65,6 +66,8 @@ public class StarArrowComponent extends ESComponent {
     private static final double MOST_DRAWN_BACK = 1.6;
     /** Seconds the trail is left to fade behind an arrow that has landed. */
     private static final float FADES = 1.2f;
+    /** And its sound. */
+    private static final float FADES_FROM_HEARING = 0.08f;
 
     private static final float TICK = 0.05f;
 
@@ -185,6 +188,10 @@ public class StarArrowComponent extends ESComponent {
         FxPlayer trail = trail();
         if (trail != null && there) {
             BowFx.start(trail);
+        }
+        AudioComponent rush = rush();
+        if (rush != null && there) {
+            rush.play();
         }
     }
 
@@ -331,7 +338,7 @@ public class StarArrowComponent extends ESComponent {
     /** Against a wall: the shot's impact, a little out of the surface, its front the way the arrow came. */
     private void splash(HitResult wall) {
         BowFx.play(owner(), shot.impact(), wall.impactPoint().subtract(way.scale(0.05)), way);
-        BowFx.sound(level(), wall.impactPoint(), BowSounds.HIT_STONE, 1f);
+        BowFx.sound(level(), wall.impactPoint(), BowSounds.HIT_STONE);
     }
 
     private void land() {
@@ -344,6 +351,10 @@ public class StarArrowComponent extends ESComponent {
         FxPlayer trail = trail();
         if (trail != null) {
             trail.stop(false);
+        }
+        AudioComponent rush = rush();
+        if (rush != null) {
+            rush.fadeOut(FADES_FROM_HEARING, 0f);
         }
         ESObject model = child(MODEL);
         if (model != null) {
@@ -369,6 +380,13 @@ public class StarArrowComponent extends ESComponent {
     private FxPlayer trail() {
         ESObject trail = child(shot.trailObject());
         return trail == null ? null : trail.getComponent(FxPlayer.class);
+    }
+
+    /** The sound of it going by, heard from it. */
+    @Nullable
+    private AudioComponent rush() {
+        ESObject flying = child(FLYING);
+        return flying == null ? null : flying.getComponent(AudioComponent.class);
     }
 
     /** The arrow's head as an attack swings it: a small ball where the arrow is. */

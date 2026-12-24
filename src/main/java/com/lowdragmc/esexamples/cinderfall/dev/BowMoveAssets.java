@@ -301,17 +301,16 @@ public final class BowMoveAssets {
             events.add(NotifyEvent.instant(events.size() + 1, at, track, notify));
         }
 
-        void sound(float at, String id, float volume) {
-            instant(at, SOUNDS, BowMoveAssets.sound(id, volume));
+        void sound(float at, String id) {
+            instant(at, SOUNDS, BowMoveAssets.sound(id));
         }
     }
 
-    /** A sound from the body, among the players'; over 1 it carries further. */
-    private static PlaySoundNotify sound(String id, float volume) {
+    /** A sound from the body, among the players'. */
+    private static PlaySoundNotify sound(String id) {
         PlaySoundNotify notify = new PlaySoundNotify(id);
         notify.setFollow(true);
         CompoundTag saved = notify.save();
-        saved.putFloat("volume", volume);
         saved.putString("category", SoundSource.PLAYERS.name());
         notify.load(saved);
         if (!notify.save().equals(saved)) {
@@ -329,7 +328,6 @@ public final class BowMoveAssets {
                 frames,
                 frame -> smooth(frame, 2, QUICK_LOOSES - 2) * (1 - smooth(frame, QUICK_LOOSES + 6, frames - 3)));
         Notifies notifies = new Notifies();
-        notifies.sound(INSIDE, BowSounds.DRAW, 0.5f);
         notifies.instant(BowMoves.QUICK_LOOSES, MARKS, new MontageNotify(BowMoves.LOOSE_NOTIFY));
         return new Timeline(
                 Montage.DEFAULT_GROUP,
@@ -349,7 +347,7 @@ public final class BowMoveAssets {
         float rate = (DRAW_FRAMES - DRAW_FROM) / FPS / lasts;
         Notifies notifies = new Notifies();
         // before the end of the draw rather than in the hold, which goes round
-        notifies.sound(lasts - INSIDE, BowSounds.DRAW_FULL, 0.8f);
+        notifies.sound(lasts - INSIDE, BowSounds.DRAW_FULL);
         return new Timeline(
                 Montage.DEFAULT_GROUP,
                 PlayerAnimLayers.SLOT_UPPER_BODY,
@@ -401,7 +399,7 @@ public final class BowMoveAssets {
         return eachWay(
                 "xq_dash_", takes, DODGE_FROM, DODGE_FRAMES, DODGE_RATE, DODGE_TRAVEL, DODGE_BLEND_IN, DODGE_BLEND_OUT,
                 (at, notifies) -> {
-                    notifies.sound(at + INSIDE, BowSounds.DODGE, 0.8f);
+                    notifies.sound(at + INSIDE, BowSounds.DODGE);
                     notifies.state(at + UNTOUCHABLE_FROM, at + UNTOUCHABLE_TO, STATES,
                             new TagWindowNotify(EsGameplayTags.STATE_INVULNERABLE));
                     notifies.state(at + UNTOUCHABLE_FROM, at + PERFECT_TO, STATES,
@@ -458,7 +456,7 @@ public final class BowMoveAssets {
                 frame -> 1 - smooth(frame, 16, HUNT_RELEASE_TO - 4));
         float rate = (HUNT_DRAW_FRAMES - HUNT_DRAW_FROM) / FPS / BowMoves.HUNT_DRAWS;
         Notifies notifies = new Notifies();
-        notifies.sound(INSIDE, BowSounds.HUNT_DRAW, 1f);
+        notifies.sound(INSIDE, BowSounds.HUNT_DRAW);
         notifies.instant(BowMoves.HUNT_LOOSES, MARKS, new MontageNotify(BowMoves.LOOSE_NOTIFY));
         return new Timeline(
                 Montage.DEFAULT_GROUP,
@@ -477,7 +475,6 @@ public final class BowMoveAssets {
     private static Timeline rain(Takes takes) {
         String clip = strung(takes, "xq_skyfall", RAIN_FRAMES, frame -> 0);
         Notifies notifies = new Notifies();
-        notifies.sound(INSIDE, BowSounds.RAIN_CAST, 1.2f);
         notifies.instant(BowMoves.RAIN_LOOSES, MARKS, new MontageNotify(BowMoves.LOOSE_NOTIFY));
         return new Timeline(
                 Montage.DEFAULT_GROUP,
@@ -492,7 +489,7 @@ public final class BowMoveAssets {
     private static Timeline equip(Takes takes) {
         String clip = strung(takes, "xq_equip", EQUIP_FRAMES, frame -> 0);
         Notifies notifies = new Notifies();
-        notifies.sound(INSIDE, BowSounds.EQUIP, 0.7f);
+        notifies.sound(INSIDE, BowSounds.EQUIP);
         return new Timeline(
                 Montage.DEFAULT_GROUP,
                 PlayerAnimLayers.SLOT_UPPER_BODY,

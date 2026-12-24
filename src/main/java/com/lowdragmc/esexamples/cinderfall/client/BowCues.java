@@ -84,7 +84,7 @@ final class BowCues {
             StarBowComponent bow = StarBowComponent.of(shooter);
             StarArrowComponent.show(shooter, from, way, parameters.rawMagnitude(), shot);
             float strength = parameters.normalizedMagnitude();
-            BowFx.sound(shooter.level(), from, shot.sound(), 0.6f + 0.4f * strength);
+            BowFx.sound(shooter.level(), from, shot.loosed());
             if (shot == BowMoves.Shot.ECHO) {
                 // the echo's own: it is what flashes, not the bow
                 if (bow != null) {
@@ -122,7 +122,7 @@ final class BowCues {
             if (bow != null) {
                 bow.leaves(echo, at);
             }
-            BowFx.sound(wielder.level(), at, BowSounds.PERFECT_DODGE, 1f);
+            BowFx.sound(wielder.level(), at, BowSounds.PERFECT_DODGE);
             if (isOwn(wielder)) {
                 BowView.phased();
             }
@@ -156,7 +156,7 @@ final class BowCues {
                     from,
                     place(parameters.normal()),
                     hunted.isEmpty() ? null : shooter.level().getEntity(hunted.getFirst()));
-            BowFx.sound(shooter.level(), from, BowSounds.HUNT_LOOSE, 1f);
+            BowFx.sound(shooter.level(), from, BowSounds.HUNT_LOOSE);
             if (isOwn(shooter)) {
                 ViewOverlays.shake(KICK, 1f);
             }
@@ -205,7 +205,7 @@ final class BowCues {
                 bow.flash(BowMoves.fx("rain/loose"));
             }
             StarRainComponent.show(caster, place(parameters.location()), tip);
-            BowFx.sound(caster.level(), tip, BowSounds.LOOSE_PERFECT, 1f);
+            BowFx.sound(caster.level(), tip, BowSounds.RAIN_CAST);
             if (isOwn(caster)) {
                 ViewOverlays.shake(KICK, 1f);
             }
@@ -237,7 +237,7 @@ final class BowCues {
                             ? place(parameters.normal()).scale(-1)
                             : at.subtract(shooter.getEyePosition());
             BowFx.play(target.root(), shot.impact(), at, way);
-            BowFx.sound(body.level(), at, shot.isHeavy() ? BowSounds.HIT_HEAVY : BowSounds.HIT_FLESH, 1f);
+            BowFx.sound(body.level(), at, shot.struck());
             if (isOwn(shooter)) {
                 Crosshair.struck(shot.isHeavy());
             }

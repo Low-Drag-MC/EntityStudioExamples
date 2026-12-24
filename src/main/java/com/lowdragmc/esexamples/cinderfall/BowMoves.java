@@ -279,33 +279,35 @@ public final class BowMoves {
      * the bow's does: they have no flash and no trail.
      */
     public enum Shot {
-        QUICK_1("quick_1", "quick/loose1", "quick/flight1", "quick/strike1", BowSounds.LOOSE_LIGHT, false),
-        QUICK_2("quick_2", "quick/loose2", "quick/flight2", "quick/strike2", BowSounds.LOOSE_LIGHT, false),
-        QUICK_3("quick_3", "quick/loose3", "quick/flight3", "quick/strike3", BowSounds.LOOSE_LIGHT, false),
-        HALF("half", "bow/release", "bow/arrow", "bow/impact", BowSounds.LOOSE_LIGHT, false),
-        FULL("full", "bow/release", "bow/arrow", "bow/impact", BowSounds.LOOSE_HEAVY, true),
-        PERFECT("perfect", "bow/release", "bow/arrow", "bow/impact", BowSounds.LOOSE_PERFECT, true),
-        COUNTER("counter", "bow/release", "bow/arrow", "bow/impact", BowSounds.LOOSE_PERFECT, true),
-        ECHO("echo", "bow/release", "bow/arrow", "bow/impact", BowSounds.LOOSE_HEAVY, false),
-        STAR("star", "", "", "hunt/hit", BowSounds.HUNT_HIT, false),
-        CROWN("crown", "", "", "hunt/pierce", BowSounds.HIT_HEAVY, true),
-        RAIN("rain", "", "", "quick/strike1", BowSounds.RAIN_ARROW, false),
-        VERDICT("verdict", "", "", "bow/impact", BowSounds.HIT_HEAVY, true);
+        QUICK_1("quick_1", "quick/loose1", "quick/flight1", "quick/strike1", BowSounds.LOOSE_LIGHT, BowSounds.HIT_FLESH, false),
+        QUICK_2("quick_2", "quick/loose2", "quick/flight2", "quick/strike2", BowSounds.LOOSE_LIGHT, BowSounds.HIT_FLESH, false),
+        QUICK_3("quick_3", "quick/loose3", "quick/flight3", "quick/strike3", BowSounds.LOOSE_LIGHT, BowSounds.HIT_FLESH, false),
+        HALF("half", "bow/release", "bow/arrow", "bow/impact", BowSounds.LOOSE_LIGHT, BowSounds.HIT_FLESH, false),
+        FULL("full", "bow/release", "bow/arrow", "bow/impact", BowSounds.LOOSE_HEAVY, BowSounds.HIT_HEAVY, true),
+        PERFECT("perfect", "bow/release", "bow/arrow", "bow/impact", BowSounds.LOOSE_PERFECT, BowSounds.HIT_HEAVY, true),
+        COUNTER("counter", "bow/release", "bow/arrow", "bow/impact", BowSounds.LOOSE_PERFECT, BowSounds.HIT_HEAVY, true),
+        ECHO("echo", "bow/release", "bow/arrow", "bow/impact", BowSounds.LOOSE_HEAVY, BowSounds.HIT_FLESH, false),
+        STAR("star", "", "", "hunt/hit", "", BowSounds.HUNT_HIT, false),
+        CROWN("crown", "", "", "hunt/pierce", "", BowSounds.HIT_HEAVY, true),
+        RAIN("rain", "", "", "quick/strike1", "", BowSounds.HIT_FLESH, false),
+        VERDICT("verdict", "", "", "bow/impact", "", BowSounds.HIT_HEAVY, true);
 
         private final String id;
         private final String flash;
         private final String trail;
         private final String impact;
-        private final String sound;
+        private final String loosed;
+        private final String struck;
         private final boolean heavy;
         private final GameplayTag hitCue;
 
-        Shot(String id, String flash, String trail, String impact, String sound, boolean heavy) {
+        Shot(String id, String flash, String trail, String impact, String loosed, String struck, boolean heavy) {
             this.id = id;
             this.flash = flash.isEmpty() ? "" : fx(flash);
             this.trail = trail;
             this.impact = fx(impact);
-            this.sound = sound;
+            this.loosed = loosed;
+            this.struck = struck;
             this.heavy = heavy;
             this.hitCue = GameplayTag.of(EsGameplayTags.CUE_HIT.name() + ".xingqi." + id);
         }
@@ -337,9 +339,14 @@ public final class BowMoves {
             return trail.substring(trail.indexOf('/') + 1);
         }
 
-        /** Its loosing's sound; a skill's arrow's, which nobody looses, the sound it lands with. */
-        public String sound() {
-            return sound;
+        /** What is heard as it is let go; "" for a skill's, whose own cue says. */
+        public String loosed() {
+            return loosed;
+        }
+
+        /** What is heard as it is in somebody. */
+        public String struck() {
+            return struck;
         }
 
         /** Seconds from its order to where it leaves the string. */
