@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneModificationMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.CurveBlendOption;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
@@ -579,9 +580,9 @@ public final class BowAssets {
         for (String moving : List.of(PlayerAnimLayers.MOVE, PlayerAnimLayers.SNEAK_MOVE)) {
             BladeAssets.layer(blueprint, moving, model -> moving(model, take(clips, READY), loose, drawn));
         }
-        BladeAssets.layer(blueprint, PlayerAnimLayers.JUMP_START, model -> once(model, take(clips, "xq_jump")));
-        BladeAssets.layer(blueprint, PlayerAnimLayers.JUMP_AIR,
-                model -> BladeAssets.loop(model, take(clips, "xq_air")));
+        String air = take(clips, "xq_air");
+        BladeAssets.layer(blueprint, PlayerAnimLayers.JUMP_START, model -> airborne(model, air, "jump_start", false));
+        BladeAssets.layer(blueprint, PlayerAnimLayers.JUMP_AIR, model -> airborne(model, air, "jump_air", true));
         BladeAssets.layer(blueprint, PlayerAnimLayers.JUMP_LAND, model -> once(model, take(clips, "xq_land")));
         BladeAssets.layer(blueprint, PlayerAnimLayers.POST_PROCESS, BowAssets::aimed);
         blueprint.refreshVariableTypedNodes();
@@ -664,6 +665,29 @@ public final class BowAssets {
         return either(model, XingqiStanceUpdate.DRAWN,
                 stepping(model, drawn, XingqiStanceUpdate.DRAWN_RATE, -160f), TO_DRAWN,
                 raised, TO_DRAWN, -200f, 0f);
+    }
+
+    /**
+     * In the air: the legs of the built-in player's {@code jump}, under the bow's own take of it. That one's stand as
+     * they do on the ground. They are blended in the body's own space and the hips are left the bow's, which are
+     * straight: over hips turned any way a string drawn in the air would point the arrow off the aim.
+     */
+    private static NodeModel airborne(CustomGraphModelImpl model, String air, String jump, boolean loops) {
+        NodeModel body = BladeAssets.loop(model, air);
+        body.setPosition(new Vector2f(-600f, -150f));
+        NodeModel legs = addNode(model, SequencePlayerEditorNode.class, new Vector2f(-600f, 150f));
+        setOption(legs, "clip", PlayerModelAssets.clipRef(jump));
+        setOption(legs, "loop", loops ? SequencePlayerEditorNode.LOOP_FORCED : "Once");
+        NodeModel blend = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(-300f, 0f));
+        setOption(blend, "filters", BranchFilters.write(List.of(
+                new BranchFilters.Entry("upper_leg_l", BranchFilters.INCLUDE),
+                new BranchFilters.Entry("upper_leg_r", BranchFilters.INCLUDE))));
+        setOption(blend, "meshSpaceRotationBlend", true);
+        setOption(blend, "curveBlendOption", CurveBlendOption.USE_BASE_POSE.name());
+        wire(model, body, "pose", blend, "base");
+        wire(model, legs, "pose", blend, "blend0");
+        setInputConstant(blend, "weight0", 1f);
+        return blend;
     }
 
     private static NodeModel stepping(CustomGraphModelImpl model, String space, String rate, float y) {

@@ -97,6 +97,9 @@ def add(a, b):
     return tuple(x + y for x, y in zip(a, b))
 
 
+def sub(a, b):
+    return tuple(x - y for x, y in zip(a, b))
+
 
 def compose(a, b):
     return add(a[0], qrot(a[1], b[0])), qmul(a[1], b[1])

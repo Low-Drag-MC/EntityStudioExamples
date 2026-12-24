@@ -23,6 +23,12 @@ upper body of one take over the legs of another still aims where it did.
 
 The art's takes are in place. Those that go somewhere get their travel back on the root bone, read off the art's own
 preview file, to be played as movement.
+
+One thing is not the art's: how far the bow leans in the dodges. Standing and running its top leans to the wielder's
+left; the dodges ahead, to the right and between threw it over to the right and back, most of half a turn within a few
+frames, which read as the bow tumbling. And the turn on the grip then came near half a turn from the one it is carried
+with, where a blend between the two goes through either side: it flipped within a frame as a dodge ended. So the bow is
+kept leaning about as it is carried, held where it was and pointing the same way.
 """
 import math, os, struct, sys
 
@@ -47,13 +53,16 @@ def eight(name):
 # loops keep every other frame: they are slow and there are many
 STANCE_LOOPS = ['xq_idle', 'xq_ready', 'xq_air'] + eight('xq_walk') + eight('xq_run') + eight('xq_halfstep')
 LOOPS = STANCE_LOOPS + ['xq_hold_full']
-STANCE_WHOLE = ['xq_jump', 'xq_land']
+STANCE_WHOLE = ['xq_land']
 WHOLE = STANCE_WHOLE + ['xq_counter', 'xq_quick_1', 'xq_quick_2', 'xq_quick_3', 'xq_draw_full', 'xq_release_half',
                         'xq_release_full', 'xq_equip', 'xq_hit_l', 'xq_hit_r']
 TRAVELLING = eight('xq_dash') + eight('xq_phase')
 # played by the wielder's own body, which has no string
 STANCES = set(STANCE_LOOPS + STANCE_WHOLE)
 HANGS_FROM_HIPS = ('spine', 'upper_leg_l', 'upper_leg_r')
+# how far to the wielder's left the bow leans at least in the dodges, about as it is carried, and how much they keep of
+# going past that
+LEAST_LEAN, LEAN = math.radians(55), 0.1
 
 
 class Source:
@@ -108,6 +117,44 @@ def rebuilt(take, count, rests, hold, bow_bones):
     return out
 
 
+def placed(parent, rests, take, k, bone, still):
+    """Where `bone` is, and how turned, at the take's k-th value."""
+    out = None
+    while bone is not None:
+        t, q = still.get(bone, rests[bone])
+        t = take.get((bone, 'translation'), [t] * (k + 1))[k]
+        q = take.get((bone, 'rotation'), [q] * (k + 1))[k]
+        local = (tuple(t), qnormalize(q))
+        out = local if out is None else compose(local, out)
+        bone = parent[bone]
+    return out
+
+
+def parent_names(source):
+    above = parents(source.gltf)
+    return {name: source.names[above[i]] if i in above else None for i, name in enumerate(source.names)}
+
+
+def less_lean(take, count, parent, rests, hold):
+    """The bow turned on the grip about its own way ahead, for its top to stay to the wielder's left."""
+    bow = (rests[BOW][0], hold)
+    places, turns = [], []
+    for k in range(count):
+        turn = placed(parent, rests, take, k, BOW, {BOW: bow})[1]
+        x, y, z = qrot(turn, (0, 1, 0))
+        ahead = qrot(turn, (0, 0, 1))
+        # level, to the wielder's left, and what is up of it across the bow's way
+        left = (ahead[2], 0.0, -ahead[0])
+        upright = (ahead[1] * left[2], ahead[2] * left[0] - ahead[0] * left[2], -ahead[1] * left[0])
+        lean = math.atan2(x * left[0] + z * left[2], x * upright[0] + y * upright[1] + z * upright[2])
+        back = min(0.0, (lean - LEAST_LEAN) * (1 - LEAN)) / 2
+        rolled = (bow[0], qmul(hold, (0.0, 0.0, math.sin(back), math.cos(back))))
+        place, q = compose((take[(GRIP, 'translation')][k], take[(GRIP, 'rotation')][k]), compose(rolled, inverse(bow)))
+        places.append(place)
+        turns.append(q)
+    take[(GRIP, 'translation')], take[(GRIP, 'rotation')] = places, continuous(turns)
+
+
 def thinned(take, count):
     assert count % 2 == 1
     return {key: values[::2] for key, values in take.items()}
@@ -142,6 +189,7 @@ def build(art, target):
         if kind == 'travel':
             way = preview.take(name)[0][('root', 'translation')]
             assert len(way) == count
+            less_lean(made, count, parent_names(motion), rests, hold)
             made[('root', 'translation')] = [(x - way[0][0], 0.0, z - way[0][2]) for x, _, z in way]
         takes[name] = (made, step)
 
@@ -331,21 +379,9 @@ def pack(gltf, out, path):
 
 
 def check(motion, takes, rests, hold):
-    """The bow, the feet and the head are where the art has them all through every take."""
-    above = parents(motion.gltf)
-    parent = {name: motion.names[above[i]] if i in above else None for i, name in enumerate(motion.names)}
-
-    def pose(take, k, bone, still):
-        out = None
-        while bone is not None:
-            t, q = still.get(bone, rests[bone])
-            t = take.get((bone, 'translation'), [t] * (k + 1))[k]
-            q = take.get((bone, 'rotation'), [q] * (k + 1))[k]
-            local = (tuple(t), qnormalize(q))
-            out = local if out is None else compose(local, out)
-            bone = parent[bone]
-        return out
-
+    """The bow, the feet and the head are where the art has them all through every take; in the dodges, the way the bow
+    points."""
+    parent = parent_names(motion)
     worst_place = worst_turn = 0.0
     for name, (take, step) in takes.items():
         if name not in motion.anims:
@@ -354,9 +390,14 @@ def check(motion, takes, rests, hold):
         made = {key: values for key, values in take.items() if key[0] != 'root'}
         for k in range(0, len(next(iter(take.values()))), 5):
             for bone in (BOW, 'foot_l', 'foot_r', 'head'):
-                a = pose(original, k * step, bone, {})
-                b = pose(made, k, bone, {BOW: (rests[BOW][0], hold)})
-                worst_turn = max(worst_turn, angle_deg(qmul(a[1], qconj(b[1]))))
+                a = placed(parent, rests, original, k * step, bone, {})
+                b = placed(parent, rests, made, k, bone, {BOW: (rests[BOW][0], hold)})
+                if bone == BOW and name in TRAVELLING:
+                    cos = sum(p * q for p, q in zip(qrot(a[1], (0, 0, 1)), qrot(b[1], (0, 0, 1))))
+                    turned = math.degrees(math.acos(min(1.0, cos)))
+                else:
+                    turned = angle_deg(qmul(a[1], qconj(b[1])))
+                worst_turn = max(worst_turn, turned)
                 worst_place = max(worst_place, math.dist(a[0], b[0]))
     print('off the art by at most %.2e blocks and %.3f deg' % (worst_place, worst_turn))
     assert worst_place < 1e-3 and worst_turn < 0.05
