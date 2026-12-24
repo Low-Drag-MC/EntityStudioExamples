@@ -11,7 +11,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -151,8 +151,7 @@ public class StarRainComponent extends ESComponent {
 
     /** The rain that hurts, on the server. */
     public static void fall(Entity caster, Vec3 middle) {
-        ESObject root = ESObject.spawnPrefab(
-                caster.level(), PrefabClass.of(BowMoves.RAINING), middle, new Quaternionf(), true, caster);
+        ESObject root = StarArrowComponent.send(caster, BowMoves.RAINING, middle, new Quaternionf());
         StarRainComponent rain = root == null ? null : root.getComponent(StarRainComponent.class);
         if (rain != null) {
             rain.begin(caster, middle, middle);

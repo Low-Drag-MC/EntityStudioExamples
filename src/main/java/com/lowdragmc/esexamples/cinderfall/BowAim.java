@@ -98,7 +98,7 @@ public record BowAim(Vec3 point, @Nullable Entity target) {
     }
 
     /** Whether {@code target}, as a client names it, is one an arrow of {@code wielder}'s may go after. */
-    static boolean mayHunt(Entity wielder, @Nullable Entity target) {
+    public static boolean mayHunt(Entity wielder, @Nullable Entity target) {
         return target instanceof LivingEntity
                 && target.isAlive()
                 && !target.isSpectator()

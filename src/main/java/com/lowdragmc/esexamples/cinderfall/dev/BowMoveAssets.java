@@ -144,10 +144,11 @@ final class BowMoveAssets {
     /** Blocks each way. */
     static final float DODGE_TRAVEL = 4f;
 
-    static final float UNTOUCHABLE_FROM = 0.05f;
-    static final float UNTOUCHABLE_TO = 0.3f;
+    // a window is open in every tick a moment of it is in, its last included: these end just short of one
+    static final float UNTOUCHABLE_FROM = 0.045f;
+    static final float UNTOUCHABLE_TO = 0.295f;
     /** Until when, from the same moment on, a blow that would land makes the dodge a perfect one. */
-    static final float PERFECT_TO = 0.25f;
+    static final float PERFECT_TO = 0.245f;
 
     private static final float DODGE_BLEND_IN = 0.05f;
     private static final float DODGE_BLEND_OUT = 0.14f;

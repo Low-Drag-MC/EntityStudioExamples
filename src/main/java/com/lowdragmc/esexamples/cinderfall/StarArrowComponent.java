@@ -3,6 +3,7 @@ package com.lowdragmc.esexamples.cinderfall;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
@@ -18,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.List;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -110,14 +112,27 @@ public class StarArrowComponent extends ESComponent {
      */
     public static void shoot(
             Entity shooter, Vec3 from, Vec3 way, float speed, BowMoves.Shot shot, Blow blow, float ahead) {
-        ESObject root = ESObject.spawnPrefab(
-                shooter.level(), PrefabClass.of(BowMoves.ARROW), from, along(way), true, shooter);
+        ESObject root = send(shooter, BowMoves.ARROW, from, along(way));
         StarArrowComponent arrow = root == null ? null : root.getComponent(StarArrowComponent.class);
         if (arrow != null) {
             arrow.launch(shooter, from, way, speed, shot, blow);
             arrow.waits = Math.max(0f, -ahead);
             arrow.fly(ahead);
         }
+    }
+
+    /**
+     * One of the things the bow sends out, on the server, which no player is told of. It is no body to anything: a
+     * prefab's answers what an attack looks for even with no size of its own, and an arrow would strike itself.
+     */
+    @Nullable
+    static ESObject send(Entity shooter, ResourceLocation prefab, Vec3 from, Quaternionf turn) {
+        ESObject root = ESObject.spawnPrefab(shooter.level(), PrefabClass.of(prefab), from, turn, true, shooter);
+        Entity body = root == null ? null : root.hostEntity();
+        if (body != null) {
+            Body.of(body).setCollisionEnabled(false);
+        }
+        return root;
     }
 
     /** The arrow that is seen, on a client. */

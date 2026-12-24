@@ -580,12 +580,12 @@ public final class BowMoves {
             if (loosed) {
                 return;
             }
-            EffectDef cost = effect(run, StandardEffects.STAMINA_COST);
-            if (cost != null && !run.system().hasTag(Stamina.EXHAUSTED)) {
-                run.applyGameplayEffectSpecToOwner(
-                        null,
-                        run.makeOutgoingGameplayEffectSpec(cost, 1, null)
-                                .setByCaller(EsGameplayTags.DATA_COST, HOLD_COST * HOLD_PERIOD));
+            if (!run.system().hasTag(Stamina.EXHAUSTED)) {
+                run.applyGameplayEffectToOwner(
+                        effect(run, StandardEffects.STAMINA_COST),
+                        1,
+                        1,
+                        spec -> spec.setByCaller(EsGameplayTags.DATA_COST, HOLD_COST * HOLD_PERIOD));
             }
             after(run, HOLD_PERIOD, () -> strain(run));
         }
@@ -941,7 +941,7 @@ public final class BowMoves {
     }
 
     /** Where a client says an arrow left from, as far as it can have been. */
-    static Vec3 believed(Entity body, Vec3 tip) {
+    public static Vec3 believed(Entity body, Vec3 tip) {
         Vec3 eyes = body.getEyePosition();
         Vec3 off = tip.subtract(eyes);
         return unblocked(body, off.length() > REACH ? eyes.add(off.normalize().scale(REACH)) : tip);

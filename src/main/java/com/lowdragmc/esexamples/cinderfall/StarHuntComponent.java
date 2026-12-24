@@ -10,7 +10,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -136,8 +136,7 @@ public class StarHuntComponent extends ESComponent {
 
     /** The arrows that hurt, on the server, {@code ahead} seconds after they were let go on the player's screen. */
     public static void hunt(Entity shooter, Vec3 from, Vec3 aimed, @Nullable Entity target, float ahead) {
-        ESObject root = ESObject.spawnPrefab(
-                shooter.level(), PrefabClass.of(BowMoves.HUNTING), from, new Quaternionf(), true, shooter);
+        ESObject root = StarArrowComponent.send(shooter, BowMoves.HUNTING, from, new Quaternionf());
         StarHuntComponent hunt = root == null ? null : root.getComponent(StarHuntComponent.class);
         if (hunt != null) {
             hunt.launch(shooter, from, aimed, target);
