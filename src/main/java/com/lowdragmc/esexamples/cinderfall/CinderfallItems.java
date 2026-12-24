@@ -31,6 +31,12 @@ public final class CinderfallItems {
             -1.0,
             AttributeModifier.Operation.ADD_VALUE);
 
+    /** The same for the bow: its arrows are what hurt, its limbs strike nobody. */
+    static final AttributeModifier NO_BOW_PUNCH = new AttributeModifier(
+            ResourceLocation.fromNamespaceAndPath(CinderfallExample.NS, "xingqi_no_punch"),
+            -1.0,
+            AttributeModifier.Operation.ADD_VALUE);
+
     /** The blade ZuiJin. */
     public static final DeferredHolder<Item, Item> ZUIJIN = ITEMS.register(
             "zuijin",
@@ -40,6 +46,15 @@ public final class CinderfallItems {
                             .add(Attributes.ATTACK_DAMAGE, NO_PUNCH, EquipmentSlotGroup.MAINHAND)
                             .build())));
 
+    /** The bow Xingqi. */
+    public static final DeferredHolder<Item, Item> XINGQI = ITEMS.register(
+            "xingqi",
+            () -> new Item(new Item.Properties()
+                    .stacksTo(1)
+                    .attributes(ItemAttributeModifiers.builder()
+                            .add(Attributes.ATTACK_DAMAGE, NO_BOW_PUNCH, EquipmentSlotGroup.MAINHAND)
+                            .build())));
+
     private CinderfallItems() {}
 
     static void register(IEventBus modBus) {
@@ -47,6 +62,7 @@ public final class CinderfallItems {
         modBus.addListener(BuildCreativeModeTabContentsEvent.class, event -> {
             if (event.getTabKey() == CreativeModeTabs.COMBAT) {
                 event.accept(ZUIJIN.get());
+                event.accept(XINGQI.get());
             }
         });
     }

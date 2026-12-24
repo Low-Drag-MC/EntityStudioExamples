@@ -392,7 +392,7 @@ public final class BladeAssets {
     }
 
     /** The objects the import made for the skeleton's joints, in its order. */
-    private static ESObject[] bones(ESObject rig, Skeleton skeleton) {
+    static ESObject[] bones(ESObject rig, Skeleton skeleton) {
         if (skeleton.jointCount() == 0) {
             throw new IllegalStateException("the skeleton of " + SOURCE_FILE + " has no joints");
         }
@@ -462,7 +462,7 @@ public final class BladeAssets {
         return blueprint;
     }
 
-    private static NodeModel dangling(CustomGraphModelImpl model, Dangling dangling, float x) {
+    static NodeModel dangling(CustomGraphModelImpl model, Dangling dangling, float x) {
         NodeModel node = addNode(model, AnimDynamicsEditorNode.class, new Vector2f(x, 0f));
         setOption(node, "rootBone", BoneName.of(dangling.root()));
         setOption(node, "tipBone", BoneName.of(dangling.tip()));
@@ -559,7 +559,7 @@ public final class BladeAssets {
         return blend;
     }
 
-    private static void layer(
+    static void layer(
             AnimationBlueprint blueprint, String name, Function<CustomGraphModelImpl, NodeModel> pose) {
         AbpLayer layer = blueprint.layer(name);
         CustomGraphModelImpl model = layer.graph().graphModel;
@@ -568,7 +568,7 @@ public final class BladeAssets {
         blueprint.setLayerBlend(layer, IRLayerBlend.NONE.withBlendIn(FADE, "").withBlendOut(FADE, ""));
     }
 
-    private static NodeModel loop(CustomGraphModelImpl model, String clip) {
+    static NodeModel loop(CustomGraphModelImpl model, String clip) {
         NodeModel player = addNode(model, SequencePlayerEditorNode.class, new Vector2f(-300f, 0f));
         setOption(player, "clip", clip);
         setOption(player, "loop", SequencePlayerEditorNode.LOOP_FORCED);
@@ -632,7 +632,7 @@ public final class BladeAssets {
         return player;
     }
 
-    private static NodeModel read(CustomGraphModelImpl model, String variable, float x, float y) {
+    static NodeModel read(CustomGraphModelImpl model, String variable, float x, float y) {
         NodeModel read = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(x, y));
         setOption(read, "var", variable);
         return read;

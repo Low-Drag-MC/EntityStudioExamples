@@ -46,7 +46,8 @@ public final class CinderfallClient {
                         return HumanoidModel.ArmPose.EMPTY;
                     }
                 },
-                CinderfallItems.ZUIJIN.get()));
+                CinderfallItems.ZUIJIN.get(),
+                CinderfallItems.XINGQI.get()));
         NeoForge.EVENT_BUS.addListener(ComputeFovModifierEvent.class, CinderfallClient::unweighted);
         Jolts.install((at, shake, scale) -> {
             Player player = Minecraft.getInstance().player;
@@ -57,6 +58,10 @@ public final class CinderfallClient {
         });
         FighterHud.register();
         WindedSprint.register(NeoForge.EVENT_BUS);
+        BowCues.register();
+        Crosshair.register();
+        SkillSlots.register();
+        BowView.register();
     }
 
     /**

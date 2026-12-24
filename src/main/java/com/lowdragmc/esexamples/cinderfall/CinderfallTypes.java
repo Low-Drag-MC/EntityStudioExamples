@@ -28,6 +28,11 @@ public final class CinderfallTypes {
     public static ESComponentType burnsAway;
     public static ESComponentType fighter;
     public static ESComponentType stamina;
+    public static ESComponentType starBow;
+    public static ESComponentType starArrow;
+    public static ESComponentType starEcho;
+    public static ESComponentType starHunt;
+    public static ESComponentType starRain;
 
     private CinderfallTypes() {}
 
@@ -60,14 +65,32 @@ public final class CinderfallTypes {
                 ESComponentType.of(FighterComponent.TYPE, FighterComponent::new).category(WEAPON_CATEGORY));
         stamina = ESComponents.register(
                 ESComponentType.of(StaminaComponent.TYPE, StaminaComponent::new).category(WEAPON_CATEGORY));
+        // all are seen by what they do elsewhere than where they are: the view, an arrow flown out of sight
+        starBow = ESComponents.register(ESComponentType.of(StarBowComponent.TYPE, StarBowComponent::new)
+                .category(WEAPON_CATEGORY)
+                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
+        starArrow = ESComponents.register(ESComponentType.of(StarArrowComponent.TYPE, StarArrowComponent::new)
+                .category(WEAPON_CATEGORY)
+                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
+        starEcho = ESComponents.register(ESComponentType.of(StarEchoComponent.TYPE, StarEchoComponent::new)
+                .category(WEAPON_CATEGORY)
+                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
+        starHunt = ESComponents.register(ESComponentType.of(StarHuntComponent.TYPE, StarHuntComponent::new)
+                .category(WEAPON_CATEGORY)
+                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
+        starRain = ESComponents.register(ESComponentType.of(StarRainComponent.TYPE, StarRainComponent::new)
+                .category(WEAPON_CATEGORY)
+                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
         Objects.requireNonNull(OnTheWingNotify.TYPE);
         Objects.requireNonNull(ImpactNotify.TYPE);
         Objects.requireNonNull(JoltNotify.TYPE);
         DragonBrain.register();
         DreadmawAnimUpdate.register();
+        XingqiStanceUpdate.register();
         // abilities are looked up by id as they are granted and started: a second registration replaces the first
         BladeMoves.register();
         Stamina.register();
+        BowMoves.register();
         DragonMoves.register();
     }
 }

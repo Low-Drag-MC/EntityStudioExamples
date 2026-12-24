@@ -44,6 +44,7 @@ public final class HeldWeapons {
     public static final String MOUNT = "mainhand";
 
     public static final ResourceLocation ZUIJIN = ResourceLocation.fromNamespaceAndPath(CinderfallExample.NS, "zuijin");
+    public static final ResourceLocation XINGQI = ResourceLocation.fromNamespaceAndPath(CinderfallExample.NS, "xingqi");
 
     /**
      * How fast the blade lets its wearer move, of what they would: a walk of 2.68 blocks a second and a sprint of 3.48.
@@ -57,7 +58,8 @@ public final class HeldWeapons {
 
     private record Weapon(Supplier<? extends Item> item, ResourceLocation prefab) {}
 
-    private static final List<Weapon> WEAPONS = List.of(new Weapon(CinderfallItems.ZUIJIN, ZUIJIN));
+    private static final List<Weapon> WEAPONS =
+            List.of(new Weapon(CinderfallItems.ZUIJIN, ZUIJIN), new Weapon(CinderfallItems.XINGQI, XINGQI));
 
     private HeldWeapons() {}
 
