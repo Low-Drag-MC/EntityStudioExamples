@@ -1,0 +1,337 @@
+"""Builds the bow XingQi, its arrow and its takes for the Cinderfall example from the art's in-place files.
+
+python tools/cinderfall/build_xingqi.py <map/Cinderfall/Player> <es/sources folder>
+
+Writes xingqi.glb, the player's skeleton with the bow's bones under grip_l, the bow's mesh, an arrow on its string and
+the takes the example plays; and stellar.glb, the arrow alone, its tip at the origin and pointing along +Z, for one that
+has been let go.
+
+As with the blade (build_zuijin.py) the takes are played by the body's blueprint, which only has es:player's bones, and
+the bow's rig follows the body. So:
+
+  * the bow's own turn in the hand (its bone XingQi) moves to grip_l, an es:player bone the body's own takes leave at
+    rest. XingQi rests at the angle it has standing in xq_idle.
+  * its limbs, its string and what hangs off it are not kept: every take bends the limbs by one number and moves the
+    string straight back by another, which the bow's own blueprint does from curves. The one track kept for that is
+    StringCenter's place, which the example's generator reads the curves off (BowAssets).
+
+Drawing and loosing are played from the spine up over whatever the legs do. The takes turn the hips, each its own way,
+and bend the back to make up for it; over the hips of another the bow would point elsewhere. So in every take the hips'
+turn is folded into what hangs from them, the spine and the legs: the pose is the same, the hips stand straight, and the
+upper body of one take over the legs of another still aims where it did.
+
+The art's takes are in place. Those that go somewhere get their travel back on the root bone, read off the art's own
+preview file, to be played as movement.
+"""
+import math, os, struct, sys
+
+from build_zuijin import (FLOAT, Builder, add, angle_deg, compose, inverse, mat_apply, matrix, node_index, parents,
+                          qconj, qmul, qnormalize, qrot, read_accessor, read_glb, rest, sub, subtree, world, write_glb)
+
+FPS = 60
+GRIP, BOW, STRING, ARROW, HOLD_CLIP = 'grip_l', 'XingQi', 'StringCenter', 'Stellar', 'xq_idle'
+# in the bow's space its arrow flies along +Z; the arrow's model points along +Y, its middle at its origin
+ARROW_HALF = 0.52
+ARROW_ON_STRING = ((0.0, 0.0, ARROW_HALF), (math.sqrt(0.5), 0.0, 0.0, math.sqrt(0.5)))
+
+WAYS = ('f', 'fr', 'r', 'br', 'b', 'bl', 'l', 'fl')
+MOTION, PREVIEW = 'XingQi_Motion03/XingQi_Overlay.glb', 'XingQi_Motion03/XingQi_Player.glb'
+HUNT, SKYFALL = 'XingQi_Hunt02/Hunt_Overlay.glb', 'XingQi_Ultimate08/Skyfall_Overlay.glb'
+
+
+def eight(name):
+    return ['%s_%s' % (name, way) for way in WAYS]
+
+
+# loops keep every other frame: they are slow and there are many
+LOOPS = ['xq_idle', 'xq_ready', 'xq_hold_full', 'xq_air', 'xq_phase_wait'] \
+    + eight('xq_walk') + eight('xq_run') + eight('xq_halfstep') + eight('xq_strafe')
+WHOLE = ['xq_jump', 'xq_land', 'xq_counter', 'xq_echo', 'xq_phase_rise', 'xq_quick_1', 'xq_quick_2', 'xq_quick_3',
+         'xq_draw_full', 'xq_cancel_full', 'xq_release_half', 'xq_release_full', 'xq_equip', 'xq_hit_l', 'xq_hit_r']
+TRAVELLING = eight('xq_dash') + eight('xq_focus') + eight('xq_blink') + eight('xq_phase')
+HANGS_FROM_HIPS = ('spine', 'upper_leg_l', 'upper_leg_r')
+
+
+class Source:
+    """A file of the art's: its nodes' rests and its takes as lists of values by (bone, path)."""
+
+    def __init__(self, path):
+        self.path = path
+        self.gltf, self.binary = read_glb(path)
+        self.names = [n.get('name') for n in self.gltf['nodes']]
+        self.anims = {a['name']: a for a in self.gltf.get('animations', [])}
+
+    def take(self, name):
+        anim, found, count = self.anims[name], {}, None
+        for channel in anim['channels']:
+            sampler = anim['samplers'][channel['sampler']]
+            assert sampler.get('interpolation', 'LINEAR') == 'LINEAR'
+            times = [t[0] for t in read_accessor(self.gltf, self.binary, sampler['input'])]
+            values = read_accessor(self.gltf, self.binary, sampler['output'])
+            count = len(values) if count is None else count
+            assert len(values) == count and abs(times[-1] - (count - 1) / FPS) < 1e-3, name
+            found[(self.names[channel['target']['node']], channel['target']['path'])] = values
+        return found, count
+
+
+def continuous(turns):
+    out = []
+    for q in turns:
+        q = qnormalize(q)
+        out.append(tuple(-c for c in q) if out and sum(a * b for a, b in zip(q, out[-1])) < 0 else q)
+    return out
+
+
+def rebuilt(take, count, rests, hold, bow_bones):
+    """The take with the hips straight, the bow's turn on the grip and none of the bow's own bones but the string's
+    place."""
+    out = {key: list(values) for key, values in take.items() if key[0] not in bow_bones}
+    out[(STRING, 'translation')] = list(take[(STRING, 'translation')])
+    grip_rest, bow_rest = rests[GRIP], rests[BOW]
+    places, turns = [], []
+    for turn in take[(BOW, 'rotation')]:
+        relative = qmul(qnormalize(turn), qconj(hold))
+        place, q = compose(grip_rest, (sub(bow_rest[0], qrot(relative, bow_rest[0])), relative))
+        places.append(place)
+        turns.append(q)
+    out[(GRIP, 'translation')], out[(GRIP, 'rotation')] = places, continuous(turns)
+    hips = [qnormalize(q) for q in out.pop(('hips', 'rotation'))]
+    for bone in HANGS_FROM_HIPS:
+        place, turn = (out.get((bone, path), [still] * count)
+                       for path, still in zip(('translation', 'rotation'), rests[bone]))
+        out[(bone, 'translation')] = [qrot(h, p) for h, p in zip(hips, place)]
+        out[(bone, 'rotation')] = continuous(qmul(h, qnormalize(q)) for h, q in zip(hips, turn))
+    return out
+
+
+def thinned(take, count):
+    assert count % 2 == 1
+    return {key: values[::2] for key, values in take.items()}
+
+
+def steady(values, still):
+    return all(max(abs(a - b) for a, b in zip(v, still)) < 1e-6 for v in values)
+
+
+def build(art, target):
+    motion = Source(os.path.join(art, MOTION))
+    preview = Source(os.path.join(art, PREVIEW))
+    gltf, binary = motion.gltf, motion.binary
+    bow, string = node_index(gltf, BOW), node_index(gltf, STRING)
+    rests = {motion.names[i]: rest(n) for i, n in enumerate(gltf['nodes'])}
+    bow_bones = {motion.names[i] for i in subtree(gltf, bow)}
+    hold = qnormalize(motion.take(HOLD_CLIP)[0][(BOW, 'rotation')][0])
+
+    takes = {}
+
+    assert {motion.names[c] for c in gltf['nodes'][node_index(gltf, 'hips')]['children']} == set(HANGS_FROM_HIPS)
+    assert rests['hips'][1] == (0, 0, 0, 1)
+
+    def put(source, name, kind):
+        take, count = source.take(name)
+        made = rebuilt(take, count, rests, hold, bow_bones)
+        step = 1
+        if kind == 'loop':
+            made, step = thinned(made, count), 2
+        if kind == 'travel':
+            way = preview.take(name)[0][('root', 'translation')]
+            assert len(way) == count
+            made[('root', 'translation')] = [(x - way[0][0], 0.0, z - way[0][2]) for x, _, z in way]
+        takes[name] = (made, step)
+
+    for name in LOOPS:
+        put(motion, name, 'loop')
+    for name in WHOLE:
+        put(motion, name, 'whole')
+    for name in TRAVELLING:
+        put(motion, name, 'travel')
+    hunt = Source(os.path.join(art, HUNT))
+    put(hunt, 'xq_hunt_draw', 'whole')
+    put(hunt, 'xq_hunt_release', 'whole')
+    put(Source(os.path.join(art, SKYFALL)), 'xq_skyfall', 'whole')
+
+    # ---- the model: the bow bound at its new rest, and the arrow on a bone of its own on the string
+    parent_of = parents(gltf)
+    old = [rest(n) for n in gltf['nodes']]
+    new = list(old)
+    new[bow] = (old[bow][0], hold)
+    move = compose(world(gltf, parent_of, new, bow), inverse(world(gltf, parent_of, old, bow)))
+    out = Builder(gltf, binary)
+    assert len(gltf['skins']) == 1
+    skin = gltf['skins'][0]
+    joints = subtree(gltf, bow)
+    for i, joint in enumerate(skin['joints']):
+        ibm = read_accessor(gltf, binary, skin['inverseBindMatrices'])[i]
+        expected = matrix(inverse(world(gltf, parent_of, old, joint)))
+        assert max(abs(a - b) for a, b in zip(ibm, expected)) < 1e-4, motion.names[joint]
+    gltf['nodes'][bow]['rotation'] = list(hold)
+
+    arrow = len(gltf['nodes'])
+    gltf['nodes'].append({'name': ARROW, 'translation': list(ARROW_ON_STRING[0]), 'rotation': list(ARROW_ON_STRING[1])})
+    gltf['nodes'][string].setdefault('children', []).append(arrow)
+    parent_of[arrow] = string
+    new.append(ARROW_ON_STRING)
+    skin['joints'].append(arrow)
+    skin['inverseBindMatrices'] = out.floats(
+        [matrix(inverse(world(gltf, parent_of, new, joint))) for joint in skin['joints']], 'MAT4')
+
+    mesh = next(n for n in gltf['nodes'] if 'mesh' in n)
+    for primitive in gltf['meshes'][mesh['mesh']]['primitives']:
+        attributes = primitive['attributes']
+        for js, ws in zip(read_accessor(gltf, binary, attributes['JOINTS_0']),
+                          read_accessor(gltf, binary, attributes['WEIGHTS_0'])):
+            assert all(w == 0 or skin['joints'][j] in joints for j, w in zip(js, ws)), 'a bow vertex on a body bone'
+        attributes['POSITION'] = out.floats(
+            [add(move[0], qrot(move[1], p)) for p in read_accessor(gltf, binary, attributes['POSITION'])],
+            'VEC3', bounds=True, target=34962)
+        attributes['NORMAL'] = out.floats(
+            [qrot(move[1], n) for n in read_accessor(gltf, binary, attributes['NORMAL'])], 'VEC3', target=34962)
+
+    stellar = arrow_of(os.path.join(art, 'Relics_02/Stellar_ES.glb'), gltf, binary)
+    place = world(gltf, parent_of, new, arrow)
+    slot = len(skin['joints']) - 1
+    primitive = {
+        'attributes': {
+            'POSITION': out.floats([add(place[0], qrot(place[1], p)) for p in stellar['positions']],
+                                   'VEC3', bounds=True, target=34962),
+            'NORMAL': out.floats([qrot(place[1], n) for n in stellar['normals']], 'VEC3', target=34962),
+            'TEXCOORD_0': out.floats(stellar['uvs'], 'VEC2', target=34962),
+            'JOINTS_0': ints(out, [(slot, 0, 0, 0)] * len(stellar['positions']), 'VEC4', 5121, 34962),
+            'WEIGHTS_0': out.floats([(1.0, 0.0, 0.0, 0.0)] * len(stellar['positions']), 'VEC4', target=34962)},
+        'indices': ints(out, [(i,) for i in stellar['indices']], 'SCALAR', 5123, 34963),
+        'material': gltf['meshes'][mesh['mesh']]['primitives'][0]['material']}
+    gltf['meshes'].append({'name': 'Stellar_Geo', 'primitives': [primitive]})
+    gltf['nodes'].append({'name': 'Stellar_Geo', 'mesh': len(gltf['meshes']) - 1, 'skin': 0})
+    gltf['scenes'][gltf.get('scene', 0)]['nodes'].append(len(gltf['nodes']) - 1)
+
+    # ---- the takes
+    index = {n.get('name'): i for i, n in enumerate(gltf['nodes'])}
+    clocks = {}
+    gltf['animations'] = []
+    for name, (take, step) in takes.items():
+        count = len(next(iter(take.values())))
+        clock = clocks.setdefault((count, step), out.floats([(k * step / FPS,) for k in range(count)], 'SCALAR', True))
+        anim = {'name': name, 'samplers': [], 'channels': []}
+        for (bone, path), values in take.items():
+            still = rests[bone][0 if path == 'translation' else 1]
+            if bone != STRING and steady(values, still):
+                continue
+            anim['channels'].append({'sampler': len(anim['samplers']), 'target': {'node': index[bone], 'path': path}})
+            anim['samplers'].append({'input': clock, 'interpolation': 'LINEAR', 'output': out.floats(
+                values, 'VEC3' if path == 'translation' else 'VEC4')})
+        gltf['animations'].append(anim)
+    pack(gltf, out, os.path.join(target, 'xingqi.glb'))
+    alone(stellar, motion, os.path.join(target, 'stellar.glb'))
+    print('%d takes; the bow rests %.1f deg from the art\'s bind' % (len(takes), angle_deg(qmul(hold, qconj(old[bow][1])))))
+    check(Source(motion.path), takes, rests, hold)
+
+
+def ints(out, rows, kind, component, target):
+    """Integer data beside Builder.floats, packed the same way."""
+    fmt = {5121: 'B', 5123: 'H'}[component]
+    accessor = {'componentType': component, 'type': kind, 'count': len(rows)}
+    out.pending.append((accessor, b''.join(struct.pack('<%d%s' % (len(r), fmt), *r) for r in rows), target))
+    return -len(out.pending)
+
+
+def arrow_of(path, bow_gltf, bow_binary):
+    """The arrow's mesh in its own bone's space; it wears the bow's material, whose pictures are the same."""
+    gltf, binary = read_glb(path)
+
+    def picture(g, b, i):
+        view = g['bufferViews'][g['images'][i]['bufferView']]
+        return b[view.get('byteOffset', 0):view.get('byteOffset', 0) + view['byteLength']]
+
+    same = all(picture(gltf, binary, i) == picture(bow_gltf, bow_binary, i) for i in range(len(gltf['images'])))
+    assert same, 'the arrow has pictures of its own'
+    node = next(n for n in gltf['nodes'] if 'mesh' in n)
+    skin = gltf['skins'][node['skin']]
+    ibms = read_accessor(gltf, binary, skin['inverseBindMatrices'])
+    slot = skin['joints'].index(node_index(gltf, ARROW))
+    [primitive] = gltf['meshes'][node['mesh']]['primitives']
+    read = lambda name: read_accessor(gltf, binary, primitive['attributes'][name])
+    assert all(w == 0 or j == slot for js, ws in zip(read('JOINTS_0'), read('WEIGHTS_0')) for j, w in zip(js, ws))
+    positions = [mat_apply(ibms[slot], p) for p in read('POSITION')]
+    top = max(p[1] for p in positions)
+    assert abs(top - ARROW_HALF) < 0.03, top
+    turn = [ibms[slot][c * 4 + r] for c in range(3) for r in range(3)]
+    normals = [tuple(sum(turn[c * 3 + r] * n[c] for c in range(3)) for r in range(3)) for n in read('NORMAL')]
+    return {'positions': positions, 'normals': normals, 'uvs': read('TEXCOORD_0'), 'top': top,
+            'indices': [i[0] for i in read_accessor(gltf, binary, primitive['indices'])]}
+
+
+def alone(stellar, motion, path):
+    """The arrow by itself, unskinned: +Y of its own model to +Z, its tip at the origin."""
+    turn = ARROW_ON_STRING[1]
+    source, source_binary = read_glb(motion.path)
+    gltf = {'asset': {'version': '2.0'}, 'scene': 0, 'scenes': [{'nodes': [0]}],
+            'nodes': [{'name': 'Stellar', 'mesh': 0}],
+            'materials': source['materials'], 'textures': source['textures'], 'images': source['images'],
+            'samplers': source.get('samplers', []), 'accessors': source['accessors'],
+            'bufferViews': source['bufferViews'], 'extensionsUsed': source.get('extensionsUsed', [])}
+    out = Builder(gltf, source_binary)
+    gltf['meshes'] = [{'name': 'Stellar_Geo', 'primitives': [{
+        'attributes': {
+            'POSITION': out.floats([add((0, 0, -stellar['top']), qrot(turn, p)) for p in stellar['positions']],
+                                   'VEC3', bounds=True, target=34962),
+            'NORMAL': out.floats([qrot(turn, n) for n in stellar['normals']], 'VEC3', target=34962),
+            'TEXCOORD_0': out.floats(stellar['uvs'], 'VEC2', target=34962)},
+        'indices': ints(out, [(i,) for i in stellar['indices']], 'SCALAR', 5123, 34963),
+        'material': 0}]}]
+    pack(gltf, out, path)
+
+
+
+def pack(gltf, out, path):
+    for anim in gltf.get('animations', []):
+        for sampler in anim['samplers']:
+            sampler['input'], sampler['output'] = out.copy(sampler['input']), out.copy(sampler['output'])
+    for mesh in gltf['meshes']:
+        for primitive in mesh['primitives']:
+            primitive['attributes'] = {key: out.copy(i) for key, i in primitive['attributes'].items()}
+            primitive['indices'] = out.copy(primitive['indices'])
+    for skin in gltf.get('skins', []):
+        skin['inverseBindMatrices'] = out.copy(skin['inverseBindMatrices'])
+    for image in gltf.get('images', []):
+        image['bufferView'] = out.copy_view(image['bufferView'])
+    out.finish()
+    gltf['asset']['generator'] = 'EntityStudioExamples tools/cinderfall/build_xingqi.py'
+    write_glb(path, gltf, out.binary)
+    print('%s: %d bytes' % (path, os.path.getsize(path)))
+
+
+def check(motion, takes, rests, hold):
+    """The bow, the feet and the head are where the art has them all through every take."""
+    above = parents(motion.gltf)
+    parent = {name: motion.names[above[i]] if i in above else None for i, name in enumerate(motion.names)}
+
+    def pose(take, k, bone, still):
+        out = None
+        while bone is not None:
+            t, q = still.get(bone, rests[bone])
+            t = take.get((bone, 'translation'), [t] * (k + 1))[k]
+            q = take.get((bone, 'rotation'), [q] * (k + 1))[k]
+            local = (tuple(t), qnormalize(q))
+            out = local if out is None else compose(local, out)
+            bone = parent[bone]
+        return out
+
+    worst_place = worst_turn = 0.0
+    for name, (take, step) in takes.items():
+        if name not in motion.anims:
+            continue
+        original, count = motion.take(name)
+        made = {key: values for key, values in take.items() if key[0] != 'root'}
+        for k in range(0, len(next(iter(take.values()))), 5):
+            for bone in (BOW, 'foot_l', 'foot_r', 'head'):
+                a = pose(original, k * step, bone, {})
+                b = pose(made, k, bone, {BOW: (rests[BOW][0], hold)})
+                worst_turn = max(worst_turn, angle_deg(qmul(a[1], qconj(b[1]))))
+                worst_place = max(worst_place, math.dist(a[0], b[0]))
+    print('off the art by at most %.2e blocks and %.3f deg' % (worst_place, worst_turn))
+    assert worst_place < 1e-3 and worst_turn < 0.05
+
+
+if __name__ == '__main__':
+    sys.stdout.reconfigure(encoding='utf-8')
+    build(sys.argv[1], sys.argv[2])

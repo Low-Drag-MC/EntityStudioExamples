@@ -1,16 +1,20 @@
-"""Copies the art's effects, the blade ZuiJin's or the dragon's, into the Cinderfall example's namespace.
+"""Copies the art's effects, the blade ZuiJin's, the bow XingQi's or the dragon's, into the Cinderfall example's namespace.
 
 python tools/cinderfall/import_fxpack.py <pack.fxpack> <assets/es_examples_cinderfall>
 
-    Zuijin.fxpack     the blade's, namespace zuijin
-    Dreadmaw.fxpack   the dragon's, namespace dreadmaw
+    Zuijin.fxpack                         the blade's, namespace zuijin
+    Dreadmaw.fxpack                       the dragon's, namespace dreadmaw
+    XingQi_VFX01/XingQi.fxpack            the bow's charged shot, namespace xingqi
+    XingQi_Quick01/XingQi-Quick.fxpack    its quick shots, xqquick
+    XingQi_Hunt02/Hunt.fxpack             its homing arrows, xqseek
+    XingQi_Ultimate08/Skyfall.fxpack      its rain of arrows, xqpulse
 
-A pack is a resource pack zip of one namespace, <pack> below. Each kind of file goes under a folder of that name in the
-example's namespace:
+A pack is a resource pack zip of one namespace, <pack> below. Each kind of file goes under a folder of that name, or of
+the one FOLDERS has for it, in the example's namespace:
 
     assets/<pack>/fx/X.fx                    -> fx/<pack>/X.fx                     (es_examples_cinderfall:<pack>/X)
     assets/<pack>/shader_graph/X             -> shader_graph/<pack>/X
-    assets/<pack>/textures/fx/X              -> textures/fx/<pack>/X
+    assets/<pack>/textures/fx/X, textures/X  -> textures/fx/<pack>/X
     assets/<pack>/models/X                   -> models/<pack>/X
 
 The effects name the other files by location ("<pack>:textures/fx/X.png", "<pack>:models/X.obj") or by path
@@ -28,23 +32,33 @@ from pathlib import Path
 NS = 'es_examples_cinderfall'
 
 
+# The folder of a pack whose own name says little.
+FOLDERS = {'xingqi': 'xingqi/bow', 'xqquick': 'xingqi/quick', 'xqseek': 'xingqi/hunt', 'xqpulse': 'xingqi/rain'}
+
+
 def folders(pack):
+    folder = FOLDERS.get(pack, pack)
     return [
-        ('assets/%s/fx/' % pack, 'fx/%s/' % pack),
-        ('assets/%s/shader_graph/' % pack, 'shader_graph/%s/' % pack),
-        ('assets/%s/textures/fx/' % pack, 'textures/fx/%s/' % pack),
-        ('assets/%s/models/' % pack, 'models/%s/' % pack),
+        ('assets/%s/fx/' % pack, 'fx/%s/' % folder),
+        ('assets/%s/shader_graph/' % pack, 'shader_graph/%s/' % folder),
+        ('assets/%s/textures/fx/' % pack, 'textures/fx/%s/' % folder),
+        ('assets/%s/textures/' % pack, 'textures/fx/%s/' % folder),
+        ('assets/%s/models/' % pack, 'models/%s/' % folder),
     ]
 
 
 def references(pack):
+    folder = FOLDERS.get(pack, pack)
     return [
-        ('%s:textures/fx/' % pack, '%s:textures/fx/%s/' % (NS, pack)),
-        ('%s:models/' % pack, '%s:models/%s/' % (NS, pack)),
+        ('%s:textures/fx/' % pack, '%s:textures/fx/%s/' % (NS, folder)),
+        ('%s:textures/' % pack, '%s:textures/fx/%s/' % (NS, folder)),
+        ('%s:models/' % pack, '%s:models/%s/' % (NS, folder)),
         # spelled ./ldlib2/assets/<namespace>/, as a reference into a namespace is: in a dev run the namespace is mounted
         # on its source folder and file(assets/...) does not reach it, so the graph is missing and the effect draws
         # whatever texture is bound, the block atlas
-        ('file(assets/%s/shader_graph/' % pack, 'file(./ldlib2/assets/%s/shader_graph/%s/' % (NS, pack)),
+        ('file(assets/%s/shader_graph/' % pack, 'file(./ldlib2/assets/%s/shader_graph/%s/' % (NS, folder)),
+        # a portal's group: a name two emitters share, of all effects there are
+        ('%s_' % pack, '%s_%s_' % (NS, folder.replace('/', '_'))),
     ]
 
 
