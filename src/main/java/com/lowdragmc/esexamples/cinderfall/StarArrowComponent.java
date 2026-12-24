@@ -2,8 +2,8 @@ package com.lowdragmc.esexamples.cinderfall;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
-
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
@@ -11,15 +11,11 @@ import com.lowdragmc.entitystudio.runtime.combat.AttackRules;
 import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
 import com.lowdragmc.entitystudio.runtime.combat.Attacks;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
-
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
-import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
-
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
@@ -165,7 +161,7 @@ public class StarArrowComponent extends ESComponent {
         }
         FxPlayer trail = trail();
         if (trail != null && there) {
-            trail.play();
+            BowFx.start(trail);
         }
     }
 

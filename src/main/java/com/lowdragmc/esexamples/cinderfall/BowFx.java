@@ -1,11 +1,14 @@
 package com.lowdragmc.esexamples.cinderfall;
 
+import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
-import com.lowdragmc.esexamples.cinderfall.client.PromptFx;
+import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
+import com.lowdragmc.esexamples.cinderfall.client.BowView;
+import com.lowdragmc.esexamples.cinderfall.client.PromptFx;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
@@ -44,6 +47,17 @@ public final class BowFx {
                 "");
         PromptFx.now(played);
         return played;
+    }
+
+    /** Has {@code player} play, seen from this frame on: a thing that is over in half a second is late by a tenth. */
+    static void start(FxPlayer player) {
+        player.play();
+        PromptFx.now(player.instance());
+    }
+
+    /** Something came down {@code at}, felt in the view by whoever is near: {@link BowView#felt}. */
+    static void felt(Vec3 at, CameraShake shake, float full, float none) {
+        BowView.felt(at, shake, full, none);
     }
 
     /** A sound at a place, a little higher or lower each time. */

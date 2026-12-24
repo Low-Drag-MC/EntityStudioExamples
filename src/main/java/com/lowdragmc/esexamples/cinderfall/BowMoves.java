@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
@@ -762,7 +761,7 @@ public final class BowMoves {
         @Override
         public boolean canActivateAbility(AbilityActivation source, GameplayTagContainer relevantTags) {
             StarBowComponent bow = bowOf(source);
-            return bow == null || bow.mayDodge();
+            return !source.system().hasTag(Stamina.EXHAUSTED) && (bow == null || bow.mayDodge());
         }
 
         @Override

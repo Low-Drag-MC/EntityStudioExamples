@@ -1,14 +1,22 @@
 package com.lowdragmc.esexamples.cinderfall.client;
 
+import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
+import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
+import com.lowdragmc.entitystudio.runtime.camera.CameraShakes;
 import com.lowdragmc.esexamples.cinderfall.StarBowComponent;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ComputeFovModifierEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
-/** What the bow does to its own wielder's view: narrower while they focus, and for a breath after a perfect dodge. */
-final class BowView {
+/**
+ * What the bow does to its own wielder's view, narrower while they focus, and for a breath after a perfect dodge; and
+ * the rain's end to that of everybody near.
+ */
+public final class BowView {
 
     /** Of the view's width, focused and at the height of a perfect dodge. */
     private static final float FOCUSED = 0.92f;
@@ -25,6 +33,14 @@ final class BowView {
 
     static void register() {
         NeoForge.EVENT_BUS.addListener(ComputeFovModifierEvent.class, BowView::narrowed);
+    }
+
+    /** Something came down {@code at}, felt in full so far off and no more from the second on, blocks. */
+    public static void felt(Vec3 at, CameraShake shake, float full, float none) {
+        Player player = Minecraft.getInstance().player;
+        if (player != null && !player.isSpectator()) {
+            ViewOverlays.shake(shake, CameraShakes.falloff((float) player.position().distanceTo(at), full, none));
+        }
     }
 
     /** This client's own player has dodged a blow as it landed. */

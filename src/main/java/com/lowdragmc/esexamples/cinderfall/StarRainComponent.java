@@ -2,7 +2,6 @@ package com.lowdragmc.esexamples.cinderfall;
 
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
-import com.lowdragmc.entitystudio.runtime.camera.CameraShakes;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.combat.AttackRules;
 import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
@@ -18,7 +17,6 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Random;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -223,7 +221,6 @@ public class StarRainComponent extends ESComponent {
         }
         if (tick == VERDICT_AT) {
             strike(BowMoves.Shot.VERDICT);
-            CameraShakes.playAt((ServerLevel) level, middle, BLOW, FELT, UNFELT, 1f);
         }
         tick++;
     }
@@ -296,6 +293,7 @@ public class StarRainComponent extends ESComponent {
         if (passed(before, VERDICT_AT)) {
             play(VERDICT);
             BowFx.sound(level, middle, BowSounds.RAIN_VERDICT, 3f);
+            BowFx.felt(middle, BLOW, FELT, UNFELT);
         }
         if (ticks > ENDS) {
             leave();
@@ -329,7 +327,7 @@ public class StarRainComponent extends ESComponent {
             fall(taken, index, 0f);
             FxPlayer player = taken == null ? null : taken.getComponent(FxPlayer.class);
             if (player != null) {
-                player.play();
+                BowFx.start(player);
             }
             if (index % A_WAVE == 0) {
                 BowFx.sound(level, middle.add(drop.x(), SKY / 2, drop.z()), BowSounds.RAIN_ARROW, 1.4f);
@@ -392,7 +390,6 @@ public class StarRainComponent extends ESComponent {
         }
     }
 
-
     private void leave() {
         falling = false;
         ESObject self = owner();
@@ -412,7 +409,7 @@ public class StarRainComponent extends ESComponent {
     private void play(String name) {
         FxPlayer player = player(name);
         if (player != null) {
-            player.play();
+            BowFx.start(player);
         }
     }
 

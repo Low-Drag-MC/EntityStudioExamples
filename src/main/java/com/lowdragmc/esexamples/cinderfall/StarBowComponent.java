@@ -12,7 +12,7 @@ import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
-
+import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -197,6 +198,9 @@ public class StarBowComponent extends ESComponent {
     private final transient Set<String> shown = new HashSet<>();
 
     private final transient Set<String> wanted = new HashSet<>();
+    /** What is turned off but still fading; a player stopped for good later does not reach it any more. */
+    private final transient List<FxHandle> fading = new ArrayList<>();
+
     private transient boolean wasNocked;
 
     @Override
@@ -573,15 +577,19 @@ public class StarBowComponent extends ESComponent {
 
     /** What was still fading on the arrow, an earlier part of its draw, does not stay behind as it goes. */
     private void goesWithTheArrow() {
-        for (Shown each : SHOWN) {
-            ESObject at = wanted.contains(each.object()) || PHASE_WAKE.equals(each.object())
-                    ? null
-                    : child(each.object());
-            FxPlayer player = at == null ? null : at.getComponent(FxPlayer.class);
-            if (player != null) {
-                player.stop(true);
-            }
+        for (FxHandle each : fading) {
+            each.stop(true);
         }
+        fading.clear();
+    }
+
+    private void fades(FxPlayer player) {
+        FxHandle left = player.instance();
+        fading.removeIf(each -> !each.isAlive());
+        if (left != null) {
+            fading.add(left);
+        }
+        player.stop(false);
     }
 
     /** Turns one of {@link #SHOWN} on or off: faded out while an arrow is {@code nocked}, gone as it goes. */
@@ -600,8 +608,12 @@ public class StarBowComponent extends ESComponent {
         FxPlayer player = at.getComponent(FxPlayer.class);
         if (player != null && on) {
             player.play();
+        } else if (player != null && PHASE_WAKE.equals(name)) {
+            player.stop(false);
+        } else if (player != null && nocked) {
+            fades(player);
         } else if (player != null) {
-            player.stop(!nocked && !PHASE_WAKE.equals(name));
+            player.stop(true);
         }
         AudioComponent sound = at.getComponent(AudioComponent.class);
         if (sound != null && on) {

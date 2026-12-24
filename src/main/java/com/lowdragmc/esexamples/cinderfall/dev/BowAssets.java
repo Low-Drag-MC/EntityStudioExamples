@@ -8,20 +8,22 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
-import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneModificationMode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CopyPoseFromMeshEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
@@ -34,6 +36,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.asset.AbilitySetCodec;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.asset.BlendSpaceCodec;
@@ -56,9 +59,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
-import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
-import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.esexamples.cinderfall.BowMoves;
 import com.lowdragmc.esexamples.cinderfall.BowSounds;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
@@ -567,7 +569,7 @@ public final class BowAssets {
             BladeAssets.layer(blueprint, standing, model -> standing(model, clips, loose));
         }
         for (String moving : List.of(PlayerAnimLayers.MOVE, PlayerAnimLayers.SNEAK_MOVE)) {
-            BladeAssets.layer(blueprint, moving, model -> moving(model, loose, drawn));
+            BladeAssets.layer(blueprint, moving, model -> moving(model, take(clips, READY), loose, drawn));
         }
         BladeAssets.layer(blueprint, PlayerAnimLayers.JUMP_START, model -> once(model, take(clips, "xq_jump")));
         BladeAssets.layer(blueprint, PlayerAnimLayers.JUMP_AIR,
@@ -642,10 +644,20 @@ public final class BowAssets {
         return either(model, XingqiStanceUpdate.STEPPING, round, TO_STEPS, still, TO_STEPS, -180f, 0f);
     }
 
-    private static NodeModel moving(CustomGraphModelImpl model, String loose, String drawn) {
+    /**
+     * Moving: the bow drawn, or lowered, or for a moment after an arrow still up over the same steps, as it stands
+     * {@code ready}: it would go down and come back between one quick arrow and the next.
+     */
+    private static NodeModel moving(CustomGraphModelImpl model, String ready, String loose, String drawn) {
+        NodeModel raised = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(-420f, 160f));
+        setOption(raised, "filters",
+                BranchFilters.write(List.of(new BranchFilters.Entry("spine", BranchFilters.INCLUDE))));
+        wire(model, stepping(model, loose, XingqiStanceUpdate.LOOSE_RATE, 120f), "pose", raised, "base");
+        wire(model, playing(model, ready, -650f, 320f), "pose", raised, "blend0");
+        wire(model, readFloat(model, XingqiStanceUpdate.RAISED, -650f, 440f), "out", raised, "weight0");
         return either(model, XingqiStanceUpdate.DRAWN,
                 stepping(model, drawn, XingqiStanceUpdate.DRAWN_RATE, -160f), TO_DRAWN,
-                stepping(model, loose, XingqiStanceUpdate.LOOSE_RATE, 120f), TO_DRAWN, -300f, 0f);
+                raised, TO_DRAWN, -200f, 0f);
     }
 
     private static NodeModel stepping(CustomGraphModelImpl model, String space, String rate, float y) {

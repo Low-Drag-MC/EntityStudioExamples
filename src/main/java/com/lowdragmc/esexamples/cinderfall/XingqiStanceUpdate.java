@@ -41,6 +41,8 @@ public final class XingqiStanceUpdate implements EventGraphRunner {
     public static final String DRAWN = "Drawn";
     /** Shot, dodged or hurt a moment ago: it stands with the bow up. */
     public static final String READY = "Ready";
+    /** 0 to 1, how far the bow is kept up on the move, between one arrow and the next. */
+    public static final String RAISED = "Raised";
     /** Standing, it turns after the view: its feet step round, this way. */
     public static final String STEPPING = "Stepping";
 
@@ -59,6 +61,7 @@ public final class XingqiStanceUpdate implements EventGraphRunner {
             new Variable(DRAWN_RATE, VarType.FLOAT, 1f),
             new Variable(DRAWN, VarType.BOOL),
             new Variable(READY, VarType.BOOL),
+            new Variable(RAISED, VarType.FLOAT),
             new Variable(STEPPING, VarType.BOOL),
             new Variable(STEP_WAY, VarType.FLOAT),
             new Variable(AIM_SPINE, VarType.VECTOR),
@@ -88,6 +91,11 @@ public final class XingqiStanceUpdate implements EventGraphRunner {
     private static final float MAX_RATE = 1.6f;
 
     private static final float READY_SECONDS = 6f;
+    /** On the move, seconds it is kept up for, and those it takes to come up and to go down. */
+    private static final float RAISED_SECONDS = 1.2f;
+
+    private static final float RAISES = 0.1f;
+    private static final float LOWERS = 0.4f;
     /** Degrees a second it turns at for its feet to step, and seconds they step on. */
     private static final float STEP_TURN = 50f;
 
@@ -105,6 +113,7 @@ public final class XingqiStanceUpdate implements EventGraphRunner {
     private int drawnRate;
     private int drawn;
     private int ready;
+    private int raised;
     private int stepping;
     private int stepWay;
     private int aimSpine;
@@ -112,6 +121,7 @@ public final class XingqiStanceUpdate implements EventGraphRunner {
     private int aimHead;
 
     private float sinceUsed = READY_SECONDS;
+    private float up;
     private float sinceTurned = STEP_HOLD;
     private float way = 90f;
 
@@ -144,6 +154,9 @@ public final class XingqiStanceUpdate implements EventGraphRunner {
         sinceUsed = pulled || aim > 0.1f || body.hurtTime > 0 ? 0f : sinceUsed + deltaSeconds;
         put(instance, drawn, pulled ? 1f : 0f);
         put(instance, ready, sinceUsed < READY_SECONDS ? 1f : 0f);
+        boolean keepsUp = sinceUsed < RAISED_SECONDS && !body.isSprinting();
+        up = Mth.clamp(up + (keepsUp ? deltaSeconds / RAISES : -deltaSeconds / LOWERS), 0f, 1f);
+        put(instance, raised, up * up * (3f - 2f * up));
 
         float turn = Mth.wrapDegrees(body.yBodyRot - body.yBodyRotO) * 20f;
         if (Math.abs(turn) > STEP_TURN) {
@@ -216,6 +229,7 @@ public final class XingqiStanceUpdate implements EventGraphRunner {
         drawnRate = BlueprintJavaUpdates.slot(instance, DRAWN_RATE, VarType.FLOAT);
         drawn = BlueprintJavaUpdates.slot(instance, DRAWN, VarType.BOOL);
         ready = BlueprintJavaUpdates.slot(instance, READY, VarType.BOOL);
+        raised = BlueprintJavaUpdates.slot(instance, RAISED, VarType.FLOAT);
         stepping = BlueprintJavaUpdates.slot(instance, STEPPING, VarType.BOOL);
         stepWay = BlueprintJavaUpdates.slot(instance, STEP_WAY, VarType.FLOAT);
         aimSpine = BlueprintJavaUpdates.slot(instance, AIM_SPINE, VarType.VECTOR);

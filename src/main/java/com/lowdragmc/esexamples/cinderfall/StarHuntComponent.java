@@ -386,8 +386,8 @@ public class StarHuntComponent extends ESComponent {
     }
 
     private static void play(@Nullable ESObject object) {
-        each(object, BODY, FxPlayer::play);
-        each(object, WAKE, FxPlayer::play);
+        each(object, BODY, BowFx::start);
+        each(object, WAKE, BowFx::start);
     }
 
     /** The arrow is gone at once, its trail fades. */
