@@ -54,7 +54,6 @@ public final class ShopRoom {
     /** The keeper's own place, facing the counter. */
     public static final Vector3f HOME = new Vector3f(0f, FLOOR, -2.95f);
     public static final Vector3f DOOR = new Vector3f(0f, FLOOR, 6.2f);
-    public static final Vector3f BEFORE_DOOR = new Vector3f(0f, 0.1f, 8.4f);
     /** The water in the trough: its middle. */
     public static final Vector3f TROUGH = new Vector3f(4.6f, 0.80f, 7.4f);
 

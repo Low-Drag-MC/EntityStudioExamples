@@ -477,24 +477,12 @@ public final class ShopComponent extends ESComponent implements Rideable {
                 rider -> rider.getId() == keeper.carried && rider.isAlive() && rider.level() == level());
     }
 
-    /**
-     * Takes {@code player} out of an owl's talons before they are saved. Minecraft saves what a single player rides with that
-     * player and not with its chunk, and here that is the shop: it would leave the world with them.
-     */
+    /** Takes {@code player} out of an owl's talons before they are saved: they come back falling into the water, not to their death. */
     static void setFree(Player player) {
         Entity vehicle = player.getVehicle();
         ShopComponent shop = vehicle == null ? null : ESEntityRuntime.find(vehicle, ShopComponent.class);
         if (shop != null) {
             shop.mind.robbed();
-        }
-    }
-
-    /** Sets those before the door who sit here and are not carried: a server that broke down had saved them in the owl's talons. */
-    private void putOut(List<Entity> riders) {
-        Vec3 at = place().world(ShopRoom.BEFORE_DOOR);
-        for (Entity rider : List.copyOf(riders)) {
-            rider.stopRiding();
-            rider.teleportTo(at.x, at.y, at.z);
         }
     }
 
@@ -538,6 +526,12 @@ public final class ShopComponent extends ESComponent implements Rideable {
             at.y = ground;
         }
         return place().world(at);
+    }
+
+    /** What carries them is the shop itself. */
+    @Override
+    public boolean savedWithPlayer(Entity vehicle) {
+        return false;
     }
 
     /**
@@ -592,9 +586,6 @@ public final class ShopComponent extends ESComponent implements Rideable {
     private void follow() {
         Entity host = hostEntity();
         Place place = place();
-        if (keeper.carried < 0 && host.isVehicle()) {
-            putOut(host.getPassengers());
-        }
         for (Player player : level().players()) {
             if (!player.isSpectator() && player.distanceToSqr(host) < MEETS * MEETS) {
                 know(player);

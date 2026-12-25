@@ -314,6 +314,7 @@ public final class ShopGameTest {
         takeUnseen(helper, shop, decoy, thief)
                 .thenWaitUntil(() -> assertEq(helper, "it has them", thief.getId(), shop.keeper().carried()))
                 .thenExecute(() -> {
+                    assertTrue(helper, "the shop is saved while they hang from it", thief.isPassenger() && house.shouldBeSaved());
                     thief.getServer().getPlayerList().remove(thief);
                     assertTrue(helper, "the shop does not go with them", !house.isRemoved() && house.shouldBeSaved());
                     assertTrue(helper, "it carries nobody", shop.keeper().carried() < 0);
@@ -347,22 +348,6 @@ public final class ShopGameTest {
                 })
                 .thenWaitUntil(() -> assertTrue(helper, "the jam is on its shelf again", shop.stock().isOnShelf(Good.JAM)))
                 .thenExecute(() -> done(helper, shop, decoy, thief));
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 200)
-    @PrefixGameTestTemplate(false)
-    public static void whoWasSavedInItsTalonsIsPutBeforeTheDoor(GameTestHelper helper) {
-        ShopComponent shop = shop(helper, 10);
-        ServerPlayer player = customer(helper, shop, AT_COUNTER);
-        // as Minecraft puts one back onto what one was saved on
-        assertTrue(helper, "they sit in the shop", player.startRiding(shop.hostEntity(), true));
-        helper.startSequence()
-                .thenExecuteAfter(4, () -> {
-                    assertTrue(helper, "they are off", !player.isPassenger());
-                    Vector3f at = shop.place().local(player.position());
-                    assertTrue(helper, "before the door: " + at, at.distance(ShopRoom.BEFORE_DOOR) < 0.5f);
-                    done(helper, shop, player);
-                });
     }
 
     @GameTest(template = "empty", timeoutTicks = 1600)

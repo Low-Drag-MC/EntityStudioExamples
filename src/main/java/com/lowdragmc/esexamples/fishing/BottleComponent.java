@@ -366,6 +366,12 @@ public final class BottleComponent extends ESComponent implements Rideable {
         return passenger.position();
     }
 
+    /** What they sit in is the bottle itself. */
+    @Override
+    public boolean savedWithPlayer(Entity vehicle) {
+        return false;
+    }
+
     /** Server, for tests. */
     @Nullable
     public Voyage voyage() {

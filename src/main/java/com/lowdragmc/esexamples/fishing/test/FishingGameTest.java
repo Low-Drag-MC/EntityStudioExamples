@@ -498,7 +498,7 @@ public final class FishingGameTest {
                 });
     }
 
-    /** Minecraft does not save what a single player rides, so before the server stops nobody may ride the bottle any more. */
+    /** The bottle is saved with one sitting in it, too, and before the server stops everybody is put back where they were. */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aServerThatStopsKeepsTheBottle(GameTestHelper helper) {
@@ -510,10 +510,9 @@ public final class FishingGameTest {
         helper.startSequence()
                 .thenExecuteAfter(2, () -> {
                     bottle.act(player, Action.BOARD, 0, 0f);
-                    assertTrue(helper, "one rides it, and it would be lost", player.isPassenger() && !bottle.hostEntity().shouldBeSaved());
+                    assertTrue(helper, "one rides it, and it is saved", player.isPassenger() && bottle.hostEntity().shouldBeSaved());
                     bottle.sendHome();
-                    assertTrue(helper, "it is saved", bottle.hostEntity().shouldBeSaved());
-                    assertTrue(helper, "and he is back where he was", player.position().distanceTo(from) < 0.1 && !wears(player));
+                    assertTrue(helper, "he is back where he was", player.position().distanceTo(from) < 0.1 && !wears(player));
                     done(helper, bottle, player);
                 });
     }

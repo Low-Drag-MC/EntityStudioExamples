@@ -49,7 +49,7 @@ final class Door {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.SUCCESS);
         });
-        // before the server saves: Minecraft leaves a vehicle with one player on it out of its chunk, and here that is the bottle
+        // before the players are saved: where they were, not in the bottle
         bus.addListener(ServerStoppingEvent.class, event -> BottleComponent.games().forEach(BottleComponent::sendHome));
         bus.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> leave(event.getEntity(), true));
         bus.addListener(PlayerEvent.PlayerChangedDimensionEvent.class, event -> leave(event.getEntity(), false));
