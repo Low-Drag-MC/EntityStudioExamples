@@ -72,6 +72,13 @@ public final class Cheer {
         return (ticks - beatAt(ticks) * BEAT) / 20f;
     }
 
+    /** Whether a clap to that beat counts now: nobody has clapped to it yet, and it can be heard at this time. */
+    boolean takes(int now, int beat) {
+        // long: any number may come over the line
+        long late = now - began - (long) beat * BEAT;
+        return on && beat > lastBeat && late <= LATE && late >= -4;
+    }
+
     /**
      * A clap, as the clapping one heard the beat.
      *
@@ -79,8 +86,7 @@ public final class Cheer {
      * @return whether it was in time; a beat counts once, for however many clap
      */
     public boolean clap(int now, int beat, float beside) {
-        int late = now - began - beat * BEAT;
-        if (!on || beat < 0 || late > LATE || late < -4 || beat <= lastBeat) {
+        if (!takes(now, beat)) {
             return false;
         }
         lastBeat = beat;

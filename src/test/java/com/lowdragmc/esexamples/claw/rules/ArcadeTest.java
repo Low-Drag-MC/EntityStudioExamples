@@ -32,7 +32,7 @@ class ArcadeTest {
 
     private void tick(Arcade arcade, float right, float back, boolean pressed) {
         arcade.keys(new Arcade.Keys(++number, right, back, pressed));
-        arcade.loosePrizes(prizes.size());
+        arcade.loosePrizes(prizes);
         arcade.tick(true);
         prizes.addAll(arcade.takePrizes());
         notes.addAll(arcade.frame(false).notes);
@@ -121,6 +121,22 @@ class ArcadeTest {
     }
 
     @Test
+    void howeverManyOneTryBringsEachPaysDouble() {
+        try (Arcade arcade = new Arcade(new Tuning(), 4)) {
+            run(arcade, 400);
+            tick(arcade, 0f, 0f, true);
+            int all = 0;
+            for (String kind : List.of("mouse", "vase", "owl", "car")) {
+                wins(arcade, kind);
+                run(arcade, 30);
+                all += ToyTable.kind(kind).value();
+                assertEquals(Round.COINS - 1 + (prizes.size() > 1 ? all * 2 : all), arcade.round.coins(), "after the " + kind);
+            }
+            assertEquals(all * 2, arcade.round.best());
+        }
+    }
+
+    @Test
     void doublesAreSoldAndOthersNot() {
         try (Arcade arcade = new Arcade(new Tuning(), 5)) {
             ToyKind owl = ToyTable.kind("owl");
@@ -148,6 +164,48 @@ class ArcadeTest {
             arcade.anew();
             assertEquals(Round.COINS, arcade.round.coins());
             assertEquals(Round.State.PLAYING, arcade.round.state());
+        }
+    }
+
+    /** A prize may lie where nobody comes, or somebody may keep it in their arms. */
+    @Test
+    void aPrizeNobodyBringsBackHoldsUpTheEndOnlyForAWhile() {
+        try (Arcade arcade = new Arcade(new Tuning(), 6)) {
+            run(arcade, 400);
+            arcade.round.load(1, 0, 0, 0, 0, Round.State.PLAYING);
+            tick(arcade, 0f, 0f, true);
+            prizes.add(ToyTable.kind("owl"));
+            arcade.program.sulk();
+            run(arcade, Arcade.WAITS);
+            assertEquals(Round.State.PLAYING, arcade.round.state());
+            // nobody is there to bring it
+            for (int i = 0; i < 2 * Arcade.WAITS; i++) {
+                arcade.tick(false);
+            }
+            assertEquals(Round.State.PLAYING, arcade.round.state());
+            run(arcade, 200);
+            assertEquals(Round.State.BROKE, arcade.round.state());
+            assertTrue(saw(Moment.BROKE));
+        }
+    }
+
+    @Test
+    void theBigOneWaitsForNoOtherPrizeAndComesAgainWhenItIsLost() {
+        try (Arcade arcade = new Arcade(new Tuning(), 7)) {
+            run(arcade, 400);
+            ToyTable.kinds().stream().filter(kind -> !kind.big() && !kind.special()).forEach(arcade::place);
+            prizes.add(ToyTable.kind("owl"));
+            run(arcade, 60);
+            assertTrue(saw(Moment.BIG), "a double lies about");
+            arcade.cabinet.toys().stream().filter(toy -> toy.kind.big()).findFirst().orElseThrow()
+                    .place(new Vector3d(Machine.HOME_X, 0.3, Machine.HOME_Z), new Quaternionf());
+            run(arcade, 60);
+            assertTrue(prizes.contains(ToyTable.big()));
+            notes.clear();
+            run(arcade, Arcade.WAITS - 100);
+            assertFalse(saw(Moment.BIG), "it is on its way to the shelf");
+            run(arcade, 200);
+            assertTrue(saw(Moment.BIG));
         }
     }
 
@@ -204,6 +262,30 @@ class ArcadeTest {
             }
         }
         assertTrue(cheered > 2, "it hardly ever had it: " + cheered);
+    }
+
+    /** Anybody near may clap as often as they like, and every clap that is answered goes to all who watch. */
+    @Test
+    void clapsAreAnsweredOnceABeatAndOnlyWhileItIsCheeredOn() {
+        try (Arcade arcade = new Arcade(new Tuning(), 8)) {
+            run(arcade, 5);
+            arcade.clap(0, 0f);
+            run(arcade, 1);
+            assertFalse(saw(Moment.CLAP) || saw(Moment.MISCLAP), "nobody has to cheer");
+            arcade.cheer.begin(arcade.tick(), 0);
+            for (int i = 0; i < 20; i++) {
+                arcade.clap(1, 0.5f);
+                // so large that ten times it is about one beat again
+                arcade.clap(429496731, 0f);
+                arcade.clap(-1, 0f);
+                run(arcade, 1);
+            }
+            assertEquals(1, notes.stream().filter(note -> note.moment() == Moment.MISCLAP).count());
+            assertFalse(saw(Moment.CLAP), "to a beat that is not");
+            arcade.clap(2, 0f);
+            run(arcade, 1);
+            assertTrue(saw(Moment.CLAP), "the next beat is still to be clapped to");
+        }
     }
 
     @Test

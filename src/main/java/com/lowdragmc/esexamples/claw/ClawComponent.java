@@ -6,10 +6,12 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.EntityLifecycle;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.EndPlayReason;
 import com.lowdragmc.esexamples.claw.ClawMessages.Act;
 import com.lowdragmc.esexamples.claw.rules.Arcade;
 import com.lowdragmc.esexamples.claw.rules.Cheer;
@@ -22,8 +24,10 @@ import com.lowdragmc.esexamples.claw.sim.Program.Phase;
 import com.lowdragmc.esexamples.claw.sim.ToyKind;
 import com.lowdragmc.esexamples.claw.sim.Tuning;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -70,10 +74,12 @@ public final class ClawComponent extends ESComponent {
     private static final String WORN = "es_examples_claw_guest";
     /** Who has the levers and does not put a coin in while others wait, loses them after so many ticks. */
     private static final int IDLES = 20 * 20;
-    /** Prizes further off than this belong to the arcade no more. */
+    /** Prizes further off than this the round does not wait for. */
     public static final double NEAR = 20;
 
     private final Round round = new Round();
+    /** Counts the rounds: a prize belongs to the one it was won in. */
+    private int rounds;
     private int driver = -1;
     /** Who waits for the levers, by entity, in turn. */
     private final List<Integer> line = new ArrayList<>();
@@ -97,7 +103,8 @@ public final class ClawComponent extends ESComponent {
     /** How far off the nearest is who sees the machine, and who may play, squared. */
     private transient double nearest;
     private transient double nearestGuest;
-    private final transient Set<UUID> watchers = new HashSet<>();
+    /** Who has the machine's moves sent, and whether they were near enough to get the last. */
+    private final transient Map<UUID, Boolean> watchers = new HashMap<>();
     private final transient Set<UUID> guests = new HashSet<>();
     /** Bytes sent to one who watches, since the arcade is there. */
     private transient long sent;
@@ -114,6 +121,7 @@ public final class ClawComponent extends ESComponent {
         int kept = net | ESStateField.SAVE;
         builder.as(ClawComponent.class)
                 .utf("round", kept, c -> save(c.round), (c, v) -> c.load(v))
+                .varInt("rounds", kept, c -> c.rounds, (c, v) -> c.rounds = v)
                 .varInt("driver", net, c -> c.driver, (c, v) -> c.driver = v)
                 .utf("line", net, ClawComponent::saveLine, ClawComponent::loadLine)
                 .varInt("mood", net, c -> c.mood.ordinal(), (c, v) -> c.mood = Mood.values()[v])
@@ -170,6 +178,11 @@ public final class ClawComponent extends ESComponent {
 
     public Round round() {
         return arcade != null ? arcade.round : round;
+    }
+
+    /** Which round this is, counted from 0. */
+    public int rounds() {
+        return rounds;
     }
 
     /** Who has the levers, by entity, or -1. */
@@ -248,7 +261,7 @@ public final class ClawComponent extends ESComponent {
         boolean here = isNear(player, ClawRoom.DESK, ClawRoom.AT_DESK) && !player.isSpectator();
         switch (act.action()) {
             case WATCH -> {
-                watchers.add(player.getUUID());
+                watchers.put(player.getUUID(), true);
                 send(player, arcade.frame(true).write());
             }
             case STEP_UP -> {
@@ -263,7 +276,7 @@ public final class ClawComponent extends ESComponent {
                 }
             }
             case CLAP -> {
-                if (isNear(player, ClawRoom.DESK, ClawRoom.AT_DESK * 2)) {
+                if (isNear(player, ClawRoom.DESK, ClawRoom.AT_DESK * 2) && player.isAlive() && !player.isSpectator()) {
                     arcade.clap(act.number(), act.x());
                 }
             }
@@ -281,7 +294,8 @@ public final class ClawComponent extends ESComponent {
             }
             case ANEW -> {
                 if (here && arcade.round.state() != Round.State.PLAYING && arcade.program.phase() == Phase.IDLE) {
-                    prizes().forEach(PrizeComponent::remove);
+                    // the prizes of the last one see it and go, wherever they are
+                    rounds++;
                     arcade.anew();
                 }
             }
@@ -304,17 +318,21 @@ public final class ClawComponent extends ESComponent {
         }
     }
 
-    /** The prizes that lie or are carried about here. */
+    /** The prizes of this round that lie or are carried about here. */
     public List<PrizeComponent> prizes() {
         List<PrizeComponent> found = new ArrayList<>();
         Vec3 at = place().origin();
         for (StudioEntity each : level().getEntities(ESEntities.STUDIO_ENTITY.get(), new AABB(at, at).inflate(NEAR), e -> true)) {
             PrizeComponent prize = ESEntityRuntime.find(each, PrizeComponent.class);
-            if (prize != null) {
+            if (prize != null && prize.isOf(hostEntity()) && prize.round() == rounds) {
                 found.add(prize);
             }
         }
         return found;
+    }
+
+    private List<ToyKind> loose() {
+        return prizes().stream().map(PrizeComponent::kind).toList();
     }
 
     // ---- every tick
@@ -345,13 +363,13 @@ public final class ClawComponent extends ESComponent {
         }
         turns();
         if (ticks % 10 == 0) {
-            arcade.loosePrizes(prizes().size());
+            arcade.loosePrizes(loose());
         }
         arcade.tick(nearestGuest < NEAR * NEAR);
         List<ToyKind> won = arcade.takePrizes();
-        won.forEach(kind -> comesOut(level, kind));
         if (!won.isEmpty()) {
-            arcade.loosePrizes(prizes().size() + won.size());
+            won.forEach(kind -> comesOut(level, kind));
+            arcade.loosePrizes(loose());
         }
         tell(level);
         show();
@@ -370,7 +388,7 @@ public final class ClawComponent extends ESComponent {
             }
             wears(player, far < GUESTS * GUESTS * (guests.contains(player.getUUID()) ? 1.3 : 1));
         }
-        watchers.removeIf(id -> !(level.getPlayerByUUID(id) instanceof ServerPlayer player) || player.distanceToSqr(host) > SEEN * SEEN);
+        watchers.keySet().removeIf(id -> level.getPlayerByUUID(id) == null);
         guests.removeIf(id -> level.getPlayerByUUID(id) == null);
         line.removeIf(id -> !mayStand(id));
         if (driver >= 0 && !mayStand(driver)) {
@@ -385,12 +403,14 @@ public final class ClawComponent extends ESComponent {
 
     /** Puts the round's coins on a guest's screen, or takes them off. */
     private void wears(ServerPlayer player, boolean on) {
-        if (on ? guests.add(player.getUUID()) : guests.remove(player.getUUID())) {
-            if (on) {
+        if (on) {
+            guests.add(player.getUUID());
+            // not only as they come: another arcade near by takes them off as its guest leaves
+            if (IESEntity.of(player).esMount(WORN) == null) {
                 IESEntity.of(player).addESMount(new ESMount(WORN, ClawRoom.GUEST, ESMountFlags.ADDITIVE));
-            } else {
-                takesOff(player);
             }
+        } else if (guests.remove(player.getUUID())) {
+            takesOff(player);
         }
     }
 
@@ -425,23 +445,31 @@ public final class ClawComponent extends ESComponent {
                 place.facing(yaw), StudioEntities.Options.DEFAULT.withSaved(true), tree -> {
                     PrizeComponent prize = tree.root().getComponentInChildren(PrizeComponent.class);
                     if (prize != null) {
+                        prize.wonAt(hostEntity(), rounds);
                         prize.flies(place.turned().transform(way));
                     }
                 });
     }
 
-    /** Sends what moved to all who watch. What sleeps is not sent, and a machine that sleeps sends nothing. */
+    /**
+     * Sends what moved to all who watch. What sleeps is not sent, and a machine that sleeps sends nothing. Nor is who is far
+     * off sent anything: their client keeps the picture it has, so all of it is sent as they come back.
+     */
     private void tell(ServerLevel level) {
         Frame frame = arcade.frame(false);
-        if (frame.isEmpty()) {
-            return;
+        byte[] bytes = frame.isEmpty() ? null : frame.write();
+        if (bytes != null) {
+            sent += bytes.length;
         }
-        byte[] bytes = frame.write();
-        sent += bytes.length;
-        for (UUID id : watchers) {
-            if (level.getPlayerByUUID(id) instanceof ServerPlayer player) {
+        for (Map.Entry<UUID, Boolean> watcher : watchers.entrySet()) {
+            ServerPlayer player = (ServerPlayer) level.getPlayerByUUID(watcher.getKey());
+            boolean sees = player.distanceToSqr(hostEntity()) <= SEEN * SEEN;
+            if (sees && !watcher.getValue()) {
+                send(player, arcade.frame(true).write());
+            } else if (sees && bytes != null) {
                 send(player, bytes);
             }
+            watcher.setValue(sees);
         }
     }
 
@@ -487,6 +515,9 @@ public final class ClawComponent extends ESComponent {
             for (ServerPlayer player : level.players()) {
                 wears(player, false);
             }
+            if (hostEntity() != null && EntityLifecycle.reasonFor(hostEntity()) == EndPlayReason.DESTROYED) {
+                prizesGo(level);
+            }
         }
         if (arcade != null) {
             arcade.close();
@@ -495,6 +526,16 @@ public final class ClawComponent extends ESComponent {
         if (view != null) {
             view.close();
             view = null;
+        }
+    }
+
+    /** Taken away for good, the arcade leaves nothing behind, however far somebody has carried it. */
+    private void prizesGo(ServerLevel level) {
+        for (StudioEntity each : level.getEntities(ESEntities.STUDIO_ENTITY.get(), e -> true)) {
+            PrizeComponent prize = ESEntityRuntime.find(each, PrizeComponent.class);
+            if (prize != null && prize.isOf(hostEntity())) {
+                prize.remove();
+            }
         }
     }
 }

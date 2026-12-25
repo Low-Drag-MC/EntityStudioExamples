@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples.claw.test;
 
 import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
+import static com.lowdragmc.esexamples.test.ExampleTests.load;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -13,20 +14,26 @@ import com.lowdragmc.esexamples.ESExamples;
 import com.lowdragmc.esexamples.claw.ClawComponent;
 import com.lowdragmc.esexamples.claw.ClawMessages.Act;
 import com.lowdragmc.esexamples.claw.ClawMessages.Action;
+import com.lowdragmc.esexamples.claw.ClawMessages.Moves;
 import com.lowdragmc.esexamples.claw.ClawRoom;
 import com.lowdragmc.esexamples.claw.PrizeComponent;
 import com.lowdragmc.esexamples.claw.rules.Arcade;
 import com.lowdragmc.esexamples.claw.rules.Mood;
 import com.lowdragmc.esexamples.claw.rules.Round;
+import com.lowdragmc.esexamples.claw.sim.Frame;
 import com.lowdragmc.esexamples.claw.sim.Machine;
 import com.lowdragmc.esexamples.claw.sim.Program.Phase;
 import com.lowdragmc.esexamples.claw.sim.ToyBody;
 import com.lowdragmc.esexamples.claw.sim.ToyKind;
 import com.lowdragmc.esexamples.claw.sim.ToyTable;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.List;
+import java.util.Objects;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.ConnectionProtocol;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -46,6 +53,8 @@ public final class ClawGameTest {
 
     private static final Vector3f BESIDE = new Vector3f(1.0f, ClawRoom.GROUND, 2.2f);
     private static final Vector3f FAR = new Vector3f(0f, ClawRoom.GROUND, 11f);
+    /** Further than the arcade looks for its prizes. */
+    private static final Vector3f AWAY = new Vector3f(0f, 24f, 0f);
 
     private ClawGameTest() {}
 
@@ -111,6 +120,7 @@ public final class ClawGameTest {
                 .thenWaitUntil(() -> assertTrue(helper, "another came out", !arcade.prizes().isEmpty()))
                 .thenExecuteAfter(50, () -> {
                     prize(arcade).act(player, Action.TAKE);
+                    assertTrue(helper, "within reach: " + arcade.place().local(prize(arcade).hostEntity().position()), PrizeComponent.heldBy(player) != null);
                     ask(arcade, player, Action.PLACE);
                     assertTrue(helper, "there is no second place for it", PrizeComponent.heldBy(player) != null);
                     ask(arcade, player, Action.SELL);
@@ -240,13 +250,171 @@ public final class ClawGameTest {
                 .thenExecuteAfter(2, () -> {
                     prize(arcade).act(player, Action.TAKE);
                     assertEq(helper, "near by they have it", player.getId(), prize(arcade).holder());
-                    put(arcade, player, new Vector3f(0f, 0f, 24f));
+                    put(arcade, player, AWAY);
                 })
                 .thenExecuteAfter(3, () -> {
                     assertTrue(helper, "far away no coins are shown", !wears(player));
                     ask(arcade, player, Action.PLACE);
                     assertEq(helper, "and the shelf is out of reach", 0, arcade.round().standing());
+                    // or it falls past the arcades below, and is a prize that lies there
+                    PrizeComponent.heldBy(player).remove();
                     done(helper, arcade, player);
+                });
+    }
+
+    /** Their client keeps the arcade, and the picture it had as they went. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void whoComesBackFromAfarIsSentAllOfItAgain(GameTestHelper helper) {
+        ClawComponent arcade = arcade(helper, 8);
+        ServerPlayer stays = guest(helper, arcade, BESIDE);
+        ServerPlayer goes = guest(helper, arcade, new Vector3f(-1.0f, ClawRoom.GROUND, 2.2f));
+        ChannelAttributes.getOrCreateCommonChannels(goes.connection.getConnection(), ConnectionProtocol.PLAY).add(Moves.TYPE.id());
+        int[] seen = new int[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "it runs", arcade.arcade() != null))
+                .thenExecute(() -> ask(arcade, goes, Action.WATCH))
+                .thenExecuteAfter(20, () -> {
+                    assertEq(helper, "all of it once", 1L, sentTo(goes).stream().filter(frame -> frame.full).count());
+                    assertTrue(helper, "and what moves: the heap is poured", sentTo(goes).size() > 2);
+                    put(arcade, goes, new Vector3f(0f, 0f, 70f));
+                })
+                .thenExecuteAfter(3, () -> seen[0] = sentTo(goes).size())
+                .thenExecuteAfter(10, () -> {
+                    assertEq(helper, "nothing so far off", seen[0], sentTo(goes).size());
+                    put(arcade, goes, new Vector3f(0f, 0f, 60f));
+                })
+                .thenExecuteAfter(5, () -> {
+                    List<Frame> all = sentTo(goes);
+                    assertTrue(helper, "all of it first", all.size() > seen[0] && all.get(seen[0]).full);
+                    assertEq(helper, "and only once", 2L, all.stream().filter(frame -> frame.full).count());
+                    assertTrue(helper, "then what moves", all.size() > seen[0] + 2);
+                    done(helper, arcade, stays, goes);
+                });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void theCoinsStayOnTheScreenAsAnotherArcadeGoes(GameTestHelper helper) {
+        ClawComponent arcade = arcade(helper, 9);
+        ClawComponent other = arcade(helper, 9, 9);
+        ServerPlayer player = guest(helper, arcade, BESIDE);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "both run", arcade.arcade() != null && other.arcade() != null))
+                .thenExecuteAfter(3, () -> {
+                    assertTrue(helper, "a guest of both", wears(player));
+                    other.hostEntity().discard();
+                })
+                .thenExecuteAfter(3, () -> {
+                    assertTrue(helper, "and still of the one that is there", wears(player));
+                    done(helper, arcade, player);
+                });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void eachArcadeMindsItsOwnPrizes(GameTestHelper helper) {
+        ClawComponent arcade = arcade(helper, 10);
+        ClawComponent other = arcade(helper, 10, 9);
+        ServerPlayer holder = guest(helper, arcade, BESIDE);
+        ServerPlayer player = guest(helper, other, new Vector3f(ClawRoom.DESK));
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "both run", arcade.arcade() != null && other.arcade() != null))
+                .thenExecute(() -> {
+                    arcade.arcade().gives(ToyTable.kind("frog"));
+                    other.arcade().gives(ToyTable.kind("owl"));
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "they came out", !arcade.prizes().isEmpty() && !other.prizes().isEmpty()))
+                .thenExecuteAfter(40, () -> {
+                    assertEq(helper, "one here", List.of("frog"), arcade.prizes().stream().map(prize -> prize.kind).toList());
+                    assertEq(helper, "and one there", List.of("owl"), other.prizes().stream().map(prize -> prize.kind).toList());
+                    prize(arcade).act(holder, Action.TAKE);
+                    assertTrue(helper, "in their arms", PrizeComponent.heldBy(holder) != null);
+                    prize(other).remove();
+                    other.arcade().round.load(0, 5, 0, 0, 0, Round.State.PLAYING);
+                })
+                .thenWaitUntil(() -> assertEq(helper, "no prize of its own keeps it from ending", Round.State.BROKE, other.round().state()))
+                .thenExecute(() -> ask(other, player, Action.ANEW))
+                .thenExecuteAfter(3, () -> {
+                    assertEq(helper, "a new round there", Round.State.PLAYING, other.round().state());
+                    assertTrue(helper, "takes nothing from here", PrizeComponent.heldBy(holder) != null);
+                    other.hostEntity().discard();
+                })
+                .thenExecuteAfter(3, () -> {
+                    assertTrue(helper, "nor does its going", PrizeComponent.heldBy(holder) != null);
+                    done(helper, arcade, holder, player);
+                });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void prizesGoWithTheirRoundAndWithTheirArcade(GameTestHelper helper) {
+        ClawComponent arcade = arcade(helper, 11);
+        ServerPlayer player = guest(helper, arcade, new Vector3f(ClawRoom.DESK));
+        ServerPlayer carrier = guest(helper, arcade, BESIDE);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "it runs", arcade.arcade() != null))
+                .thenExecute(() -> arcade.arcade().gives(ToyTable.kind("frog")))
+                .thenWaitUntil(() -> assertTrue(helper, "it came out", !arcade.prizes().isEmpty()))
+                .thenExecuteAfter(40, () -> {
+                    prize(arcade).act(carrier, Action.TAKE);
+                    put(arcade, carrier, AWAY);
+                })
+                .thenExecuteAfter(3, () -> {
+                    assertTrue(helper, "carried off", PrizeComponent.heldBy(carrier) != null && arcade.prizes().isEmpty());
+                    arcade.arcade().round.load(0, 9, 0, 0, 0, Round.State.BROKE);
+                    ask(arcade, player, Action.ANEW);
+                })
+                .thenExecuteAfter(3, () -> {
+                    assertEq(helper, "a new round", Round.State.PLAYING, arcade.round().state());
+                    assertTrue(helper, "without the last one's prize", PrizeComponent.heldBy(carrier) == null);
+                    assertTrue(helper, "and their arms are free", !wears(carrier, ClawRoom.ARMS));
+                    put(arcade, carrier, BESIDE);
+                    arcade.arcade().gives(ToyTable.kind("car"));
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "another came out", !arcade.prizes().isEmpty()))
+                .thenExecuteAfter(40, () -> {
+                    prize(arcade).act(carrier, Action.TAKE);
+                    put(arcade, carrier, AWAY);
+                })
+                .thenExecuteAfter(3, () -> {
+                    assertTrue(helper, "carried off too", PrizeComponent.heldBy(carrier) != null);
+                    arcade.hostEntity().discard();
+                    assertTrue(helper, "gone with the arcade", PrizeComponent.heldBy(carrier) == null);
+                    assertTrue(helper, "and their arms are free again", !wears(carrier, ClawRoom.ARMS));
+                    leave(player, carrier);
+                    helper.succeed();
+                });
+    }
+
+    /** As a world is left with a toy in one's arms: its body sleeps there, and nobody has it as it is loaded. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aPrizeSavedInSomebodysArmsFallsOnceItIsLoaded(GameTestHelper helper) {
+        ClawComponent arcade = arcade(helper, 12);
+        ServerPlayer player = guest(helper, arcade, BESIDE);
+        ServerPlayer stays = guest(helper, arcade, new Vector3f(ClawRoom.DESK));
+        Entity[] loaded = new Entity[1];
+        double[] high = new double[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "it runs", arcade.arcade() != null))
+                .thenExecute(() -> arcade.arcade().gives(ToyTable.kind("frog")))
+                .thenWaitUntil(() -> assertTrue(helper, "it came out", !arcade.prizes().isEmpty()))
+                .thenExecuteAfter(40, () -> prize(arcade).act(player, Action.TAKE))
+                .thenExecuteAfter(30, () -> {
+                    Entity toy = PrizeComponent.heldBy(player).hostEntity();
+                    high[0] = toy.getY();
+                    CompoundTag saved = new CompoundTag();
+                    assertTrue(helper, "it is saved", toy.save(saved));
+                    leave(player);
+                    toy.discard();
+                    loaded[0] = EntityType.create(saved, helper.getLevel()).orElseThrow();
+                    helper.getLevel().addFreshEntity(loaded[0]);
+                })
+                .thenExecuteAfter(30, () -> {
+                    assertTrue(helper, "it lies on the floor, from " + high[0] + " at " + loaded[0].getY(), loaded[0].getY() < high[0] - 0.4);
+                    assertEq(helper, "and is this arcade's as before", 1, arcade.prizes().size());
+                    done(helper, arcade, stays);
                 });
     }
 
@@ -362,9 +530,15 @@ public final class ClawGameTest {
     }
 
     private static ClawComponent arcade(GameTestHelper helper, int number) {
+        return arcade(helper, number, 0);
+    }
+
+    /** @param above so far over where the arcade of that number is */
+    private static ClawComponent arcade(GameTestHelper helper, int number, double above) {
+        load(helper);
         StudioEntity house = new StudioEntity(ESEntities.STUDIO_ENTITY.get(), helper.getLevel());
         Vec3 corner = helper.absoluteVec(new Vec3(1, 0, 1));
-        house.setPos(corner.x, corner.y + 900 + 80 * number, corner.z);
+        house.setPos(corner.x, corner.y + 900 + 80 * number + above, corner.z);
         house.setPrefabRef(ClawRoom.ARCADE);
         helper.getLevel().addFreshEntity(house);
         ESLevelRuntime.tick(house);
@@ -402,6 +576,14 @@ public final class ClawGameTest {
         return arcade.prizes().getFirst();
     }
 
+    /** What was sent of the machine to one whose connection takes it. */
+    private static List<Frame> sentTo(ServerPlayer player) {
+        EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
+        return channel.outboundMessages().stream()
+                .map(sent -> sent instanceof ClientboundCustomPayloadPacket packet && packet.payload() instanceof Moves moves ? Frame.read(moves.frame()) : null)
+                .filter(Objects::nonNull).toList();
+    }
+
     private static boolean wears(ServerPlayer player) {
         return wears(player, ClawRoom.GUEST);
     }
@@ -415,12 +597,16 @@ public final class ClawGameTest {
                 + arcade.round().coins() + " coins, " + arcade.arcade().cabinet.toys().size() + " toys, driver " + arcade.driver();
     }
 
+    /** Its prizes go with the arcade. */
     private static void done(GameTestHelper helper, ClawComponent arcade, ServerPlayer... players) {
-        arcade.prizes().forEach(PrizeComponent::remove);
+        leave(players);
+        arcade.hostEntity().discard();
+        helper.succeed();
+    }
+
+    private static void leave(ServerPlayer... players) {
         for (ServerPlayer player : players) {
             player.getServer().getPlayerList().remove(player);
         }
-        arcade.hostEntity().discard();
-        helper.succeed();
     }
 }

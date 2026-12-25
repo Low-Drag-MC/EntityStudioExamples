@@ -27,9 +27,11 @@ final class Driver implements AutoCloseable {
     /** A machine that waits does not answer, and its carriage does not move for older keys than these. */
     private static final int MOST_PENDING = 60;
 
+    /** Of the last keys. It goes on from turn to turn: the server may still get keys of the last turn, and takes no older ones after. */
+    private static int number;
+
     private final Tuning tuning = new Tuning();
     private final Deque<Keys> pending = new ArrayDeque<>();
-    private int number;
     private Cabinet cabinet;
     private Program program;
     private int began;

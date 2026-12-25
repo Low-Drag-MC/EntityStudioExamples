@@ -51,6 +51,8 @@ public final class Arcade implements AutoCloseable {
     private static final int SETTLES = 24;
     /** What was lifted by less than this was only touched, blocks. */
     private static final double RAISED = 0.12;
+    /** For so many ticks with somebody there the round waits for a prize outside: it may lie where nobody comes, or be kept. */
+    static final int WAITS = 60 * 20;
 
     /** The driver's keys of one of their ticks. */
     public record Keys(int number, float right, float back, boolean pressed) {
@@ -86,8 +88,13 @@ public final class Arcade implements AutoCloseable {
     private float tilt;
     private int calm;
     private final Vector3d lastHead = new Vector3d();
+    /** Null: the next frame has the crane in it, whatever it does. */
+    @Nullable
     private Phase lastPhase = Phase.IDLE;
-    private int loose;
+    private List<ToyKind> loose = List.of();
+    /** Ticks the round has waited for a prize outside, without coins and with the Big One won. */
+    private int waitsForCoins;
+    private int waitsForBig;
     private int slurps;
     private boolean hadBig;
     /** How many times it has had the Big One and lost it. */
@@ -112,6 +119,8 @@ public final class Arcade implements AutoCloseable {
     public void newDriver() {
         keys.clear();
         held = new Keys(0, 0f, 0f, false);
+        // the new one is told: by the last one's count their own keys would be long played
+        lastPhase = null;
     }
 
     /** Somebody shakes the machine that way. */
@@ -133,7 +142,11 @@ public final class Arcade implements AutoCloseable {
         }
     }
 
+    /** Somebody claps to a beat. Only the first clap to each is answered, or who claps on and on would fill everybody's ears. */
     public void clap(int beat, float beside) {
+        if (!cheer.takes(tick, beat)) {
+            return;
+        }
         boolean good = cheer.clap(tick, beat, beside);
         note(good ? Moment.CLAP : Moment.MISCLAP, Math.round(cheer.spirit() * 100));
     }
@@ -148,6 +161,7 @@ public final class Arcade implements AutoCloseable {
         if (!round.place(kind)) {
             return false;
         }
+        waitsForCoins = 0;
         note(Moment.PLACED, kind.index());
         clutch.won();
         if (round.state() == Round.State.WON) {
@@ -180,9 +194,9 @@ public final class Arcade implements AutoCloseable {
         note(Moment.ANEW, 0);
     }
 
-    /** How many prizes lie about outside, which may still bring coins or fill the shelf. */
-    public void loosePrizes(int count) {
-        loose = count;
+    /** The prizes that lie about outside, which may still bring coins or fill the shelf. */
+    public void loosePrizes(List<ToyKind> kinds) {
+        loose = kinds;
     }
 
     // ---- what goes out -------------------------------------------------------------------------
@@ -227,6 +241,7 @@ public final class Arcade implements AutoCloseable {
             start();
             pressed = false;
         }
+        waits(visited);
         Phase before = program.phase();
         cheer.tick();
         cabinet.crane.strength(cheer.strength());
@@ -452,11 +467,14 @@ public final class Arcade implements AutoCloseable {
             surprise();
             return;
         }
+        if (toy.kind.big()) {
+            waitsForBig = 0;
+        }
         int pays = toy.kind.value();
         haul.add(toy.kind);
         if (haul.size() > 1) {
-            // both count double: the first one's share is made good
-            pays += haul.stream().mapToInt(ToyKind::value).sum();
+            // all count double: with the second the first one's share is made good
+            pays = 2 * pays + (haul.size() == 2 ? haul.getFirst().value() : 0);
             note(Moment.DOUBLE, haul.size());
         }
         round.won(pays, haul);
@@ -499,9 +517,28 @@ public final class Arcade implements AutoCloseable {
         clutch.tick(program.phase(), under, holding, visited);
     }
 
+    /** Counts for how long nothing has come of the prizes outside, while somebody is there who could see to them. */
+    private void waits(boolean visited) {
+        if (round.coins() > 0 || program.phase() != Phase.IDLE) {
+            waitsForCoins = 0;
+        } else if (visited) {
+            waitsForCoins++;
+        }
+        if (!isBigOutside()) {
+            waitsForBig = 0;
+        } else if (visited) {
+            waitsForBig++;
+        }
+    }
+
+    private boolean isBigOutside() {
+        return loose.stream().anyMatch(ToyKind::big) || prizes.stream().anyMatch(ToyKind::big);
+    }
+
     /** Without coins, and it has not been said yet. */
     private boolean isBroke() {
-        return round.coins() == 0 && round.state() == Round.State.PLAYING && loose + prizes.size() == 0;
+        return round.coins() == 0 && round.state() == Round.State.PLAYING
+                && (loose.isEmpty() && prizes.isEmpty() || waitsForCoins > WAITS);
     }
 
     private void idle() {
@@ -528,7 +565,7 @@ public final class Arcade implements AutoCloseable {
     }
 
     private boolean bigMayCome() {
-        return round.bigIsDue() && prizes.isEmpty() && loose == 0 && big() == null;
+        return round.bigIsDue() && big() == null && (!isBigOutside() || waitsForBig > WAITS);
     }
 
     /** One that is missing on the shelf and in the heap before all others, else about the one there are fewest of. */

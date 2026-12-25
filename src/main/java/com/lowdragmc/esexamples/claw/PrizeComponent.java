@@ -17,6 +17,7 @@ import com.lowdragmc.esexamples.claw.sim.ToyKind;
 import com.lowdragmc.esexamples.claw.sim.ToyTable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.ArrayList;
+import java.util.UUID;
 import java.util.function.Function;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -62,6 +63,10 @@ public final class PrizeComponent extends ESComponent {
 
     private int holder = -1;
     private int hugs;
+    /** The arcade it was won in, and in which of its rounds; null for one that was put into the level by itself. */
+    @Nullable
+    private UUID home;
+    private int round;
 
     @Nullable
     private transient View view;
@@ -81,7 +86,12 @@ public final class PrizeComponent extends ESComponent {
         super.defineState(builder);
         builder.as(PrizeComponent.class)
                 .varInt("holder", ESStateField.NET, p -> p.holder, (p, v) -> p.holder = v)
-                .varInt("hugs", ESStateField.NET, p -> p.hugs, (p, v) -> p.hugs = v);
+                .varInt("hugs", ESStateField.NET, p -> p.hugs, (p, v) -> p.hugs = v)
+                .utf("home", ESStateField.NET | ESStateField.SAVE, p -> p.home == null ? "" : p.home.toString(),
+                        (p, v) -> p.home = v.isEmpty() ? null : UUID.fromString(v))
+                .varInt("round", ESStateField.NET | ESStateField.SAVE, p -> p.round, (p, v) -> p.round = v)
+                // who had it is not there when it is loaded, and its body, still in their arms, was saved asleep: it is let go
+                .bool("carried", ESStateField.SAVE, p -> p.holder >= 0, (p, v) -> p.flies = v ? new Vector3f() : p.flies);
     }
 
     public ToyKind kind() {
@@ -95,6 +105,16 @@ public final class PrizeComponent extends ESComponent {
 
     public int hugs() {
         return hugs;
+    }
+
+    /** Which of its arcade's rounds it was won in. */
+    public int round() {
+        return round;
+    }
+
+    /** Whether it was won in that arcade. */
+    public boolean isOf(Entity arcade) {
+        return arcade.getUUID().equals(home);
     }
 
     @Nullable
@@ -121,6 +141,11 @@ public final class PrizeComponent extends ESComponent {
             }
         }
         return null;
+    }
+
+    void wonAt(Entity arcade, int round) {
+        home = arcade.getUUID();
+        this.round = round;
     }
 
     /** It is put into the level with this speed, blocks a second. */
@@ -225,6 +250,16 @@ public final class PrizeComponent extends ESComponent {
         if (thrower >= 0) {
             fliesOn((ServerLevel) level());
         }
+        if (isOver((ServerLevel) level())) {
+            remove();
+        }
+    }
+
+    /** Whether another round has begun in its arcade. One that is loaded after its prize still counts from 0 for a tick. */
+    private boolean isOver(ServerLevel level) {
+        Entity host = home == null ? null : level.getEntity(home);
+        ClawComponent arcade = host == null ? null : ESEntityRuntime.find(host, ClawComponent.class);
+        return arcade != null && round < arcade.rounds();
     }
 
     /** While it is carried it is no body others bump into; the server takes it along. */

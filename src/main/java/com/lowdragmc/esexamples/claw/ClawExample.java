@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.esexamples.claw.client.ClawClient;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
@@ -33,15 +34,18 @@ public final class ClawExample {
         ClawSounds.register(modBus);
         modBus.addListener(ClawMessages::register);
         modBus.addListener(FMLCommonSetupEvent.class, event -> event.enqueueWork(ClawExample::registerTypes));
-        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> {
-            ClawComponent.takesOff(event.getEntity());
-            PrizeComponent.takesOff(event.getEntity());
-        });
-        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerRespawnEvent.class, event -> PrizeComponent.takesOff(event.getEntity()));
-        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerChangedDimensionEvent.class, event -> PrizeComponent.takesOff(event.getEntity()));
+        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> takesOff(event.getEntity()));
+        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerRespawnEvent.class, event -> takesOff(event.getEntity()));
+        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerChangedDimensionEvent.class, event -> takesOff(event.getEntity()));
         if (FMLEnvironment.dist.isClient()) {
             ClawClient.init(modBus);
         }
+    }
+
+    /** What they wore where they were: an arcade that is near puts its own on again. */
+    private static void takesOff(Player player) {
+        ClawComponent.takesOff(player);
+        PrizeComponent.takesOff(player);
     }
 
     public static ESComponentType arcade() {
