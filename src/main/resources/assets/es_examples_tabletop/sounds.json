@@ -1,0 +1,863 @@
+{
+  "hit_toy": {
+    "subtitle": "es_examples_tabletop.subtitle.hit_toy",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:hit_toy1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:hit_toy2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:hit_toy3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:hit_toy4",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:hit_toy5",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "hit_mouse": {
+    "subtitle": "es_examples_tabletop.subtitle.hit_mouse",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:hit_mouse1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:hit_mouse2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:hit_mouse3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:hit_mouse4",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:hit_mouse5",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "hit_building": {
+    "subtitle": "es_examples_tabletop.subtitle.hit_building",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:hit_building1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:hit_building2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:hit_building3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:hit_building4",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "musket": {
+    "subtitle": "es_examples_tabletop.subtitle.musket",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:musket1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:musket2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:musket3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:musket4",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "sling": {
+    "subtitle": "es_examples_tabletop.subtitle.sling",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:sling1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:sling2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:sling3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "tower": {
+    "subtitle": "es_examples_tabletop.subtitle.tower",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:tower1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:tower2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:tower3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "cannon": {
+    "subtitle": "es_examples_tabletop.subtitle.cannon",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:cannon1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_tabletop:cannon2",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_tabletop:cannon3",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "burst": {
+    "subtitle": "es_examples_tabletop.subtitle.burst",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:burst1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_tabletop:burst2",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_tabletop:burst3",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "fall_toy": {
+    "subtitle": "es_examples_tabletop.subtitle.fall_toy",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:fall_toy1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:fall_toy2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:fall_toy3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:fall_toy4",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "fall_mouse": {
+    "subtitle": "es_examples_tabletop.subtitle.fall_mouse",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:fall_mouse1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:fall_mouse2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:fall_mouse3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:fall_mouse4",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "gather": {
+    "subtitle": "es_examples_tabletop.subtitle.gather",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:gather1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:gather2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:gather3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:gather4",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:gather5",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "bring": {
+    "subtitle": "es_examples_tabletop.subtitle.bring",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:bring1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:bring2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:bring3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "hammer": {
+    "subtitle": "es_examples_tabletop.subtitle.hammer",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:hammer1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:hammer2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:hammer3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:hammer4",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "laid": {
+    "subtitle": "es_examples_tabletop.subtitle.laid",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:laid1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:laid2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "built": {
+    "subtitle": "es_examples_tabletop.subtitle.built",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:built1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:built2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "crumble": {
+    "subtitle": "es_examples_tabletop.subtitle.crumble",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:crumble1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_tabletop:crumble2",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_tabletop:crumble3",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "burns": {
+    "subtitle": "es_examples_tabletop.subtitle.burns",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:burns1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:burns2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:burns3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:burns4",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "trained": {
+    "subtitle": "es_examples_tabletop.subtitle.trained",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:trained1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:trained2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:trained3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "camp": {
+    "subtitle": "es_examples_tabletop.subtitle.camp",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:camp",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "hero_toys": {
+    "subtitle": "es_examples_tabletop.subtitle.hero_toys",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:hero_toys"
+      }
+    ]
+  },
+  "hero_mice": {
+    "subtitle": "es_examples_tabletop.subtitle.hero_mice",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:hero_mice"
+      }
+    ]
+  },
+  "select": {
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:select1"
+      },
+      {
+        "name": "es_examples_tabletop:select2"
+      }
+    ]
+  },
+  "order": {
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:order1"
+      },
+      {
+        "name": "es_examples_tabletop:order2"
+      }
+    ]
+  },
+  "refused": {
+    "subtitle": "es_examples_tabletop.subtitle.refused",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:refused"
+      }
+    ]
+  },
+  "alarm": {
+    "subtitle": "es_examples_tabletop.subtitle.alarm",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:alarm"
+      }
+    ]
+  },
+  "begin": {
+    "subtitle": "es_examples_tabletop.subtitle.begin",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:begin"
+      }
+    ]
+  },
+  "won": {
+    "subtitle": "es_examples_tabletop.subtitle.won",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:won"
+      }
+    ]
+  },
+  "lost": {
+    "subtitle": "es_examples_tabletop.subtitle.lost",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:lost"
+      }
+    ]
+  },
+  "reply_robot": {
+    "subtitle": "es_examples_tabletop.subtitle.reply_robot",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:reply_robot1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_robot2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_robot3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "reply_soldier": {
+    "subtitle": "es_examples_tabletop.subtitle.reply_soldier",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:reply_soldier1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_soldier2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_soldier3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "reply_musketeer": {
+    "subtitle": "es_examples_tabletop.subtitle.reply_musketeer",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:reply_musketeer1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_musketeer2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_musketeer3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "reply_cannon": {
+    "subtitle": "es_examples_tabletop.subtitle.reply_cannon",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:reply_cannon1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_cannon2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_cannon3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "reply_nutcracker": {
+    "subtitle": "es_examples_tabletop.subtitle.reply_nutcracker",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:reply_nutcracker1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_nutcracker2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_nutcracker3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "reply_gatherer": {
+    "subtitle": "es_examples_tabletop.subtitle.reply_gatherer",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:reply_gatherer1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_gatherer2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_gatherer3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "reply_swordmouse": {
+    "subtitle": "es_examples_tabletop.subtitle.reply_swordmouse",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:reply_swordmouse1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_swordmouse2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_swordmouse3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "reply_slinger": {
+    "subtitle": "es_examples_tabletop.subtitle.reply_slinger",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:reply_slinger1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_slinger2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_slinger3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "reply_ram": {
+    "subtitle": "es_examples_tabletop.subtitle.reply_ram",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:reply_ram1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_ram2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_ram3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "reply_mouse_king": {
+    "subtitle": "es_examples_tabletop.subtitle.reply_mouse_king",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:reply_mouse_king1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_mouse_king2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:reply_mouse_king3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "go_robot": {
+    "subtitle": "es_examples_tabletop.subtitle.go_robot",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:go_robot1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_robot2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_robot3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "go_soldier": {
+    "subtitle": "es_examples_tabletop.subtitle.go_soldier",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:go_soldier1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_soldier2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_soldier3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "go_musketeer": {
+    "subtitle": "es_examples_tabletop.subtitle.go_musketeer",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:go_musketeer1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_musketeer2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_musketeer3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "go_cannon": {
+    "subtitle": "es_examples_tabletop.subtitle.go_cannon",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:go_cannon1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_cannon2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_cannon3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "go_nutcracker": {
+    "subtitle": "es_examples_tabletop.subtitle.go_nutcracker",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:go_nutcracker1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_nutcracker2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_nutcracker3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "go_gatherer": {
+    "subtitle": "es_examples_tabletop.subtitle.go_gatherer",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:go_gatherer1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_gatherer2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_gatherer3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "go_swordmouse": {
+    "subtitle": "es_examples_tabletop.subtitle.go_swordmouse",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:go_swordmouse1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_swordmouse2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_swordmouse3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "go_slinger": {
+    "subtitle": "es_examples_tabletop.subtitle.go_slinger",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:go_slinger1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_slinger2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_slinger3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "go_ram": {
+    "subtitle": "es_examples_tabletop.subtitle.go_ram",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:go_ram1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_ram2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_ram3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "go_mouse_king": {
+    "subtitle": "es_examples_tabletop.subtitle.go_mouse_king",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:go_mouse_king1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_mouse_king2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:go_mouse_king3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "march_toys_loop": {
+    "subtitle": "es_examples_tabletop.subtitle.march_toys_loop",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:march_toys_loop",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "march_mice_loop": {
+    "subtitle": "es_examples_tabletop.subtitle.march_mice_loop",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:march_mice_loop",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "night_loop": {
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:night_loop",
+        "stream": true
+      }
+    ]
+  },
+  "cat_purr_loop": {
+    "subtitle": "es_examples_tabletop.subtitle.cat_purr_loop",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:cat_purr_loop",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "cat_stirs": {
+    "subtitle": "es_examples_tabletop.subtitle.cat_stirs",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:cat_stirs1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_tabletop:cat_stirs2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "train_loop": {
+    "subtitle": "es_examples_tabletop.subtitle.train_loop",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:train_loop",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "train_whistle": {
+    "subtitle": "es_examples_tabletop.subtitle.train_whistle",
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:train_whistle",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "music_peace_loop": {
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:music_peace_loop",
+        "stream": true
+      }
+    ]
+  },
+  "music_war_loop": {
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:music_war_loop",
+        "stream": true
+      }
+    ]
+  },
+  "music_menu_loop": {
+    "sounds": [
+      {
+        "name": "es_examples_tabletop:music_menu_loop",
+        "stream": true
+      }
+    ]
+  }
+}
