@@ -195,7 +195,7 @@ above, or on foot between the pieces.
 | Left button | Pick a piece, then its square; what the piece is and does is told below |
 | Right button, dragged | Look round the board |
 | Wheel | Nearer and farther |
-| Take back | Your last move, and the computer's answer; against a friend it is open to who moved last |
+| Take back | Your last move, and the computer's answer; playing both sides, one move at a time. Against a friend nothing is taken back |
 | Offer draw, claim draw | A friend may accept; the computer does when it is losing. After three repetitions or fifty quiet moves it can be claimed |
 | Duels: close / far | Whether the camera goes to each fight, or stays where it is |
 | Walk, Esc | Down onto the board |
@@ -593,8 +593,10 @@ infantry, the workshop makes the heavy one and lets the hero come, and a tower s
 rug go to whoever stands at them alone for a while, and give a little to whoever has them. Cannons and rams are for walls; muskets
 and slings are for whoever carries a blade; and blades are for cannons.
 
-A friend can sit down at the other side, or beside you to lead the same army with you, and whoever comes by can look on. If you
-leave the board the battle goes on; it is not kept when the world is closed.
+A friend can sit down at the other side, or beside you to lead the same army with you, and whoever comes by can look on. You can stand
+up and walk about while the battle goes on. Whoever is more than 40 blocks away, or gone from the server, for half a minute loses their
+seat: the computer leads their side until they sit down again. Once nobody who plays is left the battle is over, and none is kept when
+the world is closed.
 
 Things to try: let two computers fight it out and only look, from as near as the wheel goes; set a castle on fire; fire a cannon near the
 cat; look at the pictures on the wall, and out of the window.
@@ -682,8 +684,8 @@ the cabinets.
 
 - The heap is a physics world of its own on the server, ten times as large as it looks, for small things are the hardest to hold. The
   fingers are three motors of limited force, and nothing is ever tied to the claw: what is won was really held.
-- The rules, that world and Clutch's feelings are plain Java. A test plays whole rounds without a game, and the odds of each toy were
-  measured in hundreds of tries.
+- The rules, that world and Clutch's feelings are plain Java. Tests play it without a game, and the odds of each toy were measured in
+  hundreds of tries.
 - Clients are sent only what moves, about 3 KB a second while somebody plays and nothing while all is still. Whoever has the levers
   sees their own carriage answer at once, and the server's goes the very same way a moment later.
 - A toy is one skinned mesh with a bone for each part of its body in that world. Once it is won it becomes an entity with one body, and
@@ -836,17 +838,17 @@ The tests:
 | `./gradlew runClient -PldTest=es_examples_chess_play -PldTestHeadless` | Plays chess in a client with the mouse: the menu, moves, a promotion, a mate, and a move on foot |
 | `./gradlew runClient -PldRecord=es_examples_chess_duels -PldTestHeadless` | Films every kind of duel, to `build/ldlib2-recordings/`; needs `ffmpeg` |
 | `./gradlew runClient -PldTest=es_examples_shop_assets -PldTestHeadless` | Makes the shop's files again from the models |
-| `./gradlew runClient -PldTest=es_examples_shop_play,es_examples_shop_hunt -PldTestHeadless` | Buys a breakfast with the mouse, from the door to the receipt; and steals the jam, is caught, and gets away with it later |
+| `./gradlew runClient -PldTest=es_examples_shop_play,es_examples_shop_hunt,es_examples_shop_gone -PldTestHeadless` | Buys a breakfast with the mouse, from the door to the receipt; steals the jam, is caught, and gets away with it later; and is called away, or the shop is, at the counter and in the talons |
 | `./gradlew runClient -PldTest=es_examples_gravity_assets -PldTestHeadless` | Makes the files of This Side Up again from the models; effects are found by the game at its next start |
-| `./gradlew runClient -PldTest=es_examples_gravity_game,es_examples_gravity_turns -PldTestHeadless` | A bot plays all five waves by keys and mouse, loses once and begins again; and the room is turned onto each side and walked on |
+| `./gradlew runClient -PldTest=es_examples_gravity_game,es_examples_gravity_turns,es_examples_gravity_gone -PldTestHeadless` | A bot plays all five waves by keys and mouse, loses once and begins again; the room is turned onto each side and walked on; and one is called away out of it, with the same thing in hand as before, and the music comes back after it was off |
 | `./gradlew runClient -PldRecord=es_examples_gravity_fight -PldTestHeadless` | Films that bot from the third wave to the delivery slip; needs `ffmpeg` |
 | `./gradlew runClient -PldTest=es_examples_band_assets -PldTestHeadless` | Makes the band's and the stage's files again from the models |
-| `./gradlew runClient -PldTest=es_examples_band_play,es_examples_band_booed -PldTestHeadless` | Plays a song by the keys up to its results; and one so badly that tomatoes fly |
+| `./gradlew runClient -PldTest=es_examples_band_play,es_examples_band_booed,es_examples_band_gone -PldTestHeadless` | Plays a song by the keys up to its results; one so badly that tomatoes fly; and leaves, mutes and moves the stage in the middle of others |
 | `./gradlew runClient -PldTest=es_examples_colossus_assets -PldTestHeadless` | Makes the files of the giant and its valley again; effects are found by the game at its next start |
-| `./gradlew runClient -PldTest=es_examples_colossus_play,es_examples_colossus_blows,es_examples_colossus_ride -PldTestHeadless` | Climbs to all three seals by the keys and wins; lets each blow land once; and measures how firmly one stands on a giant that walks, on a slow line too |
+| `./gradlew runClient -PldTest=es_examples_colossus_play,es_examples_colossus_blows,es_examples_colossus_ride,es_examples_colossus_gone -PldTestHeadless` | Climbs to all three seals by the keys and wins; lets each blow land once; measures how firmly one stands on a giant that walks, on a slow line too; and leaves the valley on foot, called away, and as it goes itself |
 | `./gradlew runClient -PldRecord=es_examples_colossus_fight -PldTestHeadless` | Films that climb, a part for each seal; needs `ffmpeg` |
 | `./gradlew runClient -PldTest=es_examples_tabletop_assets -PldTestHeadless` | Makes the nursery's files again from the models; effects are found by the game at its next start |
-| `./gradlew runClient -PldTest=es_examples_tabletop_play -PldTestHeadless` | Gathers, builds, trains, fights and wins with the mouse and the keys |
+| `./gradlew runClient -PldTest=es_examples_tabletop_play,es_examples_tabletop_again -PldTestHeadless` | Gathers, builds, trains, fights and wins with the mouse and the keys; and begins the next battle out of the last |
 | `./gradlew runClient -PldRecord=es_examples_tabletop_war -PldTestHeadless` | Films a battle between two computers; needs `ffmpeg` |
 | `./gradlew runClient -PldTest=es_examples_claw_assets -PldTestHeadless` | Makes the arcade's files again from the models; effects are found by the game at its next start |
 | `./gradlew runClient -PldTest=es_examples_claw_play,es_examples_claw_slow -PldTestHeadless` | A bot plays a whole round by the keys, fills the shelf and hugs a frog; and three tries on a fast, a slow and an uneven line, to measure that nothing jumps |
