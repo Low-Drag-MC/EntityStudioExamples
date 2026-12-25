@@ -22,6 +22,7 @@ import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.EclipseComponent;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.Stamina;
+import com.lowdragmc.esexamples.cinderfall.WeaponAim;
 import com.lowdragmc.esexamples.cinderfall.test.WeaponYard.Ear;
 import java.util.Collections;
 import java.util.List;
@@ -55,6 +56,13 @@ public final class BladeEclipseGameTest {
         WeaponYard yard = new WeaponYard(helper, HeldWeapons.ZUIJIN);
         assertTrue(helper, "the skill given", yard.system.abilityNamed(BladeEclipse.ID) != null);
         return yard;
+    }
+
+    /** As far south as {@code before}, or as any crescent is now. */
+    private static double farthest(WeaponYard yard, double before) {
+        return yard.each(EclipseComponent.class).stream()
+                .mapToDouble(each -> each.now().z)
+                .reduce(before, Math::max);
     }
 
     private static int handle(AbilitySystemComponent system) {
@@ -102,6 +110,31 @@ public final class BladeEclipseGameTest {
         });
     }
 
+    /** Sent to who is beside the crosshair, they stay on the side turned to the wielder, where they can be seen. */
+    @GameTest(template = "empty", batch = "zuijin_eclipse_side", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void theyStayOnTheSideTurnedToTheWielder(GameTestHelper helper) {
+        WeaponYard yard = yard(helper);
+        Pig target = yard.pig(7);
+        target.setPos(target.position().add(1.2, 0, 0));
+        double side = target.getBoundingBox().minZ;
+        double[] farthest = {Double.NEGATIVE_INFINITY};
+        yard.everyTick(t -> {
+            if (t == 0) {
+                yard.tap(BladeEclipse.INPUT);
+            }
+            farthest[0] = farthest(yard, farthest[0]);
+            if (t < 60) {
+                return false;
+            }
+            assertEq(helper, "⭐ this side of who they went to", side, farthest[0], 0.05);
+            List<Float> blows = yard.blowsOn(target);
+            assertTrue(helper, "⭐ bitten there: " + blows, blows.contains(BITE));
+            assertEq(helper, "⭐ and struck by the burst", BURST, blows.getLast(), 1e-3);
+            return true;
+        });
+    }
+
     /** Whoever stands on the way is gone through, once by each, and it goes on. */
     @GameTest(template = "empty", batch = "zuijin_eclipse_way", timeoutTicks = 300)
     @PrefixGameTestTemplate(false)
@@ -125,7 +158,10 @@ public final class BladeEclipseGameTest {
         });
     }
 
-    /** It follows who it was sent to, and one sent to somebody who is gone ends where they were. */
+    /**
+     * It follows who it was sent to, and one sent to somebody who is gone, or all at once somewhere else, ends where
+     * they were.
+     */
     @GameTest(template = "empty", batch = "zuijin_eclipse_after", timeoutTicks = 300)
     @PrefixGameTestTemplate(false)
     public static void itFollowsWhoItWasSentTo(GameTestHelper helper) {
@@ -133,8 +169,10 @@ public final class BladeEclipseGameTest {
         Pig target = yard.pig(8);
         Vec3 from = yard.body.getEyePosition();
         Vec3 aside = new Vec3(4, 0, 0);
+        Pig besideIt = yard.pig(8);
+        besideIt.setPos(besideIt.position().add(aside).add(2.7, 0, 0));
         yard.everyTick(t -> {
-            if (t == 0 || t == 40) {
+            if (t == 0 || t == 40 || t == 80) {
                 EclipseComponent.cut(yard.body, 1, from,
                         EclipseComponent.on(target, target.getBoundingBox().getCenter()), target, 0f);
             }
@@ -143,19 +181,49 @@ public final class BladeEclipseGameTest {
             }
             if (t == 39) {
                 assertEq(helper, "⭐ found where it went", List.of(PASS, BURST), yard.blowsOn(target));
+                yard.ear.forget();
             }
             if (t == 41) {
+                target.setPos(target.position().add(-12, 0, 0));
+            }
+            if (t == 79) {
+                assertEq(helper, "⭐ not gone after", List.of(), yard.blowsOn(target));
+                assertEq(helper, "⭐ but ending where they were", List.of(BURST), yard.blowsOn(besideIt));
+                target.setPos(target.position().add(12, 0, 0));
+                yard.ear.forget();
+            }
+            if (t == 81) {
                 target.discard();
             }
-            if (t < 70) {
+            if (t < 110) {
                 return false;
             }
-            assertTrue(helper, "⭐ the other one over as well", yard.flying(EclipseComponent.class) == 0);
+            assertEq(helper, "⭐ and where one who is gone was", List.of(BURST), yard.blowsOn(besideIt));
+            assertTrue(helper, "⭐ nothing left in the air", yard.flying(EclipseComponent.class) == 0);
             return true;
         });
     }
 
-    /** They stop this side of a wall, and their burst does not reach through it. */
+    /** As far as they reach is as far every way, not a corner farther. */
+    @GameTest(template = "empty", batch = "zuijin_eclipse_reach", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theyReachAsFarEveryWay(GameTestHelper helper) {
+        WeaponYard yard = yard(helper);
+        Pig target = yard.pig(0);
+        target.setNoGravity(true);
+        yard.body.setYRot(-45f);
+        yard.body.setYHeadRot(-45f);
+        yard.everyTick(t -> {
+            for (int off : new int[] {12, 14}) {
+                target.setPos(yard.body.position().add(off, 0, off));
+                assertEq(helper, "⭐ " + off + " and " + off + " off is in reach", off == 12,
+                        WeaponAim.near(yard.body, BladeEclipse.REACH, BladeEclipse.CONE).target() == target);
+            }
+            return true;
+        });
+    }
+
+    /** They stop this side of a wall, whoever they are after, and their burst does not reach through it. */
     @GameTest(template = "empty", batch = "zuijin_eclipse_wall", timeoutTicks = 300)
     @PrefixGameTestTemplate(false)
     public static void aWallStopsThem(GameTestHelper helper) {
@@ -168,16 +236,17 @@ public final class BladeEclipseGameTest {
             if (t == 0) {
                 yard.tap(BladeEclipse.INPUT);
             }
-            Vec3 now = yard.where(EclipseComponent.class);
-            if (now != null) {
-                farthest[0] = Math.max(farthest[0], now.z);
+            farthest[0] = farthest(yard, farthest[0]);
+            if (t == 60) {
+                assertEq(helper, "⭐ this side of it", wall - 0.3, farthest[0], 0.05);
+                EclipseComponent.cut(yard.body, 0, yard.body.getEyePosition(),
+                        EclipseComponent.on(hidden, hidden.getBoundingBox().getCenter()), hidden, 0f);
             }
-            if (t < 60) {
+            if (t < 90) {
                 return false;
             }
             yard.across(5, Blocks.AIR);
-            assertTrue(helper, "one was seen to fly", farthest[0] > yard.body.getZ() - 1);
-            assertTrue(helper, "⭐ this side of it: " + (wall - farthest[0]), farthest[0] < wall);
+            assertTrue(helper, "⭐ and after somebody: " + (wall - farthest[0]), farthest[0] < wall);
             assertEq(helper, "⭐ nobody behind it is hurt", List.of(), yard.blowsOn(hidden));
             return true;
         });
@@ -277,7 +346,7 @@ public final class BladeEclipseGameTest {
         PredictionKey key = new PredictionKey(1_400, 0, false);
         Vec3 from = player.getEyePosition();
         int[] most = {0};
-        double[] farthest = {0};
+        double[] farthest = {Double.NEGATIVE_INFINITY};
         yard.everyTick(t -> {
             player.doTick();
             if (t == 0) {
@@ -290,13 +359,12 @@ public final class BladeEclipseGameTest {
                         GameplayTag.NONE, new PredictionKey(1_401 + t, 0, false));
             }
             most[0] = Math.max(most[0], yard.flying(EclipseComponent.class));
-            Vec3 now = yard.where(EclipseComponent.class);
-            farthest[0] = now == null ? farthest[0] : Math.max(farthest[0], now.distanceTo(from));
+            farthest[0] = farthest(yard, farthest[0]);
             if (t < 70) {
                 return false;
             }
             assertEq(helper, "⭐ two at the most", BladeEclipse.CRESCENTS, most[0]);
-            assertTrue(helper, "⭐ no farther than they fly: " + farthest[0], farthest[0] <= BladeEclipse.REACH + 0.1);
+            assertEq(helper, "⭐ no farther than they fly", BladeEclipse.REACH, farthest[0] - from.z, 0.1);
             assertEq(helper, "⭐ not to who is behind", List.of(), yard.blowsOn(behind));
             return true;
         });

@@ -48,7 +48,7 @@ void main() {
         * smoothstep(0.0, 0.05, off) * (1.0 - smoothstep(0.22, 0.52, off - 0.25 * age)) * smoothstep(0.10, 0.3, age);
 
     float light = (1.0 - smoothstep(0.55, 0.95, age));
-    float dark = smoothstep(0.012, -0.012, off) * step(0.004, radius);
+    float dark = (1.0 - smoothstep(-0.012, 0.012, off)) * step(0.004, radius);
     vec3 color = INK_DARK * 0.6;
     color += INK_CRIMSON * inner * 0.75 * light;
     color += INK_CRIMSON * corona * 1.25 * light + INK_THREAD * streaks * light;
@@ -65,16 +65,16 @@ void main() {
         float aside = dot(p, vec2(-dir.y, dir.x)) + 0.10 * (along * along - 0.35) * (i == 0 ? 1.0 : -1.0);
         float head = mix(-1.0, 1.05, smoothstep(0.0, 0.12, at));
         float tail = mix(-1.0, 1.05, smoothstep(0.16, 0.62, at));
-        float shown = smoothstep(head, head - 0.12, along) * smoothstep(tail - 0.05, tail + 0.25, along);
+        float shown = (1.0 - smoothstep(head - 0.12, head, along)) * smoothstep(tail - 0.05, tail + 0.25, along);
         float width = 0.030 * (1.0 - along * along * 0.95) * (1.0 - smoothstep(0.1, 0.65, at) * 0.75);
         float edge = ink_line(aside, max(width, 1e-4)) * shown * step(abs(along), 1.0);
-        float glow = exp(-abs(aside) / max(width * 1.6, 1e-3)) * shown * smoothstep(1.0, 0.6, abs(along));
+        float glow = exp(-abs(aside) / max(width * 1.6, 1e-3)) * shown * (1.0 - smoothstep(0.6, 1.0, abs(along)));
         color = mix(color, INK_CRIMSON * 1.3, glow * 0.8);
         color = mix(color, INK_WHITE * 1.1, edge);
         alpha = max(alpha, max(edge, glow * 0.8));
     }
 
-    alpha *= smoothstep(1.0, 0.9, r) * vertexColor.a;
+    alpha *= (1.0 - smoothstep(0.9, 1.0, r)) * vertexColor.a;
     if (alpha < 0.008) {
         discard;
     }

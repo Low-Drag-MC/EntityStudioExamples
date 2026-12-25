@@ -4,12 +4,12 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.combat.AttackExclusion;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
@@ -93,7 +93,7 @@ public record WeaponAim(Vec3 point, @Nullable Entity target) {
      * reach} blocks it can see, no further off it than {@code cone} degrees; the point is the target's middle then, or of
      * one in many parts the middle of the part nearest to it. Nobody, and it is the point aimed at.
      */
-    static WeaponAim near(Entity wielder, double reach, double cone) {
+    public static WeaponAim near(Entity wielder, double reach, double cone) {
         PlayerViewPoints.ViewPoint view = PlayerViewPoints.of(wielder);
         WeaponAim aim = along(wielder, view);
         Vec3 eyes = wielder.getEyePosition();
@@ -109,6 +109,9 @@ public record WeaponAim(Vec3 point, @Nullable Entity target) {
                 continue;
             }
             AABB box = each.getBoundingBox();
+            if (clamped(box, eyes).distanceToSqr(eyes) > reach * reach) {
+                continue;
+            }
             Vec3 middle = box.getCenter();
             double along = middle.subtract(view.origin()).dot(view.direction());
             Vec3 closest = clamped(box, view.origin().add(view.direction().scale(Math.max(0, along))));
@@ -119,6 +122,26 @@ public record WeaponAim(Vec3 point, @Nullable Entity target) {
             }
         }
         return nearest == null ? new WeaponAim(aim.point(), null) : new WeaponAim(middle(nearest, view), nearest);
+    }
+
+    /**
+     * {@link #near}, for what comes from {@code from} and stays where it meets them: the point is on the side of the
+     * target that is turned there. In the middle of a big body nothing of it would be seen.
+     */
+    static WeaponAim nearSideOf(Entity wielder, Vec3 from, double reach, double cone) {
+        WeaponAim aim = near(wielder, reach, cone);
+        if (aim.target() == null) {
+            return aim;
+        }
+        return Collision.trace(wielder.level(), from, aim.point())
+                .byChannel(CollisionChannels.ATTACK_ID)
+                .ignore(wielder)
+                .multi()
+                .stream()
+                .filter(met -> !met.startPenetrating() && Body.ownerOf(met.entity()) == aim.target())
+                .findFirst()
+                .map(met -> new WeaponAim(met.impactPoint(), aim.target()))
+                .orElse(aim);
     }
 
     private static Vec3 middle(Entity body, PlayerViewPoints.ViewPoint view) {

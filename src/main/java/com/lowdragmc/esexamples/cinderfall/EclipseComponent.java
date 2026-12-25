@@ -35,7 +35,8 @@ import org.joml.Quaternionf;
 /**
  * One of the two crescents of the blade's skill ({@link BladeEclipse}), going to a place, or to one on a body wherever
  * that goes. Everybody it goes through is struck, once. The first stays there and cuts on until the second is there as
- * well; the second ends in a burst.
+ * well; the second ends in a burst. A wall on its way is where it stays, and one it is sent after that is gone at once,
+ * or too far away, is not gone after.
  *
  * <p>There are two of each, as of an arrow of the bow's ({@link Projectiles}). Neither crescent knows of the other: how
  * long after the first the second is let go is the montage's, the same every time, and one that never comes, its cut
@@ -79,6 +80,11 @@ public class EclipseComponent extends ESComponent {
     private static final float TALL = 0.65f;
     private static final float DEEP = 0.45f;
     private static final float BITE_RADIUS = 1.3f;
+    /** As far as one flies after somebody who makes off, blocks. */
+    private static final double FARTHEST = BladeEclipse.REACH + 8;
+    /** Farther than this at once, blocks, is not walked nor flown: whoever is somewhere else then is not gone after. */
+    private static final double LEAP = 6;
+
     /** How far a place said to be on a body may be from it: one in many parts is wider than its box. */
     private static final double ON_IT = 0.3;
 
@@ -89,11 +95,20 @@ public class EclipseComponent extends ESComponent {
 
     private static final float FADES = 0.12f;
     private static final float DRAINS = 0.8f;
+    /** And until what is left of the burst is. */
+    private static final float SETTLES = 1.9f;
 
     private static final float TICK = 0.05f;
 
     /** From the middle of the burst to the edge of its dark, with its glow, blocks. */
     private static final double DISC = 1.75;
+
+    /** As much of that as nothing of who it is on is to be before. */
+    private static final float FRONT = 1.4f;
+    /** It is not shown out before them nearer than this to where it was sent from, blocks. */
+    private static final double CLEAR = 5;
+    /** Nor, whoever it is on, nearer than this to the wielder, whom the disc would hide. */
+    private static final double ARM = 3.4;
 
     /** The burst, felt in full this near, and not past the second, blocks. */
     private static final float FELT = 5f;
@@ -151,14 +166,20 @@ public class EclipseComponent extends ESComponent {
         }
     }
 
-    /** The one that is seen, on a client. */
-    public static void show(Entity wielder, int number, Vec3 from, Vec3 at, @Nullable Entity target) {
+    /** The one that is seen, on a client, going to {@code to} in the level: that place on {@code target}, if any. */
+    public static void show(Entity wielder, int number, Vec3 from, Vec3 to, @Nullable Entity target) {
+        Vec3 at = target == null ? to : on(target, to);
         LocalPrefabs.spawn(wielder.level(), BladeEclipse.CRESCENT, from, new Quaternionf(), tree -> {
             EclipseComponent crescent = tree.root().getComponent(EclipseComponent.class);
             if (crescent != null) {
                 crescent.launch(wielder, number, from, at, target);
             }
         });
+    }
+
+    /** Where in the level it is. */
+    public Vec3 now() {
+        return now;
     }
 
     private void launch(Entity wielder, int number, Vec3 from, Vec3 at, @Nullable Entity target) {
@@ -183,14 +204,16 @@ public class EclipseComponent extends ESComponent {
         return on.subtract(body.position()).yRot(body.getYRot() * Mth.DEG_TO_RAD);
     }
 
-    /** Where {@code at} is now: a place in the level, or with a {@code body} one on it. */
+    /** Where {@code at} is as of this tick: a place in the level, or with a {@code body} one on it ({@link #on}). */
     static Vec3 place(@Nullable Entity body, Vec3 at) {
+        return place(body, at, 1f);
+    }
+
+    private static Vec3 place(@Nullable Entity body, Vec3 at, float partial) {
         if (body == null) {
             return at;
         }
-        boolean drawn = body.level().isClientSide();
-        float partial = drawn ? FrameTime.partialTicks() : 1f;
-        float yaw = drawn ? Mth.rotLerp(partial, body.yRotO, body.getYRot()) : body.getYRot();
+        float yaw = Mth.rotLerp(partial, body.yRotO, body.getYRot());
         return body.getPosition(partial).add(at.yRot(-yaw * Mth.DEG_TO_RAD));
     }
 
@@ -224,7 +247,7 @@ public class EclipseComponent extends ESComponent {
         if (gone >= 0f) {
             gone += deltaSeconds;
             left(1f - gone / FADES);
-            if (gone > DRAINS) {
+            if (gone > (number > 0 ? SETTLES : DRAINS)) {
                 leave();
             }
             return;
@@ -247,22 +270,25 @@ public class EclipseComponent extends ESComponent {
             return;
         }
         time += seconds;
-        if (Projectiles.isIn(level, target)) {
-            end = place(target, at);
-        }
         boolean decides = !level.isClientSide();
+        follow(level, decides);
         double far = end.distanceTo(from);
         if (there < 0f) {
             flown += SPEEDS[number] * seconds;
             Vec3 before = now;
-            now = flown >= far ? end : from.lerp(end, flown / far);
+            boolean arrives = flown >= far || flown >= FARTHEST;
+            boolean stopped = moved(flown >= far ? end : from.lerp(end, flown / far));
             if (decides) {
                 through(before, now);
             }
-            if (flown < far) {
+            if (!arrives && !stopped) {
                 return;
             }
             there = 0f;
+            if (stopped || flown < far) {
+                stays();
+                far = end.distanceTo(from);
+            }
             if (number > 0) {
                 burst(level, decides);
                 return;
@@ -273,7 +299,9 @@ public class EclipseComponent extends ESComponent {
             }
         } else {
             there += seconds;
-            now = end;
+            if (moved(end)) {
+                stays();
+            }
         }
         if (time > SECOND_AFTER + far / SPEEDS[1] + OVERLAPS) {
             over(decides);
@@ -285,16 +313,68 @@ public class EclipseComponent extends ESComponent {
         }
     }
 
+    /** Where it goes is where its target is now: as long as that is there, and got there by moving. */
+    private void follow(Level level, boolean decides) {
+        if (target == null) {
+            return;
+        }
+        Vec3 next = Projectiles.isIn(level, target)
+                ? place(target, at, decides ? 1f : FrameTime.partialTicks())
+                : end;
+        if (next.distanceToSqr(end) > LEAP * LEAP) {
+            target = null;
+        } else {
+            end = next;
+        }
+    }
+
+    /** On to {@code next}, or this side of a wall before it; whether there is one. */
+    private boolean moved(Vec3 next) {
+        boolean goes = wielder != null && next.distanceToSqr(now) > 1e-8;
+        now = goes ? Projectiles.unblocked(wielder, now, next) : next;
+        return now != next;
+    }
+
+    /** It goes nowhere from here. */
+    private void stays() {
+        target = null;
+        end = now;
+    }
+
     private void burst(Level level, boolean decides) {
         if (decides) {
             around(BladeEclipse.BURST_RADIUS, BladeMoves.HEAVY_DAMAGE, BladeEclipse.BURST_DAMAGE,
                     BladeMoves.HEAVY_STAGGER, BladeEclipse.BURST_POISE);
         } else {
-            PlacedFx.play(owner(), BladeMoves.fx("eclipse"), risen(level, now), new Quaternionf());
+            PlacedFx.play(owner(), BladeMoves.fx("eclipse"), risen(level, shown(level)), new Quaternionf());
             PlacedFx.sound(level, now, CinderfallSounds.BLADE_ECLIPSE);
             PlacedFx.felt(now, BURST, FELT, UNFELT);
         }
         over(decides);
+    }
+
+    /** Where the burst is shown: before who it is on, and behind the wielder. */
+    private Vec3 shown(Level level) {
+        Vec3 at = before(level);
+        double farther = wielder == null ? 0 : ARM - at.distanceTo(wielder.getEyePosition());
+        return farther <= 0 ? at : Projectiles.unblocked(wielder, at, at.add(way.scale(farther)));
+    }
+
+    /** Where it is, or as far out on its way there as leaves nothing of who it is on before the dark disc. */
+    private Vec3 before(Level level) {
+        double far = now.distanceTo(from);
+        if (target == null || far <= CLEAR) {
+            return now;
+        }
+        return Collision.sweep(level, EsShape.sphere(FRONT), new Quaternionf(), from.lerp(now, CLEAR / far), now)
+                .byChannel(CollisionChannels.ATTACK_ID)
+                .ignore(wielder)
+                .multi()
+                .stream()
+                .filter(met -> Body.ownerOf(met.entity()) == target)
+                .findFirst()
+                .map(HitResult::location)
+                .orElse(now);
     }
 
     /** {@code at}, or as far up from the ground as the dark disc needs to be whole. */

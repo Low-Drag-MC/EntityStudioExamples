@@ -260,7 +260,7 @@ final class BowSkills {
         /** What has to fit where the circle is put, blocks: next to nothing, but over the void nothing does. */
         private static final float FOOTPRINT = 0.1f;
 
-        /** Seconds the circle being aimed is left lying where it was taken: the one it becomes is not seen at once. */
+        /** Seconds the circle being aimed is still there once it was taken: the one it becomes is not seen at once. */
         private static final float CIRCLE_STAYS = 0.1f;
 
         private Vec3 middle = Vec3.ZERO;
@@ -270,6 +270,10 @@ final class BowSkills {
         private GameplayTag formerConfirm;
 
         private GameplayTag formerCancel = GameplayTag.NONE;
+
+        @Nullable
+        private WaitConfirmCancelTask answer;
+
         private boolean chosen;
         private boolean loosed;
         private int rooted = -1;
@@ -314,10 +318,22 @@ final class BowSkills {
                 cast(run, target.data());
             });
             place.cancelled.add(target -> run.end(true));
-            WaitConfirmCancelTask answer = WaitConfirmCancelTask.waitConfirmCancel(run);
-            answer.onConfirm.add(nothing -> place.externalConfirm());
-            answer.onCancel.add(nothing -> run.end(true));
             run.beginTask(place);
+            ask(run, place);
+        }
+
+        /** Until an answer is one: to put it down where nothing can be is not. The server hears of one by the place. */
+        private void ask(AbilityActivation run, WaitTargetDataTask place) {
+            answer = WaitConfirmCancelTask.waitConfirmCancel(run);
+            answer.onConfirm.add(nothing -> {
+                GameplayAbilityTargetActor circle = place.targetActor();
+                if (circle != null && !run.isForRemoteClient() && circle.mayConfirm()) {
+                    place.externalConfirm();
+                } else {
+                    ask(run, place);
+                }
+            });
+            answer.onCancel.add(nothing -> run.end(true));
             run.beginTask(answer);
         }
 
@@ -343,6 +359,9 @@ final class BowSkills {
             }
             chosen = true;
             answered(run.system());
+            if (answer != null) {
+                run.endTask(answer);
+            }
             Entity body = run.getAvatarActorFromActorInfo();
             Vec3 at = target.endPoint(0);
             if (body == null || !target.hasEndPoint(0) || !Double.isFinite(at.lengthSqr())) {

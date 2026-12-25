@@ -12,13 +12,13 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * What the player's client tells the server of a move with the bow, as target data: the server knows neither the
- * camera to the frame, nor the movement keys, nor how the bow is posed.
+ * What the player's client tells the server of a move with a weapon, as target data: the server knows neither the
+ * camera to the frame, nor the movement keys, nor how the weapon is posed.
  *
- * @param from   where the arrow leaves from: its tip, in the wielder's hand
+ * @param from   where what is sent leaves from: an arrow's tip, or the middle of who cuts
  * @param at     what the crosshair is on
- * @param held   seconds the string was held
- * @param number which of a move's kinds it is: the quick shot in the string, or the way a dodge goes
+ * @param held   seconds the bow's string was held
+ * @param number which of a move's kinds it is: the quick shot in the string, the way a dodge goes, which crescent
  * @param target the body aimed at, or null
  */
 public record AimedOrder(Vec3 from, Vec3 at, float held, int number, @Nullable Entity target) implements TargetData {

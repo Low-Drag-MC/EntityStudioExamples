@@ -70,6 +70,7 @@ import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -101,6 +102,7 @@ public class BowMovesScenario implements UIScenario {
     private static final String HEARD = "xingqi.heard";
     private static final String FROM = "xingqi.from";
     private static final String CAMERA_WAS = "xingqi.camera_was";
+    private static final String SHAFT = "xingqi.shaft";
 
     private static final KeySpec SHOOT = KeySpec.raw(BowMoves.SHOOT_KEY);
     private static final KeySpec FOCUS = KeySpec.raw(BowMoves.FOCUS_KEY);
@@ -436,7 +438,7 @@ public class BowMovesScenario implements UIScenario {
 
     /**
      * The rain: a circle under the crosshair, on the ground whoever stands in it; the right button takes it away, the
-     * left has it rain there.
+     * left has it rain there, and over the void does nothing.
      */
     private static void rain(ScenarioBuilder s) {
         back(s, 9f);
@@ -457,8 +459,19 @@ public class BowMovesScenario implements UIScenario {
                 && AbilitySystems.of(sc.player()).cooldownTimeRemaining(
                         AbilitySystems.of(sc.player()).abilityNamed(BowMoves.RAIN).handle()).remaining() <= 0f);
         press(s, FOCUS, 0);
+        s.server("no ground to the left", BowMovesScenario::dig);
         s.ticks(4);
+        s.step("look there", ctx -> ctx.mc().player.setYRot(-90f));
         choose(s);
+        s.screenshot("nowhere");
+        press(s, SHOOT, 2);
+        press(s, SHOOT, 0);
+        s.ticks(4);
+        s.check("⭐ where nothing can be a click is no answer", ctx -> circle(ctx) != null
+                && system(ctx).isAbilityActive(BowMoves.RAIN) && playing(me(ctx)).isEmpty());
+        s.step("look back", ctx -> ctx.mc().player.setYRot(0f));
+        s.server("the ground again", BowMovesScenario::fill);
+        s.ticks(6);
         press(s, SHOOT, 2);
         press(s, SHOOT, 0);
         s.timeoutMs(2_000).waitUntil("⭐ its take begins", ctx -> watch(ctx).began(BowMoves.RAIN_MONTAGE) >= 0);
@@ -712,6 +725,22 @@ public class BowMovesScenario implements UIScenario {
         if (was != null) {
             sc.server().setDifficulty(was, true);
         }
+    }
+
+    /** A shaft through the world, to the left of the start. */
+    private static void dig(ServerContext sc) {
+        BlockPos at = sc.get(START);
+        Map<BlockPos, BlockState> was = new HashMap<>();
+        for (BlockPos each : BlockPos.betweenClosed(
+                at.offset(5, -1, -4), at.offset(14, 0, 4).atY(sc.level().getMinBuildHeight()))) {
+            was.put(each.immutable(), sc.level().getBlockState(each));
+            sc.level().setBlock(each, Blocks.AIR.defaultBlockState(), 2);
+        }
+        sc.put(SHAFT, was);
+    }
+
+    private static void fill(ServerContext sc) {
+        sc.<Map<BlockPos, BlockState>>get(SHAFT).forEach((at, was) -> sc.level().setBlock(at, was, 2));
     }
 
     /** Everything where it began, the player looking south, {@code pitch} down, and no blow counted. */

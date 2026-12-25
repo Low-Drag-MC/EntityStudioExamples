@@ -299,6 +299,12 @@ class WeaponYard {
         return found.size() == 1 ? found.getFirst().position() : null;
     }
 
+    <T extends ESComponent> List<T> each(Class<T> kind) {
+        return all(kind).stream()
+                .map(each -> ESEntityRuntime.findCached(each, kind))
+                .toList();
+    }
+
     private List<Entity> all(Class<? extends ESComponent> kind) {
         AABB area = new AABB(body.position(), body.position()).inflate(40);
         return helper.getLevel()

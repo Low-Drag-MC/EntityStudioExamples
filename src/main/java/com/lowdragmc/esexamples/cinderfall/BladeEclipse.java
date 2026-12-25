@@ -79,6 +79,9 @@ public final class BladeEclipse implements GameplayAbility {
     @Nullable
     private Entity target;
 
+    /** Where in the level that was. */
+    private Vec3 sent = Vec3.ZERO;
+
     private int cast;
 
     static AbilitySettings settings() {
@@ -143,9 +146,9 @@ public final class BladeEclipse implements GameplayAbility {
     private AimedOrder aimed(Entity body) {
         Vec3 from = body.getEyePosition().subtract(0, UNDER_THE_EYES, 0);
         if (cast > 0) {
-            return new AimedOrder(from, EclipseComponent.place(target, at), 0f, cast, target);
+            return new AimedOrder(from, sent, 0f, cast, target);
         }
-        WeaponAim aim = WeaponAim.near(body, REACH, CONE);
+        WeaponAim aim = WeaponAim.nearSideOf(body, from, REACH, CONE);
         return new AimedOrder(from, aim.point(), 0f, 0, aim.target());
     }
 
@@ -158,9 +161,14 @@ public final class BladeEclipse implements GameplayAbility {
         if (cast == 0) {
             target = WeaponAim.mayAim(body, given.target(), given.at(), REACH, CONE) ? given.target() : null;
             at = target == null ? open(body, from, given.at()) : EclipseComponent.on(target, given.at());
+        } else if (target != null && !Projectiles.isIn(body.level(), target)) {
+            target = null;
+            at = sent;
         }
+        sent = EclipseComponent.place(target, at);
         run.system()
-                .executeGameplayCue(CUE, Projectiles.cue(run, 1f, 0f, from, at, cast, Projectiles.after(run, target)));
+                .executeGameplayCue(
+                        CUE, Projectiles.cue(run, 1f, 0f, from, sent, cast, Projectiles.after(run, target)));
         if (run.hasAuthority()) {
             EclipseComponent.cut(body, cast, from, at, target, Projectiles.ahead(body));
         }
@@ -172,12 +180,15 @@ public final class BladeEclipse implements GameplayAbility {
         Vec3 way = to.subtract(from);
         way = way.lengthSqr() < 0.25 ? body.getLookAngle() : way;
         Vec3 ahead = way.normalize();
-        Vec3 end = from.add(ahead.scale(Math.min(REACH, way.length())));
-        HitResult wall = Collision.trace(body.level(), from, end)
+        double far = Math.min(REACH, way.length());
+        // past the place: aimed at a wall, that is on it
+        HitResult wall = Collision.trace(body.level(), from, from.add(ahead.scale(far + SHORT_OF_A_WALL)))
                 .byObjectTypes(CollisionChannels.WORLD_ID)
                 .ignore(body)
                 .single();
-        double far = (wall == null ? end : wall.impactPoint()).distanceTo(from);
-        return from.add(ahead.scale(Math.max(0, wall == null ? far : far - SHORT_OF_A_WALL)));
+        if (wall != null) {
+            far = Math.min(far, Math.max(0, wall.impactPoint().distanceTo(from) - SHORT_OF_A_WALL));
+        }
+        return from.add(ahead.scale(far));
     }
 }
