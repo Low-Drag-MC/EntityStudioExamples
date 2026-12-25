@@ -1,7 +1,6 @@
 package com.lowdragmc.esexamples.cinderfall;
 
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
-import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -9,8 +8,6 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
 import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
-import com.lowdragmc.entitystudio.runtime.collision.Body;
-import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
@@ -161,10 +158,6 @@ public class StarBowComponent extends ESComponent {
 
     /** Seconds two orders may come closer together, or later, than they were given. */
     private static final float UNEVEN = 0.15f;
-    /** Seconds between two blows its wielder flinches at, and the least one that makes them. */
-    private static final float FLINCHES_APART = 0.6f;
-
-    private static final float FLINCHES_AT = 1f;
     /** Seconds the sound of a string takes to be gone once it is let go. */
     private static final float SILENT_IN = 0.08f;
     /** Seconds within which another skill refused says nothing of its own. */
@@ -189,11 +182,6 @@ public class StarBowComponent extends ESComponent {
     private transient Vec3 echoAt = Vec3.ZERO;
     /** Until when a skill has the bow. */
     private transient double occupiedUntil = Double.NEGATIVE_INFINITY;
-
-    private transient double flinchedAt = Double.NEGATIVE_INFINITY;
-
-    @Nullable
-    private transient Subscription blows;
 
     /** On the wielder's own client: whose refusals are listened for, and when the last one was heard. */
     @Nullable
@@ -428,38 +416,8 @@ public class StarBowComponent extends ESComponent {
     // ---- every tick and frame
 
     @Override
-    public void onEnable() {
-        Entity host = hostEntity();
-        if (host == null || host.level().isClientSide()) {
-            return;
-        }
-        blows = Body.of(host).onAnyDamage(this::hurt);
-    }
-
-    @Override
     public void onDisable() {
-        if (blows != null) {
-            blows.close();
-            blows = null;
-        }
         hearsRefusals(null);
-    }
-
-    /**
-     * On the server: the wielder has been hurt, which is seen on it when it is much, now and then. The event's number is
-     * the side the blow comes from ({@link BowMoves#HURT_SIDES}): where the striker stands differs from client to client.
-     */
-    private void hurt(DamageEvents.Info blow) {
-        AbilitySystemComponent system = AbilitySystems.of(hostEntity());
-        if (system == null || blow.amount() < FLINCHES_AT || seconds() - flinchedAt < FLINCHES_APART) {
-            return;
-        }
-        flinchedAt = seconds();
-        system.handleGameplayEvent(GameplayEventData.of(
-                BowMoves.HURT_TAKEN,
-                blow.attacker(),
-                blow.victim(),
-                fromRight(blow.victim(), blow.attacker()) ? 1f : 0f));
     }
 
     private void hearsRefusals(@Nullable AbilitySystemComponent system) {
@@ -485,15 +443,6 @@ public class StarBowComponent extends ESComponent {
         }
         refusedAt = seconds();
         PlacedFx.sound(level(), host.getEyePosition(), BowSounds.DENY);
-    }
-
-    private static boolean fromRight(Entity body, @Nullable Entity striker) {
-        if (striker == null) {
-            return false;
-        }
-        Vec3 off = striker.position().subtract(body.position());
-        float yaw = (float) Math.toDegrees(Math.atan2(-off.x, off.z));
-        return Mth.wrapDegrees(yaw - body.getYRot()) > 0f;
     }
 
     @Override

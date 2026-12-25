@@ -194,11 +194,9 @@ public final class BowMoveAssets {
     /** The bow stood with, on guard or not. */
     private static final int STANDING_FRAMES = 96;
 
-    // ---- taken in hand, and hurt
+    // ---- taken in hand
 
     private static final int EQUIP_FRAMES = 28;
-    private static final int HURT_FRAMES = 31;
-    private static final float HURT_RATE = 1.2f;
 
     // ---- the keys
 
@@ -226,7 +224,6 @@ public final class BowMoveAssets {
         montage(BowMoves.HUNT_MONTAGE, "xingqi_hunt", hunt(takes));
         montage(BowMoves.RAIN_MONTAGE, "xingqi_rain", rain(takes));
         montage(BowMoves.EQUIP_MONTAGE, "xingqi_equip", equip(takes));
-        montage(BowMoves.HURT_MONTAGE, "xingqi_hurt", hurt(takes));
         montage(BowFinish.STRIKER_MONTAGE, "xingqi_finish", finish(takes));
         return new Built(
                 keys(),
@@ -238,7 +235,6 @@ public final class BowMoveAssets {
                         new AbilitySetDef.Entry(BowMoves.RAIN, BowMoves.RAIN_INPUT),
                         new AbilitySetDef.Entry(BowMoves.PHASE, GameplayTag.NONE),
                         new AbilitySetDef.Entry(BowMoves.EQUIP, GameplayTag.NONE),
-                        new AbilitySetDef.Entry(BowMoves.HURT, GameplayTag.NONE),
                         new AbilitySetDef.Entry(BowFinish.ID, GameplayTag.NONE)));
     }
 
@@ -311,6 +307,12 @@ public final class BowMoveAssets {
 
         void instant(float at, int track, InstantNotify notify) {
             events.add(NotifyEvent.instant(events.size() + 1, at, track, notify));
+        }
+
+        /** Nothing touches the body, nor takes it off its feet. */
+        void untouchable(float from, float to) {
+            state(from, to, STATES, new TagWindowNotify(EsGameplayTags.STATE_INVULNERABLE));
+            state(from, to, STATES, new TagWindowNotify(EsGameplayTags.STATE_CC_IMMUNE));
         }
 
         void sound(float at, String id) {
@@ -412,8 +414,7 @@ public final class BowMoveAssets {
                 "xq_dash_", takes, DODGE_FROM, DODGE_FRAMES, DODGE_RATE, DODGE_TRAVEL, DODGE_BLEND_IN, DODGE_BLEND_OUT,
                 (at, notifies) -> {
                     notifies.sound(at + INSIDE, BowSounds.DODGE);
-                    notifies.state(at + UNTOUCHABLE_FROM, at + UNTOUCHABLE_TO, STATES,
-                            new TagWindowNotify(EsGameplayTags.STATE_INVULNERABLE));
+                    notifies.untouchable(at + UNTOUCHABLE_FROM, at + UNTOUCHABLE_TO);
                     notifies.state(at + UNTOUCHABLE_FROM, at + PERFECT_TO, STATES,
                             new TagWindowNotify(BowMoves.DODGING_JUST));
                 },
@@ -426,8 +427,7 @@ public final class BowMoveAssets {
         return eachWay(
                 "xq_phase_", takes, PHASE_FROM, PHASE_FRAMES, PHASE_RATE, PHASE_TRAVEL, PHASE_BLEND_IN,
                 PHASE_BLEND_OUT,
-                (at, notifies) -> notifies.state(at + INSIDE, at + lasts - INSIDE, STATES,
-                        new TagWindowNotify(EsGameplayTags.STATE_INVULNERABLE)),
+                (at, notifies) -> notifies.untouchable(at + INSIDE, at + lasts - INSIDE),
                 lasts);
     }
 
@@ -552,26 +552,6 @@ public final class BowMoveAssets {
                 0.05f,
                 RELEASE_BLEND_OUT,
                 notifies.events);
-    }
-
-    /** Flinches, under the upper body's takes and in the dodges' group: they break off neither a draw nor a shot. */
-    private static Timeline hurt(Takes takes) {
-        float lasts = HURT_FRAMES / FPS / HURT_RATE;
-        List<MontageSegment> segments = new ArrayList<>();
-        List<MontageSection> sections = new ArrayList<>();
-        for (int i = 0; i < BowMoves.HURT_SIDES.length; i++) {
-            String clip = strung(takes, "xq_hit_" + BowMoves.HURT_SIDES[i], HURT_FRAMES, frame -> 0);
-            segments.add(new MontageSegment(clip, i * lasts, 0f, HURT_FRAMES / FPS, HURT_RATE, 1));
-            sections.add(new MontageSection(BowMoves.HURT_SIDES[i], i * lasts));
-        }
-        return new Timeline(
-                DODGE_GROUP,
-                PlayerAnimLayers.SLOT_DEFAULT,
-                segments,
-                sections,
-                0.05f,
-                RELEASE_BLEND_OUT,
-                List.of());
     }
 
     private static void montage(String expected, String name, Timeline timeline) {

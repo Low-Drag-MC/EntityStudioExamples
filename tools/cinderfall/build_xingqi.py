@@ -55,7 +55,7 @@ STANCE_LOOPS = ['xq_idle', 'xq_ready', 'xq_air'] + eight('xq_walk') + eight('xq_
 LOOPS = STANCE_LOOPS + ['xq_hold_full']
 STANCE_WHOLE = ['xq_land']
 WHOLE = STANCE_WHOLE + ['xq_counter', 'xq_quick_1', 'xq_quick_2', 'xq_quick_3', 'xq_draw_full', 'xq_release_half',
-                        'xq_release_full', 'xq_equip', 'xq_hit_l', 'xq_hit_r']
+                        'xq_release_full', 'xq_equip']
 TRAVELLING = eight('xq_dash') + eight('xq_phase')
 # played by the wielder's own body, which has no string
 STANCES = set(STANCE_LOOPS + STANCE_WHOLE)

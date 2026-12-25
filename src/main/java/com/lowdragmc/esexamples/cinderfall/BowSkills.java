@@ -42,7 +42,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The bow's moves past shooting and dodging ({@link BowMoves}): what a perfect dodge does, the two skills, and what the
- * body shows as the bow comes to hand and as it is hurt.
+ * body shows as the bow comes to hand.
  */
 final class BowSkills {
 
@@ -57,7 +57,6 @@ final class BowSkills {
 
     static void register() {
         GameplayAbilities.register(BowMoves.PHASE, reaction(BowMoves.PERFECT_DODGE), Phase::new);
-        GameplayAbilities.register(BowMoves.HURT, reaction(BowMoves.HURT_TAKEN), Hurt::new);
         GameplayAbilities.register(
                 BowMoves.EQUIP,
                 reaction(BowMoves.HELD).withTriggers(List.of(AbilityTrigger.onTagAdded(BowMoves.HELD.name()))),
@@ -245,6 +244,13 @@ final class BowSkills {
                 StarHuntComponent.hunt(body, from, at, target, Projectiles.ahead(body));
             }
         }
+
+        @Override
+        public void onEnd(AbilityActivation run, boolean cancelled) {
+            if (cancelled && !loosed) {
+                occupy(run, 0f);
+            }
+        }
     }
 
     // ---- the rain
@@ -425,14 +431,13 @@ final class BowSkills {
         public void onEnd(AbilityActivation run, boolean cancelled) {
             answered(run.system());
             free(run);
-            StarBowComponent bow = BowMoves.bowOf(run);
-            if (bow != null && cancelled && !loosed) {
-                bow.occupied(0f);
+            if (cancelled && !loosed) {
+                occupy(run, 0f);
             }
         }
     }
 
-    // ---- taken in hand, and hurt
+    // ---- taken in hand
 
     /** The bow brought up as it is taken in hand. */
     private static final class Equip implements GameplayAbility {
@@ -444,26 +449,6 @@ final class BowSkills {
         @Override
         public void onActivate(AbilityActivation run) {
             endsWith(run, BowMoves.upper(run, BowMoves.EQUIP_MONTAGE, 0f));
-        }
-    }
-
-    /** A flinch away from where the blow came from, under whatever the arms are doing: it breaks nothing off. */
-    private static final class Hurt implements GameplayAbility {
-        @Override
-        public void preload(PreloadContext context) {
-            context.asset(ESAssetKinds.MONTAGE, BowMoves.HURT_MONTAGE);
-        }
-
-        @Override
-        public boolean canActivateAbility(AbilityActivation source, GameplayTagContainer relevantTags) {
-            return !busy(source) && !source.system().hasTag(BowMoves.DODGING);
-        }
-
-        @Override
-        public void onActivate(AbilityActivation run) {
-            GameplayEventData blow = run.getTriggeringEventData();
-            int side = blow != null && blow.magnitude() > 0f ? 1 : 0;
-            endsWith(run, BowMoves.played(run, BowMoves.HURT_MONTAGE, BowMoves.HURT_SIDES[side], 0f));
         }
     }
 

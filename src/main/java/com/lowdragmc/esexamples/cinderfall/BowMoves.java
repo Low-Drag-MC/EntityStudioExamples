@@ -82,7 +82,6 @@ public final class BowMoves {
     public static final String HUNT = NS + ":xingqi_hunt";
     public static final String RAIN = NS + ":xingqi_rain";
     public static final String EQUIP = NS + ":xingqi_equip";
-    public static final String HURT = NS + ":xingqi_hurt";
 
     // ---- what the wielder is doing
 
@@ -99,7 +98,6 @@ public final class BowMoves {
     // ---- what the server tells the wielder's ability system
 
     public static final GameplayTag PERFECT_DODGE = GameplayTag.of("event.xingqi.perfect_dodge");
-    public static final GameplayTag HURT_TAKEN = GameplayTag.of("event.xingqi.hurt");
 
     // ---- the files
 
@@ -117,7 +115,6 @@ public final class BowMoves {
     public static final String HUNT_MONTAGE = BladeMoves.ref("anim/xingqi_hunt.es_montage.nbt");
     public static final String RAIN_MONTAGE = BladeMoves.ref("anim/xingqi_rain.es_montage.nbt");
     public static final String EQUIP_MONTAGE = BladeMoves.ref("anim/xingqi_equip.es_montage.nbt");
-    public static final String HURT_MONTAGE = BladeMoves.ref("anim/xingqi_hurt.es_montage.nbt");
 
     /** How the bow has its wielder move: lightly, slower with the string drawn, slower again in full. */
     public static final String LIGHT = BladeMoves.ref("ability/xingqi_light.es_effect.nbt");
@@ -262,9 +259,6 @@ public final class BowMoves {
     public static final String HOLD_SECTION = "hold";
     /** The dodge's and the perfect dodge's sections, by the way: ahead, and on round to the right by eighths. */
     public static final String[] WAYS = {"f", "fr", "r", "br", "b", "bl", "l", "fl"};
-
-    /** The hurt's sections: struck from the left, and from the right. */
-    public static final String[] HURT_SIDES = {"l", "r"};
 
     private static final int BACK = 4;
     /** An order's number for a counter, past the quick arrows'. */
@@ -995,7 +989,7 @@ public final class BowMoves {
 
     /**
      * Stops a run's own play as the run ends, if it is still on, fading over {@code seconds}; 0 for none. Its task does
-     * so only for the montage the body started last, which since then may be a dodge's or a flinch's, on another slot.
+     * so only for the montage the body started last, which since then may be a dodge's, on another slot.
      */
     static void stop(AbilityActivation run, int instance, float seconds) {
         MontagePlayer montages = montagesOf(run);

@@ -329,6 +329,12 @@ public class BowMovesScenario implements UIScenario {
         s.ticks(8);
         s.step("how close", ctx -> ctx.log(String.format(Locale.ROOT, "the camera %.2f blocks from the eyes, %.2f before",
                 cameraBack(ctx), ctx.<Double>get(CAMERA_WAS))));
+        s.server("knocked down", sc -> WeaponYard.knocksDown(sc.player(), sc.player()));
+        s.timeoutMs(3_000).waitUntil("no longer", ctx -> WeaponYard.isDown(me(ctx))
+                && !system(ctx).isAbilityActive(BowMoves.FOCUS));
+        s.timeoutMs(4_000).waitUntil("⭐ up again, and closer again, its button held all along",
+                ctx -> system(ctx).isAbilityActive(BowMoves.FOCUS)
+                        && cameraBack(ctx) < ctx.<Double>get(CAMERA_WAS) - 1.3);
         s.step("let go", ctx -> ClientKeys.hold(FOCUS, 0f));
         s.timeoutMs(2_000).waitUntil("⭐ and back",
                 ctx -> Math.abs(cameraBack(ctx) - ctx.<Double>get(CAMERA_WAS)) < 0.05);

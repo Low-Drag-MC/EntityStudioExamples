@@ -18,7 +18,9 @@ import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.combat.BodyTags;
 import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -83,8 +85,7 @@ public final class BowMovesGameTest {
             BowMoves.PHASE,
             BowMoves.HUNT,
             BowMoves.RAIN,
-            BowMoves.EQUIP,
-            BowMoves.HURT);
+            BowMoves.EQUIP);
 
     private BowMovesGameTest() {}
 
@@ -607,6 +608,8 @@ public final class BowMovesGameTest {
             }
             if (t == 7) {
                 assertEq(helper, "⭐ its end is open", 10f, yard.struckBy(striker), 1e-3);
+                WeaponYard.knocksDown(yard.body, striker);
+                assertTrue(helper, "⭐ to what comes with it too", WeaponYard.isDown(yard.body));
                 assertTrue(helper, "⭐ and no perfect dodge", !yard.bow().mayCounter());
                 return true;
             }
@@ -664,8 +667,8 @@ public final class BowMovesGameTest {
     }
 
     /**
-     * The string a perfect dodge has drawn is let down when its time is over, though another dodge and a flinch have
-     * been played since.
+     * The string a perfect dodge has drawn is let down when its time is over, though another dodge has been played
+     * since; a blow does not let it down before.
      */
     @GameTest(template = "empty", batch = "xingqi_phase_over", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -692,8 +695,7 @@ public final class BowMovesGameTest {
                 assertEq(helper, "struck", 10f, yard.struckBy(striker), 1e-3);
             }
             if (t == 23) {
-                assertTrue(helper, "flinching, still drawn",
-                        yard.plays(BowMoves.HURT_MONTAGE) && yard.plays(BowMoves.DRAW_MONTAGE));
+                assertTrue(helper, "still drawn", yard.plays(BowMoves.DRAW_MONTAGE));
             }
             if (t < over + 6) {
                 return false;
@@ -980,39 +982,108 @@ public final class BowMovesGameTest {
         });
     }
 
-    // ---- hurt
+    // ---- knocked down
 
-    /** Hurt, it flinches, away from the side the blow came from, without letting the string down; not at a scratch. */
-    @GameTest(template = "empty", batch = "xingqi_hurt", timeoutTicks = 200)
+    /** Dodged as it lands, a blow lays nobody down, nor does another while the body is carried on past it. */
+    @GameTest(template = "empty", batch = "xingqi_stands", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
-    public static void hurtItFlinchesAndGoesOnDrawing(GameTestHelper helper) {
+    public static void aDodgedBlowTakesNobodyOffTheirFeet(GameTestHelper helper) {
         Yard yard = new Yard(helper);
-        Pig right = yard.pig(0);
-        // facing south, west is on its right
-        right.setPos(yard.body.position().add(-2, 0, 0));
+        Pig striker = yard.pig(AHEAD);
         yard.everyTick(t -> {
             if (t == 0) {
-                yard.hold(BowMoves.SHOOT_INPUT);
+                yard.tap(BowMoves.DODGE_INPUT);
             }
-            if (t == 20) {
-                yard.body.invulnerableTime = 0;
-                yard.body.hurt(yard.body.damageSources().mobAttack(right), 0.5f);
+            if (t == 3 || t == 6) {
+                assertEq(helper, "dodged", 0f, yard.struckBy(striker), 1e-4);
+                WeaponYard.knocksDown(yard.body, striker);
+                assertTrue(helper, "⭐ on its feet, " + t, !WeaponYard.isDown(yard.body));
             }
-            if (t == 22) {
-                assertTrue(helper, "⭐ a scratch: nothing", !yard.plays(BowMoves.HURT_MONTAGE));
-                yard.struckBy(right);
+            return t == 6;
+        });
+    }
+
+    /**
+     * Knocked down in the middle of any move, the move is over and nothing of it left, and up again an arrow goes as
+     * ever.
+     */
+    @GameTest(template = "empty", batch = "xingqi_knocked_down", timeoutTicks = 800)
+    @PrefixGameTestTemplate(false)
+    public static void knockedDownMidMoveNothingOfItStays(GameTestHelper helper) {
+        record Cut(String move, GameplayTag input, int after) {}
+        // drawing, drawn in full, focused, a dodge past where it is out of reach, the hunt, a circle not put down yet
+        List<Cut> cuts = List.of(
+                new Cut(BowMoves.SHOOT, BowMoves.SHOOT_INPUT, 12),
+                new Cut(BowMoves.SHOOT, BowMoves.SHOOT_INPUT, 30),
+                new Cut(BowMoves.FOCUS, BowMoves.FOCUS_INPUT, 8),
+                new Cut(BowMoves.DODGE, BowMoves.DODGE_INPUT, 7),
+                new Cut(BowMoves.HUNT, BowMoves.HUNT_INPUT, 4),
+                new Cut(BowMoves.RAIN, BowMoves.RAIN_INPUT, 6));
+        Yard yard = new Yard(helper);
+        Vec3 start = yard.body.position();
+        Pig striker = yard.pig(AHEAD);
+        int each = 110;
+        yard.everyTick(t -> {
+            if (t == cuts.size() * each) {
+                return true;
             }
-            if (t == 24) {
-                MontageInstance flinch = yard.montage(BowMoves.HURT_MONTAGE);
-                assertTrue(helper, "⭐ it flinches", flinch != null);
-                assertEq(helper, "⭐ from the right", BowMoves.HURT_SIDES[1], flinch.currentSection());
-                assertTrue(helper, "⭐ still drawing", yard.plays(BowMoves.DRAW_MONTAGE)
-                        && yard.system.isAbilityActive(BowMoves.SHOOT));
+            Cut cut = cuts.get(t / each);
+            int since = t % each;
+            String what = cut.move() + " cut after " + cut.after() + ": ";
+            if (since == 0) {
+                yard.body.moveTo(start.x, start.y, start.z, 0f, 0f);
+                yard.hold(cut.input());
             }
-            if (t < 60) {
+            if (since == cut.after()) {
+                assertTrue(helper, what + "going on", yard.system.isAbilityActive(cut.move()));
+                WeaponYard.knocksDown(yard.body, striker);
+                assertTrue(helper, "⭐ " + what + "down", WeaponYard.isDown(yard.body));
+                assertTrue(helper, "⭐ " + what + "over", !yard.system.isAbilityActive(cut.move()));
+                yard.letGo(cut.input());
+                yard.ear.forget();
+            }
+            if (since == cut.after() + 10) {
+                yard.tap(BowMoves.SHOOT_INPUT);
+                assertTrue(helper, "⭐ " + what + "nothing starts", !yard.system.isAbilityActive(BowMoves.SHOOT));
+            }
+            if (since == cut.after() + 42) {
+                assertTrue(helper, "⭐ " + what + "up again", !WeaponYard.isDown(yard.body));
+                assertEq(helper, "⭐ " + what + "nothing flew", List.of(), yard.blowsOn(striker));
+                yard.atRest(what + "up again");
+                yard.tap(BowMoves.SHOOT_INPUT);
+            }
+            if (since == cut.after() + 62) {
+                assertEq(helper, "⭐ " + what + "an arrow as ever", 1, yard.blowsOn(striker).size());
+            }
+            return false;
+        });
+    }
+
+    /** The hunt broken off before its arrow has gone, the bow is free again at once. */
+    @GameTest(template = "empty", batch = "xingqi_hunt_cut", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theHuntBrokenOffGivesTheBowBack(GameTestHelper helper) {
+        Yard yard = new Yard(helper);
+        Pig striker = yard.pig(AHEAD);
+        yard.everyTick(t -> {
+            if (t == 0) {
+                yard.hold(BowMoves.HUNT_INPUT);
+            }
+            if (t == 4) {
+                yard.letGo(BowMoves.HUNT_INPUT);
+                assertTrue(helper, "going on", yard.system.isAbilityActive(BowMoves.HUNT));
+                yard.tap(BowMoves.SHOOT_INPUT);
+                assertTrue(helper, "its bow taken", !yard.system.isAbilityActive(BowMoves.SHOOT));
+                WeaponYard.puts(yard.system, StandardEffects.STAGGER, yard.body, striker,
+                        spec -> spec.setByCaller(EsGameplayTags.DATA_DURATION, 0.1f));
+                assertTrue(helper, "broken off", !yard.system.isAbilityActive(BowMoves.HUNT));
+            }
+            if (t < 9) {
                 return false;
             }
-            assertTrue(helper, "⭐ over it", !yard.plays(BowMoves.HURT_MONTAGE));
+            assertTrue(helper, "on its feet", !BodyTags.has(yard.body, EsGameplayTags.STATE_CC_STAGGERED));
+            yard.tap(BowMoves.SHOOT_INPUT);
+            assertTrue(helper, "⭐ an arrow goes", yard.system.isAbilityActive(BowMoves.SHOOT));
             return true;
         });
     }
@@ -1131,7 +1202,7 @@ public final class BowMovesGameTest {
 
         /** The one of the bow's own takes on the upper body it plays, or "". */
         String playing() {
-            List<String> skipped = List.of(BowMoves.DODGE_MONTAGE, BowMoves.PHASE_MONTAGE, BowMoves.HURT_MONTAGE,
+            List<String> skipped = List.of(BowMoves.DODGE_MONTAGE, BowMoves.PHASE_MONTAGE,
                     BowMoves.EQUIP_MONTAGE);
             return active().stream().map(MontageInstance::assetRef).filter(each -> !skipped.contains(each))
                     .findFirst().orElse("");
