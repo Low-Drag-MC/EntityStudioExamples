@@ -43,7 +43,7 @@ public class ColossusRideScenario implements UIScenario {
 
     private static void ride(ScenarioBuilder s, String line, int trip) {
         s.server("it stands", sc -> ColossusStagehand.arena(sc).thinkWith(Drill.doing(0f, "idle")));
-        s.waitMs(1200).server("onto its shoulder blade", sc -> ColossusStagehand.drop(sc, "chest", new Vector3f(2.1f, 17.4f, 3.25f)));
+        s.waitMs(1200).server("onto its shoulder blade", sc -> Drill.ontoBlade(ColossusStagehand.arena(sc), sc.player()));
         s.waitUntil("stands on it", ctx -> ColossusStagehand.mover().climb().phase == Climb.Phase.STAND);
         s.server("it walks", sc -> ColossusStagehand.arena(sc).thinkWith(Drill.doing(1.4f, "walk")));
         s.waitMs(1500);

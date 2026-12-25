@@ -31,6 +31,14 @@ public final class Drill {
         };
     }
 
+    /**
+     * Puts somebody over the balcony at its shoulder blade, within a blow of the seal there. Any nearer to its back they
+     * would sometimes catch hold of the moss on their way down instead of landing.
+     */
+    public static void ontoBlade(ArenaComponent arena, ServerPlayer player) {
+        drop(arena, player, "chest", new Vector3f(2.1f, 17.2f, 3.7f));
+    }
+
     /** Puts somebody into the air at a place of a bone as it is now, off whatever they held. */
     public static void drop(ArenaComponent arena, ServerPlayer player, String bone, Vector3f place) {
         int index = arena.model().rig().indexOf(bone);

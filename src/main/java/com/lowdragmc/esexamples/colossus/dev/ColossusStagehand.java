@@ -101,11 +101,6 @@ final class ColossusStagehand {
         return ESEntityRuntime.drivingMover(player) instanceof ClimberMovement mover ? mover : null;
     }
 
-    /** Puts the player into the air at a place of a bone as it is now. */
-    static void drop(ServerContext sc, String bone, Vector3f place) {
-        Drill.drop(arena(sc), sc.player(), bone, place);
-    }
-
     static void hold(String key, boolean down) {
         ClientKeys.hold(KeySpec.vanilla(key), down ? 1f : 0f);
     }

@@ -35,7 +35,6 @@ public final class ColossusMpScenario implements MPScenario {
     private static final String WATCHER = "B";
     /** The arena's middle, on the flat world's grass, which tops out at -61. */
     private static final Vec3 MIDDLE = new Vec3(300.5, -60, 300.5);
-    private static final Vector3f BLADE = new Vector3f(2.1f, 17.4f, 3.25f);
 
     @Nullable
     private volatile StudioEntity place;
@@ -90,7 +89,7 @@ public final class ColossusMpScenario implements MPScenario {
     /** A rides, climbs and is shaken; both measure where A is on the giant. */
     private void ride(MPScenarioBuilder s, String line) {
         stands(s);
-        s.server("A onto its shoulder blade", sc -> Drill.drop(arena(), sc.player(CLIMBER), "chest", BLADE));
+        s.server("A onto its shoulder blade", sc -> Drill.ontoBlade(arena(), sc.player(CLIMBER)));
         s.client(CLIMBER, "stands on it", b -> b.waitUntil("stands", ctx -> ColossusMpClient.is(ColossusMpClient.self(), Phase.STAND)));
         s.client(WATCHER, "sees A stand on it", b -> b.waitUntil("stands", ctx -> ColossusMpClient.is(ColossusMpClient.other(), Phase.STAND))
                 .step("look", ctx -> ColossusMpClient.face()));
@@ -172,7 +171,7 @@ public final class ColossusMpScenario implements MPScenario {
     private void together(MPScenarioBuilder s) {
         stands(s);
         s.server("both onto it", sc -> {
-            Drill.drop(arena(), sc.player(CLIMBER), "chest", BLADE);
+            Drill.ontoBlade(arena(), sc.player(CLIMBER));
             Drill.drop(arena(), sc.player(WATCHER), "hips", new Vector3f(-0.5f, 14f, 2.3f));
         });
         s.allClients("each sees both on it", b -> b.waitUntil(

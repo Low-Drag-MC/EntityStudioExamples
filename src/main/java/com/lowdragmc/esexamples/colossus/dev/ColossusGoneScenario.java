@@ -151,7 +151,7 @@ public class ColossusGoneScenario implements UIScenario {
             sc.player().connection.teleport(arena.origin().x, arena.origin().y, arena.origin().z + 30, 180, 0);
         });
         s.waitUntil("the kit is on", ctx -> ColossusStagehand.mover() != null && ColossusStagehand.mover().arena() != null);
-        s.waitMs(1200).server("onto its shoulder blade", sc -> ColossusStagehand.drop(sc, "chest", new Vector3f(2.1f, 17.4f, 3.25f)));
+        s.waitMs(1200).server("onto its shoulder blade", sc -> Drill.ontoBlade(ColossusStagehand.arena(sc), sc.player()));
         s.waitUntil("stands on it", ctx -> ColossusStagehand.mover().climb().phase == Climb.Phase.STAND);
         s.step("towards its back", ctx -> {
             ColossusStagehand.look(ColossusRideScenario.facing(), 0f);
