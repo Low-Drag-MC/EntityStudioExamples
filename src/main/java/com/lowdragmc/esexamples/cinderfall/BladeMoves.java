@@ -576,9 +576,9 @@ public final class BladeMoves {
 
     /**
      * A blow the raised guard may take, on the server: from in front of the body, and of a kind a shield stops. Just
-     * after raising it, parried — none of it lands, and it wears the poise of whoever struck; after, blocked —
-     * {@link #GUARD_TAKES} of it lands. Either is shown at the blade and told to the body as the standard events, which
-     * play what the guard does of it ({@link GuardHit}).
+     * after raising it, parried — none of it lands, nor moves the body, and it wears the poise of whoever struck; after,
+     * blocked — {@link #GUARD_TAKES} of it lands and it pushes, but takes nobody off their feet. Either is shown at the
+     * blade and told to the body as the standard events, which play what the guard does of it ({@link GuardHit}).
      */
     static void blow(AbilitySystemComponent system, DamageEvents.Incoming incoming) {
         boolean parrying = system.hasTag(EsGameplayTags.STATE_GUARD_PARRY_WINDOW);
@@ -590,6 +590,7 @@ public final class BladeMoves {
         }
         if (parrying) {
             incoming.cancel();
+            stands(system, StandardEffects.SUPER_ARMOR);
             system.executeGameplayCue(PARRIED_CUE, GameplayCueParameters.NONE);
             system.handleGameplayEvent(GameplayEventData.of(EsGameplayTags.EVENT_GUARD_PARRIED));
             AbilitySystemComponent striker = AbilitySystems.of(incoming.info().source().getEntity());
@@ -601,8 +602,21 @@ public final class BladeMoves {
             }
         } else {
             incoming.setAmount(incoming.amount() * GUARD_TAKES);
+            stands(system, StandardEffects.CC_IMMUNE);
             system.executeGameplayCue(BLOCKED_CUE, GameplayCueParameters.NONE);
             system.handleGameplayEvent(GameplayEventData.of(EsGameplayTags.EVENT_GUARD_BLOCKED));
+        }
+    }
+
+    /** Long enough for what a blow does besides its damage, which is put on the body right after it. */
+    private static final float STANDS_FOR = 0.1f;
+
+    private static void stands(AbilitySystemComponent system, String how) {
+        EffectDef def = GameplayAssets.get(ESAssetKinds.EFFECT, system, how);
+        if (def != null) {
+            system.applyEffect(
+                    system.makeOutgoingSpec(def, 1, null).setByCaller(EsGameplayTags.DATA_DURATION, STANDS_FOR),
+                    system.hostEntity().getId());
         }
     }
 

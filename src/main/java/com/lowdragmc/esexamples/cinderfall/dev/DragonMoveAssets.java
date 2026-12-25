@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectCue;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
+import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.montage.Montage;
@@ -138,6 +139,23 @@ final class DragonMoveAssets {
                 .component(new EffectComponents.GrantTagsToTarget(
                         GameplayTagContainer.of(EsGameplayTags.STATE_SUPER_ARMOR, DragonMoves.KIND)))
                 .modifier(EffectModifier.of(AttributeSets.KNOCKBACK_RESISTANCE, ModOp.ADD_BASE, 1f))
+                .build());
+        // the framework's knock-up, but thrown nowhere itself: that goes straight up, which under the dragon is into its
+        // belly, and holds the body against the push of the same blow. As there, not on a body nothing may move
+        effect(DragonMoves.FLUNG, "dreadmaw_flung", EffectDef.builder("")
+                .lasting(DragonMoves.FLUNG_FOR)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(
+                        EsGameplayTags.EFFECT_DEBUFF, EsGameplayTags.EFFECT_REMOVE_ON_DEATH)))
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(
+                        EsGameplayTags.STATE_CC_AIRBORNE, EsGameplayTags.STATE_MOVEMENT_STOPPED)))
+                .component(new EffectComponents.BlockAbilityTags(ACTIONS, USABLE_WHILE_CC))
+                .component(new EffectComponents.CancelAbilityTags(ACTIONS, USABLE_WHILE_CC))
+                .component(unlessTargetHas(
+                        EsGameplayTags.STATE_INVULNERABLE,
+                        EsGameplayTags.STATE_SUPER_ARMOR,
+                        EsGameplayTags.STATE_CC_IMMUNE))
+                .component(new EffectComponents.Knockup(EffectMagnitude.ZERO))
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
                 .build());
         effect(DragonMoves.BURNING_AWAY_EFFECT, "dreadmaw_burning_away", EffectDef.builder("")
                 .infinite()
@@ -270,13 +288,15 @@ final class DragonMoveAssets {
             builder.component(new EffectComponents.DamageType(StandardEffects.BURNING_DAMAGE_TYPE))
                     .component(unlessTargetHas(EsGameplayTags.STATE_INVULNERABLE))
                     .component(new EffectComponents.AdditionalEffects(List.of(StandardEffects.BURNING), List.of()));
+        } else if (tags.hasTag(EsGameplayTags.EFFECT_DAMAGE_UNBLOCKABLE)) {
+            builder.component(new EffectComponents.DamageType(DragonMoves.CRUSH_DAMAGE_TYPE));
         }
         return builder.build();
     }
 
-    private static EffectComponents.TargetTagRequirements unlessTargetHas(GameplayTag tag) {
+    private static EffectComponents.TargetTagRequirements unlessTargetHas(GameplayTag... tags) {
         return new EffectComponents.TargetTagRequirements(new GameplayTagRequirements(
-                GameplayTagContainer.EMPTY, GameplayTagContainer.of(tag), null), null, null);
+                GameplayTagContainer.EMPTY, GameplayTagContainer.of(tags), null), null, null);
     }
 
     private static void effect(String expected, String name, EffectDef def) {
@@ -285,6 +305,30 @@ final class DragonMoveAssets {
     }
 
     // ---- the attacks
+
+    private static void knocksDown(AttackNotify attack) {
+        attack.actions()
+                .effect(StandardEffects.KNOCKDOWN)
+                .setByCaller(EsGameplayTags.DATA_DURATION, DragonMoves.KNOCKED_DOWN_FOR);
+    }
+
+    /** The push of a blow that {@link #flings}: some six blocks. */
+    private static final float FLINGS = 2.4f;
+
+    private static void flings(AttackNotify attack) {
+        attack.actions().effect(DragonMoves.FLUNG);
+    }
+
+    /** What nobody does who is off their feet: what the framework's own controls hold back. */
+    private static final GameplayTagContainer ACTIONS = GameplayTagContainer.of(
+            EsGameplayTags.ABILITY_ATTACK,
+            EsGameplayTags.ABILITY_SKILL,
+            EsGameplayTags.ABILITY_DODGE,
+            EsGameplayTags.ABILITY_BLOCK,
+            EsGameplayTags.ABILITY_PARRY);
+
+    private static final GameplayTagContainer USABLE_WHILE_CC =
+            GameplayTagContainer.of(EsGameplayTags.ABILITY_BEHAVIOR_USABLE_WHILE_CC);
 
     /** The head thrown forward, its jaws shut on whoever is before it. */
     private static void bite(Map<String, String> clips) {
@@ -336,6 +380,7 @@ final class DragonMoveAssets {
         AttackNotify attack = line.attack(0.95f, 1.40f, "dreadmaw_tail", "Tail_02", DragonMoves.BLOW_DAMAGE,
                 DragonMoves.TAIL_DAMAGE);
         attack.actions().effect(StandardEffects.KNOCKBACK).setByCaller(EsGameplayTags.DATA_KNOCKBACK, TAIL_KNOCKBACK);
+        knocksDown(attack);
         line.instant(0.65f, FX, ground(left ? "tail_l" : "tail_r"));
         line.heard(0.20f, DRAGON_GROWL, 0.6f, "Head");
         line.heard(0.80f, DRAGON_TAIL, 1f, "Tail_05");
@@ -396,7 +441,9 @@ final class DragonMoveAssets {
                 .effect(DragonMoves.BLOW_DAMAGE)
                 .setByCaller(EsGameplayTags.DATA_DAMAGE, DragonMoves.WINGS_DAMAGE)
                 .effect(StandardEffects.KNOCKBACK)
-                .setByCaller(EsGameplayTags.DATA_KNOCKBACK, WINGS_KNOCKBACK);
+                .setByCaller(EsGameplayTags.DATA_KNOCKBACK, WINGS_KNOCKBACK)
+                .effect(StandardEffects.STAGGER)
+                .setByCaller(EsGameplayTags.DATA_DURATION, DragonMoves.WINGS_STAGGER);
         line.state(1.30f, 1.45f, ATTACKS, gust);
         line.instant(1.30f, FX, ground("wingdraft"));
         line.heard(0.30f, DRAGON_GROWL, 0.9f, "Head");
@@ -421,8 +468,8 @@ final class DragonMoveAssets {
         Timeline line = new Timeline(clips, "pounce", 2.7f);
         line.aims(DragonLeaps.POUNCE_COMMITS, LEAPING_AIM);
         line.endsThere(DragonLeaps.POUNCE_LEAVES, DragonLeaps.POUNCE_LANDS);
-        line.landsOn(DragonLeaps.POUNCE_LANDS, "dreadmaw_pounce", DragonLeaps.POUNCE_REACH, DragonMoves.BLOW_DAMAGE,
-                DragonMoves.POUNCE_DAMAGE, 0.9f);
+        knocksDown(line.landsOn(DragonLeaps.POUNCE_LANDS, "dreadmaw_pounce", DragonLeaps.POUNCE_REACH,
+                DragonMoves.BLOW_DAMAGE, DragonMoves.POUNCE_DAMAGE, 0.9f));
         line.heard(0.15f, DRAGON_GROWL, 1f, "Head");
         line.instant(DragonLeaps.POUNCE_LEAVES, FX, ground("wingdraft"));
         line.flaps(DragonLeaps.POUNCE_LEAVES);
@@ -470,8 +517,8 @@ final class DragonMoveAssets {
         Timeline line = new Timeline(clips, "dive", 3.3f);
         line.aims(DragonLeaps.DIVE_COMMITS, DIVING_AIM);
         line.endsThere(DragonLeaps.DIVE_COMMITS + 0.05f, DragonLeaps.DIVE_LANDS);
-        line.landsOn(DragonLeaps.DIVE_LANDS, "dreadmaw_dive", DragonLeaps.DIVE_REACH, DragonMoves.CRUSH_DAMAGE,
-                DragonMoves.DIVE_DAMAGE, 1.6f);
+        flings(line.landsOn(DragonLeaps.DIVE_LANDS, "dreadmaw_dive", DragonLeaps.DIVE_REACH,
+                DragonMoves.CRUSH_DAMAGE, DragonMoves.DIVE_DAMAGE, FLINGS));
         line.flaps(0.20f);
         line.heard(0.35f, DRAGON_ROAR, 1f, "Head");
         line.heard(DragonLeaps.DIVE_LANDS + SEEN_LATE - DIVES_FOR, DRAGON_DIVE, 1f, "Chest");
@@ -604,7 +651,8 @@ final class DragonMoveAssets {
                 .effect(DragonMoves.CRUSH_DAMAGE)
                 .setByCaller(EsGameplayTags.DATA_DAMAGE, DragonMoves.LANCE_DAMAGE)
                 .effect(StandardEffects.KNOCKBACK)
-                .setByCaller(EsGameplayTags.DATA_KNOCKBACK, LANCE_KNOCKBACK);
+                .setByCaller(EsGameplayTags.DATA_KNOCKBACK, FLINGS);
+        flings(attack);
         line.state(DragonSignatures.LANCE_STRIKES, DragonSignatures.LANCE_LANDS, ATTACKS, attack);
         line.flaps(0.25f, 1.05f, 1.85f);
         line.instant(0.6f, FX, ground("wingdraft"));
@@ -616,8 +664,6 @@ final class DragonMoveAssets {
         line.comesDown(DragonSignatures.LANCE_LANDS, landing(1f), DRAGON_LANDING);
         line.write(DragonMoves.LANCE);
     }
-
-    private static final float LANCE_KNOCKBACK = 1.8f;
 
     /** Three coughs of fire up at the sky. Where they come down, and on whom, is not the montage's. */
     private static void emberRain(Map<String, String> clips) {
@@ -1129,7 +1175,7 @@ final class DragonMoveAssets {
         }
 
         /** Whoever is within {@code reach} of its forefeet as they come down is struck and thrown off. */
-        void landsOn(float at, String name, float reach, String effect, float damage, float knockback) {
+        AttackNotify landsOn(float at, String name, float reach, String effect, float damage, float knockback) {
             AttackNotify attack = new AttackNotify(name);
             attack.setSourceMode(AttackNotify.SourceMode.SHAPE);
             attack.shape().shape.kind = EsShape.Kind.SPHERE;
@@ -1141,6 +1187,7 @@ final class DragonMoveAssets {
                     .effect(StandardEffects.KNOCKBACK)
                     .setByCaller(EsGameplayTags.DATA_KNOCKBACK, knockback);
             state(at - 0.03f, at + 0.09f, ATTACKS, attack);
+            return attack;
         }
 
         /** What the colliders under the object {@code under} sweep through between the two times is struck. */

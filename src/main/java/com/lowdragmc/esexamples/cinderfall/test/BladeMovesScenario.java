@@ -840,6 +840,14 @@ public class BladeMovesScenario implements UIScenario {
                 && ctx.<FxSeen>get(FX).onWielder(BladeMoves.BLOCKED_CUE) == 1);
         s.timeoutMs(3_000).waitUntil("back to holding", ctx -> BladeMoves.GUARD_LOOP.equals(section(me(ctx))));
 
+        s.server("knocked down", sc -> WeaponYard.knocksDown(sc.player(), sc.player()));
+        s.timeoutMs(3_000).waitUntil("the guard over", ctx -> WeaponYard.isDown(me(ctx))
+                && !AbilitySystems.of(me(ctx)).isAbilityActive(BladeMoves.GUARD));
+        s.timeoutMs(4_000).waitUntil("⭐ up again, and the guard with them, its key held all along",
+                ctx -> BladeMoves.GUARD_LOOP.equals(section(me(ctx))));
+        s.timeoutMs(3_000).waitUntilServer("⭐ and there", sc -> AbilitySystems.of(sc.player())
+                .hasTag(EsGameplayTags.STATE_GUARD_BLOCKING) && BladeMoves.GUARD_LOOP.equals(section(sc.player())));
+
         s.step("walk forward under it", ctx -> {
             from(ctx);
             ctx.put(ALWAYS, true);

@@ -3,10 +3,16 @@ package com.lowdragmc.esexamples.cinderfall.test;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.combat.BodyTags;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -14,9 +20,11 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.CinderfallTypes;
 import com.lowdragmc.esexamples.cinderfall.Fighters;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
@@ -144,6 +152,31 @@ class WeaponYard {
         PrefabInstance held = ESEntityRuntime.instance(body, HeldWeapons.MOUNT);
         assertTrue(helper, "the weapon worn", held != null && weapon.equals(held.prefabRef()));
         return body;
+    }
+
+    /** What a blow that knocks down does besides its damage, put on {@code body} as an attack does it: right after. */
+    static void knocksDown(LivingEntity body, LivingEntity striker) {
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        for (String each : List.of(StandardEffects.KNOCKBACK, StandardEffects.KNOCKDOWN)) {
+            puts(system, each, body, striker, spec -> {});
+        }
+    }
+
+    /** {@code effect} on {@code body} as {@code striker}'s, by whichever of the two has an ability system. */
+    static void puts(
+            AbilitySystemComponent system,
+            String effect,
+            LivingEntity body,
+            LivingEntity striker,
+            Consumer<EffectSpec> with) {
+        EffectSpec spec = system.makeOutgoingSpec(
+                GameplayAssets.get(ESAssetKinds.EFFECT, system, effect), 1, EffectContext.from(striker, striker));
+        with.accept(spec);
+        system.applySpecToTargets(TargetDataHandle.fromActors(List.of(body), false), spec, null);
+    }
+
+    static boolean isDown(Entity body) {
+        return BodyTags.has(body, EsGameplayTags.STATE_CC_KNOCKED_DOWN);
     }
 
     static void leave(GameTestHelper helper, Entity body) {

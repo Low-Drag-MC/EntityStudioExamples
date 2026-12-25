@@ -260,6 +260,8 @@ public final class DragonMoves {
     public static final String FIRE_DAMAGE = BladeMoves.ref("ability/dreadmaw_fire.es_effect.nbt");
     /** All its weight come down on somebody: no guard stops that either. */
     public static final String CRUSH_DAMAGE = BladeMoves.ref("ability/dreadmaw_crush.es_effect.nbt");
+    /** What it is dealt as: a beast's blow that goes past a shield. */
+    public static final String CRUSH_DAMAGE_TYPE = NS + ":dreadmaw_crush";
     /** Health back while it rests. */
     public static final String REST_HEALING = BladeMoves.ref("ability/dreadmaw_rest.es_effect.nbt");
     /** Its pace while it sizes somebody up. */
@@ -270,6 +272,8 @@ public final class DragonMoves {
     public static final String ABLAZE_EFFECT = BladeMoves.ref("ability/dreadmaw_ablaze.es_effect.nbt");
     /** Put on it as its poise breaks: helpless, and hurt more. */
     public static final String BROKEN_EFFECT = BladeMoves.ref("ability/dreadmaw_broken.es_effect.nbt");
+    /** On whoever its dive or its way along the ground strikes: off their feet while the blow's push carries them. */
+    public static final String FLUNG = BladeMoves.ref("ability/dreadmaw_flung.es_effect.nbt");
     /** On its dead body from when it begins to burn away until it is gone. */
     public static final String BURNING_AWAY_EFFECT = BladeMoves.ref("ability/dreadmaw_burning_away.es_effect.nbt");
 
@@ -316,6 +320,12 @@ public final class DragonMoves {
     public static final float BREATH_DAMAGE = 5f;
 
     public static final float BREATH_PERIOD = 0.5f;
+    /** Seconds its wings' gust staggers whoever it flings off. */
+    public static final float WINGS_STAGGER = 0.7f;
+    /** Seconds its tail and its pounce lay whoever they strike down for, getting up again included. */
+    public static final float KNOCKED_DOWN_FOR = 1.5f;
+    /** Seconds a push that hard keeps a body off the ground. */
+    public static final float FLUNG_FOR = 0.55f;
     /** What it takes in blows, parries and running into stone before it goes down. */
     public static final float POISE = 220f;
 

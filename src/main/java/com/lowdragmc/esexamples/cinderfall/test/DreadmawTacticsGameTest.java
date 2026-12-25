@@ -5,29 +5,42 @@ import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
 
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
+import com.lowdragmc.entitystudio.runtime.combat.BodyTags;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.ESExamples;
+import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.DragonLeaps;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves.Attack;
+import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.LairComponent;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
@@ -35,6 +48,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
@@ -58,21 +72,114 @@ public final class DreadmawTacticsGameTest {
     @GameTest(template = "empty", batch = "dreadmaw_pounce", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
     public static void itsPounceComesDownOnThem(GameTestHelper helper) {
-        leapsAt(helper, DragonMoves.POUNCE, 0, 6, 14, Vec3.ZERO);
+        leapsAt(helper, DragonMoves.POUNCE, EsGameplayTags.STATE_CC_KNOCKED_DOWN, 1.5, 0, 6, 14, Vec3.ZERO);
     }
 
     /** Onto somebody running across its way: where they get to, not where they were. */
     @GameTest(template = "empty", batch = "dreadmaw_pounce_lead", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
     public static void itsPounceLeadsWhoeverRuns(GameTestHelper helper) {
-        leapsAt(helper, DragonMoves.POUNCE, 0, -4, 14, new Vec3(0.2, 0, 0));
+        leapsAt(helper, DragonMoves.POUNCE, EsGameplayTags.STATE_CC_KNOCKED_DOWN, 1.5, 0, -4, 14, new Vec3(0.2, 0, 0));
     }
 
     /** Out of the air onto them. */
     @GameTest(template = "empty", batch = "dreadmaw_dive", timeoutTicks = 500)
     @PrefixGameTestTemplate(false)
     public static void itsDiveComesDownOnThem(GameTestHelper helper) {
-        leapsAt(helper, DragonMoves.DIVE, 10, 7, 13, Vec3.ZERO);
+        leapsAt(helper, DragonMoves.DIVE, EsGameplayTags.STATE_CC_AIRBORNE, 4, 10, 7, 13, Vec3.ZERO);
+    }
+
+    /** Its tail against a raised guard: a fifth of it, and whoever holds it stays on their feet. */
+    @GameTest(template = "empty", batch = "dreadmaw_tail_guarded", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aGuardStopsItsTail(GameTestHelper helper) {
+        againstAGuard(helper, DragonMoves.TAIL_LEFT, 0, -11, DragonMoves.TAIL_DAMAGE * BladeMoves.GUARD_TAKES, null);
+    }
+
+    /** No guard stops all its weight. */
+    @GameTest(template = "empty", batch = "dreadmaw_dive_guarded", timeoutTicks = 500)
+    @PrefixGameTestTemplate(false)
+    public static void noGuardStopsItsDive(GameTestHelper helper) {
+        againstAGuard(helper, DragonMoves.DIVE, 10, 13, DragonMoves.DIVE_DAMAGE, EsGameplayTags.STATE_CC_AIRBORNE);
+    }
+
+    /** {@code attack} on somebody facing it who has held the blade's guard up since it began. */
+    private static void againstAGuard(
+            GameTestHelper helper, Attack attack, double up, double ahead, float takes, @Nullable GameplayTag leaves) {
+        Vec3 middle = floor(helper, Blocks.STONE.defaultBlockState());
+        StudioLivingEntity dragon = dragon(helper, middle);
+        Pig guarding = WeaponYard.wear(helper, middle, HeldWeapons.ZUIJIN);
+        // as high as a player's chest: its tail goes over a pig
+        guarding.setNoGravity(true);
+        guarding.setPos(place(middle, 0, ahead, 0.8));
+        List<Entity> others = new ArrayList<>(List.of(guarding));
+        // out of the air it comes down on whom it fights; with nobody to fight it does not turn round either
+        ServerPlayer player = up > 0 ? player(helper) : null;
+        if (player != null) {
+            canBeFought(player);
+            put(player, middle, 1, ahead);
+            others.add(player);
+        }
+        AbilitySystemComponent system = AbilitySystems.of(dragon);
+        AbilitySystemComponent theirs = AbilitySystems.of(guarding);
+        float[] least = {Float.MAX_VALUE};
+        Set<GameplayTag> fell = new HashSet<>();
+        everyTick(helper, dragon, others, middle, t -> {
+            if (t == 10) {
+                standsStill(dragon);
+                if (player != null) {
+                    ESEntityRuntime.find(dragon, AIControllerComponent.class)
+                            .setFocus(player, AIControllerComponent.FOCUS_GAMEPLAY);
+                    ESEntityRuntime.find(dragon, CharacterMovementComponent.class)
+                            .queueNextMode(MovementModes.FLYING);
+                    dragon.teleportTo(middle.x, middle.y + up, middle.z);
+                }
+            }
+            if (t == 40) {
+                assertTrue(helper, "⭐ " + attack.name() + " starts",
+                        system.tryActivateAbilitiesByTag(GameplayTagContainer.of(attack.ability()), true));
+                theirs.abilityInputTagPressed(BladeMoves.GUARD_INPUT);
+                assertTrue(helper, "the guard up", theirs.isAbilityActive(BladeMoves.GUARD));
+            }
+            if (t < 40) {
+                return false;
+            }
+            if (fell.isEmpty()) {
+                guarding.lookAt(EntityAnchorArgument.Anchor.FEET, dragon.position());
+                guarding.yBodyRot = guarding.getYRot();
+            }
+            least[0] = Math.min(least[0], guarding.getHealth());
+            DreadmawGameTest.FALLS.stream().filter(each -> BodyTags.has(guarding, each)).forEach(fell::add);
+            if (system.abilityNamed(attack.id()).isActive()) {
+                return false;
+            }
+            assertEq(helper, "⭐ " + attack.name() + " takes", takes, guarding.getMaxHealth() - least[0], 0.1);
+            assertEq(helper, "⭐ and leaves them in", leaves == null ? Set.of() : Set.of(leaves), fell);
+            return true;
+        });
+    }
+
+    /** Whom nothing moves, a creative player, is not left hanging in the air either. */
+    @GameTest(template = "empty", batch = "dreadmaw_flung", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void nobodyIsFlungWhoIsNotPushed(GameTestHelper helper) {
+        Vec3 middle = floor(helper, Blocks.STONE.defaultBlockState());
+        StudioLivingEntity dragon = dragon(helper, middle);
+        ServerPlayer player = player(helper);
+        put(player, middle, 0, 12);
+        AbilitySystemComponent system = AbilitySystems.of(dragon);
+        everyTick(helper, dragon, List.of(player), middle, t -> {
+            if (t < 5) {
+                return false;
+            }
+            for (GameType mode : List.of(GameType.CREATIVE, GameType.SURVIVAL)) {
+                player.setGameMode(mode);
+                WeaponYard.puts(system, DragonMoves.FLUNG, player, dragon, spec -> {});
+                assertEq(helper, "⭐ off their feet in " + mode, mode == GameType.SURVIVAL,
+                        BodyTags.has(player, EsGameplayTags.STATE_CC_AIRBORNE));
+            }
+            return true;
+        });
     }
 
     /** Out past where its leaps come down already, after somebody further out: it still leaps at them, not back. */
@@ -118,24 +225,37 @@ public final class DreadmawTacticsGameTest {
     /**
      * The brain stopped once it has chosen whom to fight, the dragon does {@code attack} at them.
      *
-     * @param up    how high over the floor it hovers first; 0 for on its feet
-     * @param right where they stand, {@code ahead} as well
-     * @param run   how far they go a tick
+     * @param leaves what it leaves them in as it lands on them
+     * @param up     how high over the floor it hovers first; 0 for on its feet
+     * @param right  where they stand, {@code ahead} as well
+     * @param run    how far they go a tick
      */
     private static void leapsAt(
-            GameTestHelper helper, Attack attack, double up, double right, double ahead, Vec3 run) {
+            GameTestHelper helper, Attack attack, GameplayTag leaves, double sends, double up, double right,
+            double ahead, Vec3 run) {
         Vec3 middle = floor(helper, Blocks.STONE.defaultBlockState());
         StudioLivingEntity dragon = dragon(helper, middle);
         ServerPlayer player = player(helper);
         canBeFought(player);
         put(player, middle, right, ahead);
+        // beside them, for how far it sends a body: a player here has no client to move them
+        Cow beside = EntityType.COW.create(helper.getLevel());
+        beside.removeAllGoals(each -> true);
+        beside.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+        beside.setHealth(1000);
+        put(beside, middle, right, ahead);
+        helper.getLevel().addFreshEntity(beside);
         AbilitySystemComponent system = AbilitySystems.of(dragon);
         CharacterMovementComponent mover = ESEntityRuntime.find(dragon, CharacterMovementComponent.class);
         int[] landed = {-1};
         double[] top = {0};
         double[] off = {99, 180};
         float[] health = {0};
-        everyTick(helper, dragon, List.of(player), middle, t -> {
+        Set<GameplayTag> fell = new HashSet<>();
+        Vec3[] stood = {null};
+        double[] moved = {0, 0};
+        everyTick(helper, dragon, List.of(player, beside), middle, t -> {
+            DreadmawGameTest.FALLS.stream().filter(each -> BodyTags.has(player, each)).forEach(fell::add);
             if (t == 10) {
                 assertTrue(helper, "it has chosen them",
                         ESEntityRuntime.find(dragon, LairComponent.class).target() == player);
@@ -160,6 +280,11 @@ public final class DreadmawTacticsGameTest {
                 Vec3 to = player.position().add(run);
                 player.moveTo(to.x, middle.y, to.z);
                 player.setKnownMovement(run);
+                stood[0] = new Vec3(to.x + 1, middle.y, to.z);
+                beside.moveTo(stood[0]);
+            } else if (stood[0] != null) {
+                moved[0] = Math.max(moved[0], beside.position().subtract(stood[0]).horizontalDistance());
+                moved[1] = Math.max(moved[1], beside.getY() - middle.y);
             }
             double over = dragon.getY() - middle.y;
             top[0] = Math.max(top[0], over);
@@ -177,14 +302,18 @@ public final class DreadmawTacticsGameTest {
                 return false;
             }
             String what = String.format(Locale.ROOT,
-                    "%s: down after %d ticks, %.1f high at most, its forefeet %.2f off them, %.1f° off, hurt them %.1f",
-                    attack.name(), landed[0] - 40, top[0], off[0], off[1], health[0] - player.getHealth());
+                    "%s: down after %d ticks, %.1f high at most, its forefeet %.2f off them, %.1f° off, hurt them %.1f, "
+                            + "sent who stood beside them %.1f off, %.1f up",
+                    attack.name(), landed[0] - 40, top[0], off[0], off[1], health[0] - player.getHealth(), moved[0],
+                    moved[1]);
             ESExamples.LOGGER.info("[dreadmaw] {}", what);
             assertTrue(helper, "⭐ off the ground, " + what, top[0] > up + 1);
             assertTrue(helper, "⭐ on the ground again, " + what, landed[0] > 0 && !mover.isAirborne() && over < 0.05);
             assertTrue(helper, "⭐ on them, " + what, off[0] < 2.5);
             assertTrue(helper, "⭐ facing them, " + what, Math.abs(off[1]) < 30);
             assertTrue(helper, "⭐ it hurts them, " + what, struck);
+            assertEq(helper, "⭐ and leaves them in, " + what, Set.of(leaves), fell);
+            assertTrue(helper, "⭐ sent off its feet, and from under it, " + what, moved[0] > sends && moved[1] > 0.3);
             return true;
         });
     }

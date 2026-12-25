@@ -460,6 +460,12 @@ public final class BladeMoveAssets {
         void instant(float at, int track, InstantNotify notify) {
             events.add(NotifyEvent.instant(events.size() + 1, at, track, notify));
         }
+
+        /** Nothing touches the body, nor takes it off its feet. */
+        void untouchable(float from, float to) {
+            state(from, to, STATES, new TagWindowNotify(EsGameplayTags.STATE_INVULNERABLE));
+            state(from, to, STATES, new TagWindowNotify(EsGameplayTags.STATE_CC_IMMUNE));
+        }
     }
 
     /** The combo windows: a press for the next blow, the button still down for the charge, and long enough for a full one. */
@@ -764,7 +770,7 @@ public final class BladeMoveAssets {
     private static Timeline dash(Map<String, String> clips) {
         Notifies notifies = new Notifies();
         notifies.state(0f, DASH_LENGTH, STATES, new TagWindowNotify(BladeMoves.DASHING));
-        notifies.state(0f, DASH_UNTOUCHABLE_TO, STATES, new TagWindowNotify(EsGameplayTags.STATE_INVULNERABLE));
+        notifies.untouchable(0f, DASH_UNTOUCHABLE_TO);
         notifies.state(0f, DASH_TURN_UNTIL, TURNS, new TurnWindowNotify(TurnMode.MOVEMENT, DASH_TURN_RATE));
         notifies.state(DASH_TURN_UNTIL, DASH_LENGTH, TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
         notifies.state(DASH_CUT_FROM, DASH_LENGTH, CUTS, cutBy(

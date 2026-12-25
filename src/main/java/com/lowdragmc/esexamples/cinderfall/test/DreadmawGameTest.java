@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
@@ -18,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
 import com.lowdragmc.entitystudio.runtime.combat.Attacks;
+import com.lowdragmc.entitystudio.runtime.combat.BodyTags;
 import com.lowdragmc.entitystudio.runtime.combat.BossBarComponent;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
@@ -31,6 +33,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.ESExamples;
 import com.lowdragmc.esexamples.cinderfall.BurnsAwayComponent;
 import com.lowdragmc.esexamples.cinderfall.CinderfallTypes;
@@ -42,6 +45,7 @@ import com.lowdragmc.esexamples.test.ExampleTests;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -339,41 +343,44 @@ public final class DreadmawGameTest {
     @GameTest(template = "empty", batch = "dreadmaw_bite", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
     public static void theBiteStrikesAheadOfItsJaws(GameTestHelper helper) {
-        strikes(helper, DragonMoves.BITE, List.of(at(0, 10.5, 1)),
+        strikes(helper, DragonMoves.BITE, null, List.of(at(0, 10.5, 1)),
                 List.of(at(4, 9, 0), at(-4, 9, 0), at(0, 15, 0), at(0, -10, 0)));
     }
 
     @GameTest(template = "empty", batch = "dreadmaw_claw", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
     public static void aClawRakesFromAheadToItsOtherSide(GameTestHelper helper) {
-        strikes(helper, DragonMoves.CLAW_LEFT, List.of(at(0, 7, 1), at(5.5, 5, 1)),
+        strikes(helper, DragonMoves.CLAW_LEFT, null, List.of(at(0, 7, 1), at(5.5, 5, 1)),
                 List.of(at(-7, 1, 0), at(0, 13, 0), at(0, -8, 0)));
     }
 
     @GameTest(template = "empty", batch = "dreadmaw_claws", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
     public static void bothClawsStrikeWhoeverStandsBetweenThemTwice(GameTestHelper helper) {
-        strikes(helper, DragonMoves.CLAWS_RIGHT, List.of(at(0, 7, 2)), List.of(at(0, 13, 0), at(0, -8, 0)));
+        strikes(helper, DragonMoves.CLAWS_RIGHT, null, List.of(at(0, 7, 2)), List.of(at(0, 13, 0), at(0, -8, 0)));
     }
 
     @GameTest(template = "empty", batch = "dreadmaw_tail", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
     public static void theTailSweepsBehindIt(GameTestHelper helper) {
-        strikes(helper, DragonMoves.TAIL_LEFT, List.of(at(0, -11, 1), at(5, -9, 1)),
+        strikes(helper, DragonMoves.TAIL_LEFT, EsGameplayTags.STATE_CC_KNOCKED_DOWN,
+                List.of(at(0, -11, 1), at(5, -9, 1)),
                 List.of(at(0, 9, 0), at(0, -18, 0)));
     }
 
     @GameTest(template = "empty", batch = "dreadmaw_breath", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
     public static void theFireSweepsTheGroundAhead(GameTestHelper helper) {
-        strikes(helper, DragonMoves.BREATH_LEFT, List.of(at(0, 14, -1), at(-9, 12, -1), at(9, 12, -1), at(0, 20, -1)),
+        strikes(helper, DragonMoves.BREATH_LEFT, null,
+                List.of(at(0, 14, -1), at(-9, 12, -1), at(9, 12, -1), at(0, 20, -1)),
                 List.of(at(0, 27, 0), at(0, -10, 0), at(14, 0, 0)));
     }
 
     @GameTest(template = "empty", batch = "dreadmaw_wings", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
     public static void theWingsFlingOffWhoeverIsUnderIt(GameTestHelper helper) {
-        strikes(helper, DragonMoves.WINGS, List.of(at(4, 0, 1), at(-4, 1, 1), at(0, -4.5, 1)), List.of(at(0, 11, 0)));
+        strikes(helper, DragonMoves.WINGS, EsGameplayTags.STATE_CC_STAGGERED,
+                List.of(at(4, 0, 1), at(-4, 1, 1), at(0, -4.5, 1)), List.of(at(0, 11, 0)));
     }
 
     /** Somebody standing there, and how many blows they take; −1 for one or more. */
@@ -383,8 +390,21 @@ public final class DreadmawGameTest {
         return new Spot(right, ahead, blows);
     }
 
-    /** The dragon does {@code attack} on its own, with somebody on every spot. */
-    private static void strikes(GameTestHelper helper, Attack attack, List<Spot> struck, List<Spot> spared) {
+    /** What a blow may leave whoever it strikes in. */
+    static final List<GameplayTag> FALLS = List.of(EsGameplayTags.STATE_CC_STAGGERED,
+            EsGameplayTags.STATE_CC_KNOCKED_DOWN, EsGameplayTags.STATE_CC_AIRBORNE);
+
+    static boolean isOffItsFeet(Entity body) {
+        return FALLS.stream().anyMatch(each -> BodyTags.has(body, each));
+    }
+
+    /**
+     * The dragon does {@code attack} on its own, with somebody on every spot.
+     *
+     * @param leaves what it leaves whoever it strikes in, and nobody else; null for nothing
+     */
+    private static void strikes(GameTestHelper helper, Attack attack, @Nullable GameplayTag leaves, List<Spot> struck,
+            List<Spot> spared) {
         Vec3 middle = floor(helper, Blocks.STONE.defaultBlockState());
         StudioLivingEntity dragon = dragon(helper, middle);
         List<Spot> spots = new ArrayList<>(struck);
@@ -401,6 +421,7 @@ public final class DreadmawGameTest {
         }
         float[] last = new float[spots.size()];
         int[] blows = new int[spots.size()];
+        List<Set<GameplayTag>> fell = spots.stream().<Set<GameplayTag>>map(spot -> new HashSet<>()).toList();
         AbilitySystemComponent system = AbilitySystems.of(dragon);
         everyTick(helper, dragon, bodies, middle, t -> {
             if (t == 5) {
@@ -419,6 +440,11 @@ public final class DreadmawGameTest {
                     blows[i]++;
                 }
                 last[i] = now;
+                for (GameplayTag each : FALLS) {
+                    if (BodyTags.has(bodies.get(i), each)) {
+                        fell.get(i).add(each);
+                    }
+                }
             }
             if (t < 40 || system.abilityNamed(attack.id()).isActive()) {
                 return false;
@@ -429,6 +455,8 @@ public final class DreadmawGameTest {
                         + spot.ahead() + " ahead";
                 assertTrue(helper, "⭐ " + who + ", not " + spot.blows(),
                         spot.blows() < 0 ? blows[i] > 0 : blows[i] == spot.blows());
+                assertEq(helper, "⭐ " + who + ", left in", leaves == null || spot.blows() == 0 ? Set.of() : Set.of(leaves),
+                        fell.get(i));
             }
             return true;
         });

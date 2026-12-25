@@ -26,6 +26,7 @@ import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.esexamples.ESExamples;
 import com.lowdragmc.esexamples.cinderfall.BladeAim;
+import com.lowdragmc.esexamples.cinderfall.BladeEclipse;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.CinderfallTypes;
@@ -1246,6 +1247,111 @@ public final class BladeMovesGameTest {
         });
     }
 
+    /**
+     * What a blow brings besides its damage: parried it does nothing to the body, blocked it only pushes it, and from
+     * behind it lays it down, the guard over with it.
+     */
+    @GameTest(template = "empty", batch = "zuijin_guard_stands", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aGuardedBlowTakesNobodyOffTheirFeet(GameTestHelper helper) {
+        Pig body = wearer(helper);
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        floorOn(helper);
+        body.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(0);
+        Pig front = attacker(helper, 3.5);
+        Pig behind = attacker(helper, 0.2);
+        everyTick(helper, body, t -> {
+            if (t == 0) {
+                hold(system, BladeMoves.GUARD_INPUT);
+            }
+            if (t == 2) {
+                assertEq(helper, "parried", 0f, blow(body, front), 1e-4);
+                WeaponYard.knocksDown(body, front);
+                assertTrue(helper, "⭐ parried, on its feet", !WeaponYard.isDown(body));
+                assertEq(helper, "⭐ and where it is", 0, body.getDeltaMovement().horizontalDistance(), 1e-3);
+            }
+            if (t == 12) {
+                assertEq(helper, "blocked", BLOW * BladeMoves.GUARD_TAKES, blow(body, front), 1e-3);
+                Vec3 before = body.getDeltaMovement();
+                WeaponYard.knocksDown(body, front);
+                assertTrue(helper, "⭐ blocked, on its feet", !WeaponYard.isDown(body));
+                assertTrue(helper, "⭐ pushed, " + body.getDeltaMovement(),
+                        body.getDeltaMovement().subtract(before).z < -0.1);
+            }
+            if (t == 20) {
+                assertTrue(helper, "holding the guard", system.isAbilityActive(BladeMoves.GUARD));
+                assertEq(helper, "from behind", BLOW, blow(body, behind), 1e-3);
+                WeaponYard.knocksDown(body, behind);
+                assertTrue(helper, "⭐ laid down", WeaponYard.isDown(body));
+                assertTrue(helper, "⭐ the guard over", !system.isAbilityActive(BladeMoves.GUARD));
+                system.abilityInputTagReleased(BladeMoves.GUARD_INPUT);
+                return true;
+            }
+            return false;
+        });
+    }
+
+    /**
+     * Knocked down in the middle of any move, the move is over and nothing of it left; none starts while it lies there,
+     * and up again the next goes as ever.
+     */
+    @GameTest(template = "empty", batch = "zuijin_knocked_down", timeoutTicks = 700)
+    @PrefixGameTestTemplate(false)
+    public static void knockedDownMidMoveNothingOfItStays(GameTestHelper helper) {
+        record Cut(String move, GameplayTag input, int after) {}
+        // a blow, a charge held, the guard held, a dash past where it is out of reach, the skill
+        List<Cut> cuts = List.of(
+                new Cut(BladeMoves.MOVES, BladeMoves.ATTACK_INPUT, 3),
+                new Cut(BladeMoves.MOVES, BladeMoves.ATTACK_INPUT, 24),
+                new Cut(BladeMoves.GUARD, BladeMoves.GUARD_INPUT, 12),
+                new Cut(BladeMoves.DODGE, BladeMoves.DODGE_INPUT, 8),
+                new Cut(BladeEclipse.ID, BladeEclipse.INPUT, 6));
+        Pig body = wearer(helper);
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        floorOn(helper);
+        Vec3 start = body.position();
+        Pig front = attacker(helper, 3.5);
+        int each = 100;
+        everyTick(helper, body, t -> {
+            if (t == cuts.size() * each) {
+                return true;
+            }
+            Cut cut = cuts.get(t / each);
+            int since = t % each;
+            String what = cut.move() + " cut after " + cut.after() + ": ";
+            if (since == 0) {
+                body.moveTo(start.x, start.y, start.z, 0f, 0f);
+                hold(system, cut.input());
+            }
+            if (since == cut.after()) {
+                assertTrue(helper, what + "going on", system.isAbilityActive(cut.move()));
+                WeaponYard.knocksDown(body, front);
+                assertTrue(helper, "⭐ " + what + "down", WeaponYard.isDown(body));
+                assertTrue(helper, "⭐ " + what + "over", !system.isAbilityActive(cut.move()));
+                assertTrue(helper, "⭐ " + what + "not acting", !system.hasTag(EsGameplayTags.STATE_ACTING));
+                system.abilityInputTagReleased(cut.input());
+            }
+            if (since == cut.after() + 10) {
+                assertTrue(helper, "⭐ " + what + "lying there, " + ref(body), ref(body).contains("knocked_down"));
+                tap(system, BladeMoves.ATTACK_INPUT);
+                assertTrue(helper, "⭐ " + what + "nothing starts", !system.isAbilityActive(BladeMoves.MOVES));
+            }
+            if (since == cut.after() + 40) {
+                assertTrue(helper, "⭐ " + what + "up again", !WeaponYard.isDown(body));
+                assertTrue(helper, "⭐ " + what + "nothing of it left: " + system.ownedTags(),
+                        !system.hasTag(EsGameplayTags.STATE_GUARD_BLOCKING)
+                                && !system.hasTag(EsGameplayTags.STATE_INVULNERABLE)
+                                && !system.hasTag(EsGameplayTags.STATE_MOVEMENT_STOPPED)
+                                && !system.hasTag(BladeMoves.DASHING));
+                tap(system, BladeMoves.ATTACK_INPUT);
+            }
+            if (since == cut.after() + 41) {
+                assertEq(helper, "⭐ " + what + "the next goes as ever", rend(), ref(body));
+            }
+            return false;
+        });
+    }
+
     /** Fire comes past the raised guard, from in front and just raised. */
     @GameTest(template = "empty", batch = "zuijin_guard_fire", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -1347,10 +1453,14 @@ public final class BladeMovesGameTest {
             }
             if (t >= 1 && t <= 5) {
                 assertEq(helper, "⭐ at " + t + " ticks a blow does nothing", 0f, blow(body, front), 1e-4);
+                WeaponYard.knocksDown(body, front);
+                assertTrue(helper, "⭐ nor what comes with it", !WeaponYard.isDown(body));
             }
             if (t == 7) {
                 assertTrue(helper, "⭐ in reach again", !system.hasTag(EsGameplayTags.STATE_INVULNERABLE));
                 assertEq(helper, "⭐ at 0.35 s it lands", BLOW, blow(body, front), 1e-3);
+                WeaponYard.knocksDown(body, front);
+                assertTrue(helper, "⭐ and all of it", WeaponYard.isDown(body));
                 return true;
             }
             return false;

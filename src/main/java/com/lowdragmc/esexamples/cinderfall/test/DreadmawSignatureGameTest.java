@@ -475,6 +475,7 @@ public final class DreadmawSignatureGameTest {
         int second = BEGINS + 220;
         int third = second + 120;
         everyTick(helper, dragon, List.of(player), middle, t -> {
+            assertTrue(helper, "⭐ off their feet with it", !isOffItsFeet(player));
             if (t == 20) {
                 assertTrue(helper, "it has chosen them", lair(dragon).target() == player);
                 standsStill(dragon);
@@ -533,7 +534,9 @@ public final class DreadmawSignatureGameTest {
         int locked = Math.round(DragonSignatures.LANCE_LOCKS * 20) + 3;
         int landed = Math.round(DragonSignatures.LANCE_LANDS * 20) + 3;
         double[] on = {0, 0};
+        boolean[] thrown = {false};
         onStage(helper, (stage, system, t) -> {
+            thrown[0] |= BodyTags.has(stage.player(), EsGameplayTags.STATE_CC_AIRBORNE);
             CourtComponent court = stage.lair().court();
             Vec3 stone = court.stoneAt(0);
             Vec3 out = stone.subtract(stage.middle()).multiply(1, 0, 1).normalize();
@@ -553,6 +556,7 @@ public final class DreadmawSignatureGameTest {
             String at = " (" + (t < second ? "first" : "second") + ", tick " + since + ")" + stage.told();
             if (since == 0) {
                 stage.player().setHealth(stage.player().getMaxHealth());
+                thrown[0] = false;
                 ready(system, DragonMoves.LANCE);
                 starts(helper, system, DragonMoves.LANCE);
             }
@@ -586,6 +590,7 @@ public final class DreadmawSignatureGameTest {
                     assertEq(helper, "⭐ past who has left its way", 0f, lost, 1e-3);
                 }
                 assertTrue(helper, "⭐ right across: " + on[0] + " to " + on[1], on[1] - on[0] > 20 && on[1] < 21);
+                assertEq(helper, "⭐ flinging off who stands in its way" + at, t < second, thrown[0]);
             }
             if (t == second - 5) {
                 assertTrue(helper, "up again" + at, !system.isAbilityActive(DragonMoves.COLLAPSE_ID));
@@ -768,6 +773,7 @@ public final class DreadmawSignatureGameTest {
                 stage.player().setHealth(stage.player().getMaxHealth());
                 starts(helper, system, DragonMoves.PYRE);
             }
+            assertTrue(helper, "⭐ off their feet with it" + stage.told(), !isOffItsFeet(stage.player()));
             boolean any = bodies.stream().anyMatch(body -> body.getHealth() < body.getMaxHealth());
             if (since < Math.round(DragonSignatures.PYRE_FROM * 20)) {
                 assertTrue(helper, "nobody is hurt before the fire comes, " + since + stage.told(), !any);
