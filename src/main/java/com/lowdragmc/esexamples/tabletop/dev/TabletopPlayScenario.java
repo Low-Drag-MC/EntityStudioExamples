@@ -69,7 +69,8 @@ public class TabletopPlayScenario implements UIScenario {
             TabletopStagehand.board(sc).setDice(DICE);
             TabletopStagehand.board(sc).setHaste(0);
         });
-        s.click("#choice_easy");
+        // all of them: the menu shows what was chosen last
+        s.click("#choice_alone").click("#choice_toys").click("#choice_easy");
         TabletopStagehand.press(s, "#start");
         s.waitUntilServer("a battle against the mice", sc -> {
             BoardComponent board = TabletopStagehand.board(sc);
