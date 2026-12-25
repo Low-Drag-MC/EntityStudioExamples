@@ -82,6 +82,7 @@ public final class StageComponent extends ESComponent {
     private int since = -10_000;
     private int songAt;
     private int song;
+    private int show;
     private float mood = Mood.BEGINS;
     private final List<Player> players = new ArrayList<>();
     private final Bests bests = new Bests();
@@ -110,6 +111,7 @@ public final class StageComponent extends ESComponent {
                 .varInt("since", net, s -> s.since, (s, v) -> s.since = v)
                 .varInt("songAt", net, s -> s.songAt, (s, v) -> s.songAt = v)
                 .varInt("song", net, s -> s.song, (s, v) -> s.song = v)
+                .varInt("show", net, s -> s.show, (s, v) -> s.show = v)
                 .f32("mood", net, s -> s.mood, (s, v) -> s.mood = v)
                 .utf("players", net, StageComponent::savePlayers, StageComponent::loadPlayers)
                 .utf("bests", net | ESStateField.SAVE, s -> s.bests.save(), (s, v) -> s.bests.load(v));
@@ -156,6 +158,14 @@ public final class StageComponent extends ESComponent {
     /** The level's time at which the song's first second is. */
     public int songAt() {
         return songAt;
+    }
+
+    /**
+     * Which show it is, or was last. One may end and the next begin between two looks of a client, which sees the same
+     * {@link #phase} then.
+     */
+    public int showNumber() {
+        return show;
     }
 
     public float mood() {
@@ -263,6 +273,7 @@ public final class StageComponent extends ESComponent {
 
     private void start(int number) {
         boolean open = phase != Phase.CLOSED;
+        show++;
         song = number;
         players.clear();
         mood = Mood.BEGINS;

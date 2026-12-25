@@ -94,6 +94,7 @@ public class BandGoneScenario implements UIScenario {
         leaves(s);
         isTakenOut(s);
         BandStagehand.raft(s);
+        isInTheNextAtOnce(s);
         mutes(s);
         looksOn(s);
         moves(s, "an open one", 6, 4, 90f);
@@ -143,6 +144,22 @@ public class BandGoneScenario implements UIScenario {
         });
         s.waitUntil("that is over too", ctx -> BandStagehand.shown().stage().phase() == Phase.OPEN && !plays(ctx));
         s.waitUntil("they see with their own eyes", BandGoneScenario::isFree);
+    }
+
+    /** One show ends and another begins in one tick: this client never sees the stage without a show in between. */
+    private void isInTheNextAtOnce(ScenarioBuilder s) {
+        BandStagehand.begin(s, 0, Level.EASY);
+        s.waitUntil("one is in it", BandGoneScenario::plays);
+        s.step("out of it and into another song", ctx -> {
+            ctx.put("band.run", ctx.getField(BandStagehand.shown(), "run"));
+            ctx.mc().setScreen(null);
+            BandStagehand.shown().start(1, Level.EASY);
+        });
+        s.waitUntil("one plays the other", ctx -> plays(ctx) && ctx.getField(BandStagehand.shown(), "run") != ctx.get("band.run"));
+        s.check("by its screen", ctx -> ctx.mc().screen != null);
+        s.check("and hears that song", ctx -> ctx.getField(ctx.getField(BandStagehand.shown(), "player"), "song") == BandStagehand.shown().stage().song()
+                && BandStagehand.shown().stage().songNumber() == 1);
+        quits(s);
     }
 
     /** The sound of a song goes in the middle of it, and others get its channels. */

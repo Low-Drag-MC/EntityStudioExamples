@@ -79,6 +79,7 @@ public final class BandStage implements StageComponent.View {
     private final ESObject sign;
 
     private Phase phase;
+    private int showNumber;
     /** How far the shell is open, how far it is night, how far the crowd is here, and how far it is a show. */
     private float open;
     private float night;
@@ -143,6 +144,7 @@ public final class BandStage implements StageComponent.View {
         snail = tree.root().findByName("snail");
         sign = tree.root().findByName("Sign");
         phase = stage.phase();
+        showNumber = stage.showNumber();
         // it may have been going on before one came
         open = phase == Phase.CLOSED || phase == Phase.OPENING ? 0f : 1f;
         night = isShow(phase) && phase != Phase.OPENING ? 1f : 0f;
@@ -325,11 +327,14 @@ public final class BandStage implements StageComponent.View {
     @Override
     public void tick() {
         boolean played = run != null;
-        if (stage.phase() != phase) {
-            Phase from = phase;
-            phase = stage.phase();
-            phaseTime = 0f;
-            becomes(from);
+        boolean another = stage.showNumber() != showNumber;
+        if (another && isShow(phase)) {
+            // how the last one ended was not seen
+            becomes(Phase.OPEN);
+        }
+        if (another || stage.phase() != phase) {
+            showNumber = stage.showNumber();
+            becomes(stage.phase());
         }
         Player me = me();
         if (run == null && me != null && phase == Phase.OPENING && player != null) {
@@ -391,7 +396,10 @@ public final class BandStage implements StageComponent.View {
         }
     }
 
-    private void becomes(Phase from) {
+    private void becomes(Phase to) {
+        Phase from = phase;
+        phase = to;
+        phaseTime = 0f;
         switch (phase) {
             case OPENING -> {
                 begins();
@@ -401,7 +409,12 @@ public final class BandStage implements StageComponent.View {
                 }
                 effects.tell("ui_start", 0.6f);
             }
-            case PLAYING -> effects.sound("crowd_cheer", place.world(StageRoom.at(0f, -1f, 1f)), 0.8f);
+            case PLAYING -> {
+                if (from != Phase.OPENING) {
+                    begins();
+                }
+                effects.sound("crowd_cheer", place.world(StageRoom.at(0f, -1f, 1f)), 0.8f);
+            }
             case BOWS -> {
                 ends();
                 effects.sound("crowd_cheer", place.world(StageRoom.at(0f, -1f, 1f)), 1.4f, 1f);

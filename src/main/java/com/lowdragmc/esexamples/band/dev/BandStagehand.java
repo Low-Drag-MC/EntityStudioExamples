@@ -15,6 +15,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
@@ -58,7 +59,8 @@ final class BandStagehand {
     static void gone(ScenarioBuilder s) {
         s.server("take the stage away", sc -> stage(sc).hostEntity().discard());
         s.waitUntil("and all that was on it", ctx -> BandStage.shown().isEmpty());
-        s.step("and who plays", ctx -> Bot.leave());
+        s.teardown("and who plays", ctx -> Bot.leave());
+        s.teardownServer("no stage left for the next one, however this ended", sc -> stages(sc).forEach(Entity::discard));
     }
 
     /** Where the stage was put. */
@@ -67,10 +69,13 @@ final class BandStagehand {
     }
 
     static StageComponent stage(ServerContext sc) {
+        return ESEntityRuntime.find(stages(sc).getFirst(), StageComponent.class);
+    }
+
+    private static List<StudioEntity> stages(ServerContext sc) {
         Vec3 at = sc.get(MIDDLE);
-        List<StudioEntity> stages = sc.level().getEntities(
+        return sc.level().getEntities(
                 ESEntities.STUDIO_ENTITY.get(), new AABB(at, at).inflate(24), entity -> ESEntityRuntime.find(entity, StageComponent.class) != null);
-        return ESEntityRuntime.find(stages.getFirst(), StageComponent.class);
     }
 
     static BandStage shown() {
