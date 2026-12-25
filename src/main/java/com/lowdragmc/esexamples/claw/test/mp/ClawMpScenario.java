@@ -69,7 +69,7 @@ public final class ClawMpScenario implements MPScenario {
                 player.teleportTo(level, MIDDLE.x, MIDDLE.y + 0.1, MIDDLE.z + 6, 180f, 0f);
             }
         });
-        s.allClients("a line of 100 ms", b -> b.step("slow", ctx -> ClawMpClient.slow()));
+        s.allClients("a line of 100 ms", b -> b.networkDelay(45, 10));
         s.allClients("the arcade is shown", b -> b.timeoutMs(20_000).waitUntil("a stage", ctx -> ClawMpClient.arcade() != null)
                 .timeoutMs(20_000).waitUntil("with its toys", ctx -> ClawMpClient.stage().toys().size() == Arcade.HEAP));
         s.timeoutMs(20_000).serverWaitUntil("they lie still", sc -> arcade().arcade().isAsleep());
@@ -125,7 +125,11 @@ public final class ClawMpScenario implements MPScenario {
             house.discard();
         });
         s.allClients("nothing of it is left", b -> b.waitUntil("no stage", ctx -> ClawMpClient.arcade() == null));
-        s.teardownAllClients("the line as it was", b -> b.step("fast", ctx -> ClawMpClient.fast()));
+        s.teardownServer("take the arcade away", sc -> {
+            if (house != null) {
+                house.discard();
+            }
+        });
     }
 
     /** Each toy's number and place. */

@@ -4,7 +4,6 @@ import com.lowdragmc.esexamples.claw.ClawComponent;
 import com.lowdragmc.esexamples.claw.PrizeComponent;
 import com.lowdragmc.esexamples.claw.client.ClawStage;
 import com.lowdragmc.esexamples.claw.dev.ClawGuest;
-import com.lowdragmc.esexamples.claw.dev.SlowLine;
 import com.lowdragmc.esexamples.claw.sim.Program.Phase;
 import com.lowdragmc.esexamples.claw.sim.ToyPose;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
@@ -43,15 +42,6 @@ final class ClawMpClient {
 
     static int self(TestContext ctx) {
         return ctx.requirePlayer().getId();
-    }
-
-    /** As for one who plays with a server 100 ms away. */
-    static void slow() {
-        SlowLine.on(45, 10);
-    }
-
-    static void fast() {
-        SlowLine.off();
     }
 
     static void uses(TestContext ctx) {

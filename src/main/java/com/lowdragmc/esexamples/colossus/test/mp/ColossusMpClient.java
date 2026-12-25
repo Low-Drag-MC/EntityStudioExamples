@@ -8,7 +8,7 @@ import com.lowdragmc.esexamples.colossus.Parts;
 import com.lowdragmc.esexamples.colossus.body.Climb;
 import com.lowdragmc.esexamples.colossus.climb.ClimberMovement;
 import com.lowdragmc.esexamples.colossus.dev.Meter;
-import com.lowdragmc.esexamples.colossus.dev.SlowLine;
+import com.lowdragmc.esexamples.colossus.giant.Act;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import net.minecraft.client.CameraType;
@@ -58,6 +58,16 @@ final class ColossusMpClient {
         return mover != null && mover.climb().on();
     }
 
+    /** Whether the giant stands at its full height, as this client has it. */
+    static boolean stands() {
+        ArenaComponent arena = arena();
+        if (arena == null) {
+            return false;
+        }
+        Act act = arena.timeline().at(arena.clock());
+        return act.clip().equals("idle") && arena.clock() - act.start() > 30;
+    }
+
     static void ready(TestContext ctx) {
         ctx.mc().options.hideGui = false;
         ctx.mc().options.renderDistance().set(10);
@@ -73,10 +83,6 @@ final class ColossusMpClient {
     static void watch() {
         Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON);
         self().lookAt(EntityAnchorArgument.Anchor.EYES, other().getEyePosition());
-    }
-
-    static void slow(int trip, int jitter) {
-        SlowLine.set(trip, jitter);
     }
 
     static void hold(String key, boolean down) {
@@ -110,7 +116,6 @@ final class ColossusMpClient {
 
     static void letGo() {
         Meter.stop();
-        SlowLine.set(0, 0);
         ClientKeys.clearOverrides();
     }
 }

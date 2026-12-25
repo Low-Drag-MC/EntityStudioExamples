@@ -7,7 +7,6 @@ import com.lowdragmc.esexamples.fishing.client.SeaView;
 import com.lowdragmc.esexamples.fishing.client.Sight;
 import com.lowdragmc.esexamples.fishing.dev.Meter;
 import com.lowdragmc.esexamples.fishing.dev.Pilot;
-import com.lowdragmc.esexamples.fishing.dev.SlowLine;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import net.minecraft.client.CameraType;
 import net.minecraft.world.entity.player.Player;
@@ -48,10 +47,6 @@ final class FishingMpClient {
     static void walks(TestContext ctx, boolean ahead, boolean left) {
         ctx.mc().options.keyUp.setDown(ahead);
         ctx.mc().options.keyLeft.setDown(left);
-    }
-
-    static void slow(int trip, int jitter) {
-        SlowLine.set(trip, jitter);
     }
 
     static void measure(String name, Player player, int boat) {

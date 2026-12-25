@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.world.level.GameType;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Vector3f;
@@ -38,6 +39,8 @@ public class ClawSlowScenario implements UIScenario {
         private final Map<Integer, Vector3f> toys = new HashMap<>();
         private Vector3f head;
         private float railWas;
+        /** As the frame began, which is when the picture is worked out: drawing it may take long. */
+        private long began;
         private long last;
         private int frames;
         private double longest;
@@ -50,13 +53,25 @@ public class ClawSlowScenario implements UIScenario {
         /** Where the carriage was seen to stand as the claw came down. */
         private Vector3f stood;
 
+        private final Consumer<RenderFrameEvent.Pre> begin = event -> began = System.nanoTime();
+
+        void open() {
+            NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, RenderFrameEvent.Pre.class, begin);
+            NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Post.class, this);
+        }
+
+        void close() {
+            NeoForge.EVENT_BUS.unregister(begin);
+            NeoForge.EVENT_BUS.unregister(this);
+        }
+
         @Override
         public void accept(RenderFrameEvent.Post event) {
-            if (ClawStage.shown().isEmpty()) {
+            if (ClawStage.shown().isEmpty() || began == 0) {
                 return;
             }
             ClawStage stage = ClawStage.shown().getFirst();
-            long now = System.nanoTime();
+            long now = began;
             float seconds = (now - last) / 1e9f;
             Vector3f at = stage.head();
             Vector3f rail = stage.carriage();
@@ -107,23 +122,17 @@ public class ClawSlowScenario implements UIScenario {
         aTry(s, "near", 0, 0);
         aTry(s, "far", 50, 0);
         aTry(s, "uneven", 50, 15);
-        s.step("the line as it was", ctx -> SlowLine.off());
+        s.networkDelay(0);
         s.closeScreen().waitMs(900);
         ClawStagehand.gone(s);
-        s.teardown("the line as it was", ctx -> SlowLine.off());
     }
 
     private static void aTry(ScenarioBuilder s, String name, int millis, int uneven) {
         Eye[] eye = new Eye[1];
-        s.step(name + ": the line", ctx -> {
-            if (millis > 0) {
-                SlowLine.on(millis, uneven);
-            }
-        });
-        s.waitMs(1500);
+        s.networkDelay(millis, uneven).waitMs(1500);
         s.step("look on", ctx -> {
             eye[0] = new Eye();
-            NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Post.class, eye[0]);
+            eye[0].open();
         });
         s.key(GLFW.GLFW_KEY_SPACE).waitUntil("one may steer", ctx -> ClawStagehand.stage().phase() == Phase.STEER).waitMs(300);
         s.step("a key", ctx -> {
@@ -142,8 +151,8 @@ public class ClawSlowScenario implements UIScenario {
                 ClawStagehand.arcade(sc).arcade().cabinet.crane.rail.z));
         s.waitUntil("the try is over", ctx -> ClawStagehand.stage().phase() == Phase.IDLE);
         s.step(name + ": what was seen", ctx -> {
-            NeoForge.EVENT_BUS.unregister(eye[0]);
             Eye saw = eye[0];
+            saw.close();
             Vector3f there = ctx.get("there");
             float off = (float) Math.hypot(there.x - saw.stood.x, there.z - saw.stood.z);
             ctx.log(name + ": " + saw.frames + " frames, the longest " + saw.longest * 1000 + " ms; the key was answered after "

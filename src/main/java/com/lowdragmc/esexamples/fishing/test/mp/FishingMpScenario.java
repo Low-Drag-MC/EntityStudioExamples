@@ -95,7 +95,12 @@ public final class FishingMpScenario implements MPScenario {
                 .check("and still sits", ctx -> FishingMpClient.sits(ctx, 0, 0)));
         s.server("take the bottle away", sc -> host.discard());
         s.allClients("nothing of it is left", b -> b.waitUntil("no view", ctx -> FishingMpClient.view() == null)
-                .check("nobody rides", ctx -> !ctx.requirePlayer().isPassenger()).step("a fast line", ctx -> FishingMpClient.slow(0, 0)));
+                .check("nobody rides", ctx -> !ctx.requirePlayer().isPassenger()));
+        s.teardownServer("take the bottle away", sc -> {
+            if (host != null) {
+                host.discard();
+            }
+        });
     }
 
     /** Some strokes ahead and round, while both write down what they see. */
@@ -108,7 +113,7 @@ public final class FishingMpScenario implements MPScenario {
             boat.yaw = 0f;
             boat.vx = boat.vz = boat.spin = 0f;
         });
-        s.allClients("lines of " + trip + " ms", b -> b.step("set", ctx -> FishingMpClient.slow(trip, trip / 7)).waitMs(2500));
+        s.allClients("lines of " + trip + " ms", b -> b.networkDelay(trip / 2, trip / 7).waitMs(2500));
         s.client(FISHES, "writes down " + name, b -> b.step("look at who rows", FishingMpClient::lookAtOther)
                 .step("measure", ctx -> FishingMpClient.measure("b_sees_a_" + name, FishingMpClient.other(ctx), 0)));
         s.client(ROWS, "rows " + name, b -> b.step("look on", ctx -> FishingMpClient.look(ctx, new Vector3f(0f, 0f, 60f)))

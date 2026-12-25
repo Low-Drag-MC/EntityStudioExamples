@@ -33,12 +33,12 @@ public class FishingRideScenario implements UIScenario {
         FishingStagehand.board(s, 0);
         s.step("look ahead", ctx -> FishingStagehand.look(new Vector3f(0f, 0f, 60f)));
         rows(s, "calm_0");
-        s.step("a slow line", ctx -> SlowLine.set(100, 15)).waitMs(1500);
+        s.networkDelay(50, 15).waitMs(1500);
         rows(s, "calm_100");
         s.server("a storm", sc -> FishingStagehand.voyage(sc).weather = com.lowdragmc.esexamples.fishing.rules.Change.still(1f));
         s.waitMs(1500);
         rows(s, "storm_100");
-        s.step("a fast line", ctx -> SlowLine.set(0, 0)).waitMs(1500);
+        s.networkDelay(0).waitMs(1500);
         rows(s, "storm_0");
         s.screenshot("storm");
         FishingStagehand.gone(s);
@@ -52,6 +52,6 @@ public class FishingRideScenario implements UIScenario {
         s.step("back", ctx -> FishingStagehand.walks(false, true, false, false)).waitMs(1500);
         s.step("round", ctx -> FishingStagehand.walks(false, false, false, true)).waitMs(2500);
         s.step("rest", ctx -> FishingStagehand.walks(false, false, false, false)).waitMs(1000);
-        s.step("measured", ctx -> Meter.stop()).check("rides smoothly, " + name, ctx -> Meter.isSmooth(0.05f));
+        s.step("measured", ctx -> Meter.stop()).check("rides smoothly, " + name, ctx -> Meter.isSmooth(0.02f));
     }
 }

@@ -36,8 +36,7 @@ public class ColossusRideScenario implements UIScenario {
         s.server("it stands", sc -> ColossusStagehand.arena(sc).thinkWith(Drill.doing(0f, "idle")));
         s.waitMs(2000).screenshot("standing");
         ride(s, "near", 0);
-        s.step("a slow line", ctx -> SlowLine.set(100, 15));
-        s.waitMs(1000);
+        s.networkDelay(50, 15).waitMs(1000);
         ride(s, "far", 100);
         ColossusStagehand.gone(s);
     }

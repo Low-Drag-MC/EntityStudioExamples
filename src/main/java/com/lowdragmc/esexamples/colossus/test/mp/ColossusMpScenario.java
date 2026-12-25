@@ -69,17 +69,27 @@ public final class ColossusMpScenario implements MPScenario {
                 .step("ready", ColossusMpClient::ready)
                 .waitUntil("the arena", ctx -> ColossusMpClient.arena() != null && ColossusMpClient.mover(ColossusMpClient.other()) != null));
         ride(s, "fast");
-        s.allClients("a slow line for both", b -> b.step("slow", ctx -> ColossusMpClient.slow(100, 15)).waitMs(1200));
+        s.allClients("a slow line for both", b -> b.networkDelay(50, 15).waitMs(1200));
         ride(s, "slow");
         leaves(s);
         together(s);
         s.teardownAllClients("hands off", b -> b.step("off", ctx -> ColossusMpClient.letGo()));
+        s.teardownServer("take the arena away", sc -> {
+            if (place != null) {
+                place.discard();
+            }
+        });
+    }
+
+    /** It gets up from its sleep. A client that is still loading runs behind, and somebody put onto it then would miss it there. */
+    private void stands(MPScenarioBuilder s) {
+        s.server("it stands", sc -> arena().thinkWith(Drill.doing(0f, "idle")));
+        s.allClients("it stands for them too", b -> b.waitUntil("up", ctx -> ColossusMpClient.stands()));
     }
 
     /** A rides, climbs and is shaken; both measure where A is on the giant. */
     private void ride(MPScenarioBuilder s, String line) {
-        s.server("it stands", sc -> arena().thinkWith(Drill.doing(0f, "idle")));
-        s.serverSettle(30);
+        stands(s);
         s.server("A onto its shoulder blade", sc -> Drill.drop(arena(), sc.player(CLIMBER), "chest", BLADE));
         s.client(CLIMBER, "stands on it", b -> b.waitUntil("stands", ctx -> ColossusMpClient.is(ColossusMpClient.self(), Phase.STAND)));
         s.client(WATCHER, "sees A stand on it", b -> b.waitUntil("stands", ctx -> ColossusMpClient.is(ColossusMpClient.other(), Phase.STAND))
@@ -160,8 +170,7 @@ public final class ColossusMpScenario implements MPScenario {
 
     /** Both on it at once, and it goes down under them. */
     private void together(MPScenarioBuilder s) {
-        s.server("it stands", sc -> arena().thinkWith(Drill.doing(0f, "idle")));
-        s.serverSettle(30);
+        stands(s);
         s.server("both onto it", sc -> {
             Drill.drop(arena(), sc.player(CLIMBER), "chest", BLADE);
             Drill.drop(arena(), sc.player(WATCHER), "hips", new Vector3f(-0.5f, 14f, 2.3f));
