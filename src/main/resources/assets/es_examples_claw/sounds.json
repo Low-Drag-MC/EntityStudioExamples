@@ -1,0 +1,509 @@
+{
+  "coin": {
+    "subtitle": "es_examples_claw.subtitle.coin",
+    "sounds": [
+      {
+        "name": "es_examples_claw:coin1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:coin2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:coin3",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "motor": {
+    "subtitle": "es_examples_claw.subtitle.motor",
+    "sounds": [
+      {
+        "name": "es_examples_claw:motor",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "drop": {
+    "subtitle": "es_examples_claw.subtitle.drop",
+    "sounds": [
+      {
+        "name": "es_examples_claw:drop1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:drop2",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "close": {
+    "subtitle": "es_examples_claw.subtitle.close",
+    "sounds": [
+      {
+        "name": "es_examples_claw:close1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:close2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:close3",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "gripped": {
+    "subtitle": "es_examples_claw.subtitle.gripped",
+    "sounds": [
+      {
+        "name": "es_examples_claw:gripped1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:gripped2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:gripped3",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "slipped": {
+    "subtitle": "es_examples_claw.subtitle.slipped",
+    "sounds": [
+      {
+        "name": "es_examples_claw:slipped1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:slipped2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:slipped3",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "empty": {
+    "subtitle": "es_examples_claw.subtitle.empty",
+    "sounds": [
+      {
+        "name": "es_examples_claw:empty1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:empty2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:empty3",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "release": {
+    "subtitle": "es_examples_claw.subtitle.release",
+    "sounds": [
+      {
+        "name": "es_examples_claw:release1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:release2",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "won": {
+    "subtitle": "es_examples_claw.subtitle.won",
+    "sounds": [
+      {
+        "name": "es_examples_claw:won1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:won2",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "double": {
+    "subtitle": "es_examples_claw.subtitle.double",
+    "sounds": [
+      {
+        "name": "es_examples_claw:double",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "pays": {
+    "subtitle": "es_examples_claw.subtitle.pays",
+    "sounds": [
+      {
+        "name": "es_examples_claw:pays1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:pays2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:pays3",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "nudge": {
+    "subtitle": "es_examples_claw.subtitle.nudge",
+    "sounds": [
+      {
+        "name": "es_examples_claw:nudge1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:nudge2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:nudge3",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "tilt": {
+    "subtitle": "es_examples_claw.subtitle.tilt",
+    "sounds": [
+      {
+        "name": "es_examples_claw:tilt",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "happening": {
+    "subtitle": "es_examples_claw.subtitle.happening",
+    "sounds": [
+      {
+        "name": "es_examples_claw:happening",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "refill": {
+    "subtitle": "es_examples_claw.subtitle.refill",
+    "sounds": [
+      {
+        "name": "es_examples_claw:refill1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:refill2",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "big": {
+    "subtitle": "es_examples_claw.subtitle.big",
+    "sounds": [
+      {
+        "name": "es_examples_claw:big",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "beat": {
+    "subtitle": "es_examples_claw.subtitle.beat",
+    "sounds": [
+      {
+        "name": "es_examples_claw:beat",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "clap": {
+    "subtitle": "es_examples_claw.subtitle.clap",
+    "sounds": [
+      {
+        "name": "es_examples_claw:clap1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:clap2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:clap3",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:clap4",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:clap5",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "misclap": {
+    "subtitle": "es_examples_claw.subtitle.misclap",
+    "sounds": [
+      {
+        "name": "es_examples_claw:misclap1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:misclap2",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "placed": {
+    "subtitle": "es_examples_claw.subtitle.placed",
+    "sounds": [
+      {
+        "name": "es_examples_claw:placed1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:placed2",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "sold": {
+    "subtitle": "es_examples_claw.subtitle.sold",
+    "sounds": [
+      {
+        "name": "es_examples_claw:sold1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:sold2",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "full": {
+    "subtitle": "es_examples_claw.subtitle.full",
+    "sounds": [
+      {
+        "name": "es_examples_claw:full",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "broke": {
+    "subtitle": "es_examples_claw.subtitle.broke",
+    "sounds": [
+      {
+        "name": "es_examples_claw:broke",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "anew": {
+    "subtitle": "es_examples_claw.subtitle.anew",
+    "sounds": [
+      {
+        "name": "es_examples_claw:anew",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "surprise": {
+    "subtitle": "es_examples_claw.subtitle.surprise",
+    "sounds": [
+      {
+        "name": "es_examples_claw:surprise1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:surprise2",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "slurp": {
+    "subtitle": "es_examples_claw.subtitle.slurp",
+    "sounds": [
+      {
+        "name": "es_examples_claw:slurp1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:slurp2",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "squeak": {
+    "subtitle": "es_examples_claw.subtitle.squeak",
+    "sounds": [
+      {
+        "name": "es_examples_claw:squeak1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:squeak2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:squeak3",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:squeak4",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:squeak5",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:squeak6",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "throw": {
+    "subtitle": "es_examples_claw.subtitle.throw",
+    "sounds": [
+      {
+        "name": "es_examples_claw:throw1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:throw2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:throw3",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "catch": {
+    "subtitle": "es_examples_claw.subtitle.catch",
+    "sounds": [
+      {
+        "name": "es_examples_claw:catch1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:catch2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:catch3",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "land": {
+    "subtitle": "es_examples_claw.subtitle.land",
+    "sounds": [
+      {
+        "name": "es_examples_claw:land1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:land2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:land3",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:land4",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "ui": {
+    "sounds": [
+      {
+        "name": "es_examples_claw:ui1"
+      },
+      {
+        "name": "es_examples_claw:ui2"
+      }
+    ]
+  },
+  "look": {
+    "subtitle": "es_examples_claw.subtitle.look",
+    "sounds": [
+      {
+        "name": "es_examples_claw:look1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:look2",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:look3",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:look4",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "proud": {
+    "subtitle": "es_examples_claw.subtitle.proud",
+    "sounds": [
+      {
+        "name": "es_examples_claw:proud1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:proud2",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "sulk": {
+    "subtitle": "es_examples_claw.subtitle.sulk",
+    "sounds": [
+      {
+        "name": "es_examples_claw:sulk1",
+        "attenuation_distance": 16
+      },
+      {
+        "name": "es_examples_claw:sulk2",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "pot_loop": {
+    "sounds": [
+      {
+        "name": "es_examples_claw:pot_loop",
+        "stream": true
+      }
+    ]
+  },
+  "music": {
+    "sounds": [
+      {
+        "name": "es_examples_claw:music",
+        "stream": true
+      }
+    ]
+  },
+  "music_big_loop": {
+    "sounds": [
+      {
+        "name": "es_examples_claw:music_big_loop",
+        "stream": true
+      }
+    ]
+  }
+}

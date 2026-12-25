@@ -13,6 +13,7 @@ copy from.
 | [This Side Up](#this-side-up) | A shooter in first person in a crate full of living china, where shooting a sign on a wall makes that wall the floor for everybody: gravity in six directions for players, foes and loose things, three guns, five waves and a boss, china that breaks into real pieces, a room with a light and mirrors of its own, and a delivery slip at the end |
 | [The Hill That Walks](#the-hill-that-walks) | An old mountain god of stone, 25 blocks high, in a valley of its own: moss and ledges on a body that walks, shakes and strikes while players climb it, stand on it and are carried by it; a giant whose every move is worked out alike by the server and each client, a ground, grass and sky with a light of their own, and a hill that blossoms at the end |
 | [The Nursery Floor War](#the-nursery-floor-war) | A strategy game in small on the floor of a nursery, on Christmas Eve: tin soldiers against mice, against the computer, a friend or side by side; dozens of animated units and burning toy castles, drawn in a handful of calls, a room with a lamp, a moon and shadows of its own, a computer that never cheats, and an interface made like the lid of a toy box |
+| [Clutch](#clutch) | A claw machine in an arcade at night, whose claw has a face and feelings of its own: a heap of plush toys in a physics world of its own, held by nothing but friction and three motors, an interface and a camera at the levers, two players in one queue, prizes one carries, hugs, throws and puts on a shelf, and a room lit by its own neon |
 
 Each example stands alone and shares nothing with another, so one can be read, or copied out, by itself:
 
@@ -641,6 +642,86 @@ the sounds are put together from are CC0 or in the public domain, and
 and *ZCOOL KuaiLe* by the ZCOOL KuaiLe project, both under the SIL Open Font License
 ([text](src/main/resources/assets/es_examples_tabletop/font/latin_license.txt)).
 
+## Clutch
+
+It is late, it rains, and one arcade still has its lights on. In the machine under the pink sign hangs Clutch, a claw with two
+large eyes who wants nothing more than to hold somebody, and is not very good at it. Below lie the heroes of the other examples,
+sewn of plush. Put one of each kind on the shelf before the coins run out. A round takes about eight minutes.
+
+### Try it
+
+1. Go to a flat, open place, 5 blocks free to each side and in front, and put the arcade down. It looks its best at night.
+
+   ```
+   /es spawn es_examples_claw:arcade
+   ```
+2. Walk up to the machine and press **right click**.
+
+| | |
+| --- | --- |
+| **Space**, or left click | Put in a coin; let the claw down; close it early on the way; clap |
+| **W A S D**, arrows | Steer the claw, 20 seconds a try |
+| Mouse | Lean aside and look past the glass |
+| **F**, or right click | Shove the machine, the way you steer. Three quick ones and it tilts, and Clutch sulks |
+| **E**, **Esc** | Step back |
+
+What is won falls out of the flap. Right click takes it into your arms, and once more hugs it; left click throws it. Take it to the
+shelf, and with a kind that stands there already to the pig, who gives coins for it: more for what is hard to win. Two in one try pay double.
+
+Only friction holds a toy, so where you take it matters: an owl by its belly, a soldier by his chest, never by his boots. Every other try
+something is different, and the sign says what: all is wet, the claw is a magnet, the heap goes round, or a golden capsule lies
+in it. For the last place on the shelf comes the Big One. It is too heavy for Clutch alone: cheer it on, a clap to every beat.
+
+Anybody can stand beside you and watch, shove, clap along and wait for a turn. Whoever is at the levers gives them on after a try.
+
+Things to try: throw a toy to a friend; shove a toy that hangs on the edge of the chute; leave Clutch alone for a minute; look at
+the cabinets.
+
+### How it is made
+
+- The heap is a physics world of its own on the server, ten times as large as it looks, for small things are the hardest to hold. The
+  fingers are three motors of limited force, and nothing is ever tied to the claw: what is won was really held.
+- The rules, that world and Clutch's feelings are plain Java. A test plays whole rounds without a game, and the odds of each toy were
+  measured in hundreds of tries.
+- Clients are sent only what moves, about 3 KB a second while somebody plays and nothing while all is still. Whoever has the levers
+  sees their own carriage answer at once, and the server's goes the very same way a moment later.
+- A toy is one skinned mesh with a bone for each part of its body in that world. Once it is won it becomes an entity with one body, and
+  its limbs dangle on each client by themselves.
+- Clutch plays no clips. Its eyes, lids, brows and fingers are posed in code, by what it feels and what it looks at.
+- Whoever carries a toy wears a prefab that holds nothing but one animation layer: over all their own moves it bends both arms to two
+  points about the toy. Taking the prefab off frees them.
+- All light is baked, but in four parts with a channel each: the sign, the machine, the shelf and the lamps outside. A small
+  picture with one row of numbers says each frame how bright each is and in what colour, so the sign can tint the whole room; what moves
+  takes the same light out of a grid of places. A picture of how high the heap lies gives the toys their shade.
+- The words on the machine's brow are an interface in the level, set in a font of dots.
+
+### Where things are
+
+The code is in `com.lowdragmc.esexamples.claw`, the files in `assets/es_examples_claw/`.
+
+| | |
+| --- | --- |
+| `ClawExample` | What the example registers, and where it starts |
+| `ClawComponent`, `PrizeComponent`, `ClawMessages` | The arcade and who is at its levers, a prize in the level, and what server and clients tell each other |
+| `sim/` | The machine as plain Java: the crane, the toys' bodies, the heap, and the packed picture a client gets |
+| `rules/` | The round, the happenings, the cheering, and what Clutch feels |
+| `ClawRoom`, `ClawLook` | Where things stand and what they are called; what the shaders are told |
+| `client/ClawStage`, `Playback`, `Driver` | The arcade as it is shown, a moment late, and the carriage of whoever steers |
+| `client/ClawBody`, `ToyModel`, `Floppy`, `PrizeStage`, `Arms` | Clutch, the toys, their limbs, and how one holds them |
+| `client/ClawScreen`, `ClawHud`, `ClawCamera`, `Ticker` | The interface at the machine and away from it, the view, and the words that run |
+| `client/Lamps`, `Heap`, `Slate`, `Mips` | The light, the heights of the heap, and the pictures the shaders read them from |
+| `dev/` | The code that made the files: the import, the shader graphs, the effects, the prefabs; its scenarios and a film. Not in the jar |
+| `test/` | Its GameTests, and the test with a server and two clients |
+| `claw/toys.json` | Each toy's parts, weight, worth and where it is best held |
+| `tools/claw/` | The Blender scripts that model, sew and paint the toys and the arcade and bake its light, the scripts that draw the prints and the interface, and in `sound/` those that make the sounds and the music |
+
+### Credits
+
+The models, textures, effects, music and sounds are all made by those scripts. The recordings the sounds are put together from are
+CC0, and [`tools/claw/sound/SOURCES.md`](tools/claw/sound/SOURCES.md) names each. The lettering is *Righteous* by Astigmatic,
+*Bungee* by David Jonathan Ross, *ZCOOL QingKe HuangYou* by the ZCOOL project and *Fusion Pixel* by TakWolf, all under the SIL Open
+Font License (texts in [`font/`](src/main/resources/assets/es_examples_claw/font)).
+
 ## Requirements
 
 | | |
@@ -662,8 +743,8 @@ The tests:
 
 | | |
 | --- | --- |
-| `./gradlew test` | The car's model, the rules of chess, haggling and stealing, judging a song, the crate's waves, points and measures, the giant's moves and clips, and the whole war on the nursery floor, as plain Java |
-| `./gradlew runGameTestServer` | The car, its seats and the driver, the chess table, the owl's shop, the band's stage, the crate that turns over, the giant and the nursery floor, in a server |
+| `./gradlew test` | The car's model, the rules of chess, haggling and stealing, judging a song, the crate's waves, points and measures, the giant's moves and clips, the whole war on the nursery floor, and whole rounds at the claw machine, as plain Java |
+| `./gradlew runGameTestServer` | The car, its seats and the driver, the chess table, the owl's shop, the band's stage, the crate that turns over, the giant, the nursery floor and the claw machine, in a server |
 | `./gradlew runClient -PldTest=es_examples_vehicle_assets -PldTestHeadless` | Makes the car's files again, then drives the car in a client; the report and screenshots go to `build/ldlib2-uitest/` |
 | `./gradlew runClient -PldTest=es_examples_chess_assets -PldTestHeadless` | Makes the chess set's files again from the models; effects are found by the game at its next start |
 | `./gradlew runClient -PldTest=es_examples_chess_play -PldTestHeadless` | Plays chess in a client with the mouse: the menu, moves, a promotion, a mate, and a move on foot |
@@ -681,7 +762,10 @@ The tests:
 | `./gradlew runClient -PldTest=es_examples_tabletop_assets -PldTestHeadless` | Makes the nursery's files again from the models; effects are found by the game at its next start |
 | `./gradlew runClient -PldTest=es_examples_tabletop_play -PldTestHeadless` | Gathers, builds, trains, fights and wins with the mouse and the keys |
 | `./gradlew runClient -PldRecord=es_examples_tabletop_war -PldTestHeadless` | Films a battle between two computers; needs `ffmpeg` |
-| `./gradlew runMpTest -PldMpTest=group:es_examples -PldTestHeadless` | A dedicated server and two clients: the car with each backend, one driving, the other watching, then riding along; a game of chess between the two; one buying from the owl while the other steals; a show; the two in the crate as it turns; on one giant; and at one war |
+| `./gradlew runClient -PldTest=es_examples_claw_assets -PldTestHeadless` | Makes the arcade's files again from the models; effects are found by the game at its next start |
+| `./gradlew runClient -PldTest=es_examples_claw_play,es_examples_claw_slow -PldTestHeadless` | A bot plays a whole round by the keys, fills the shelf and hugs a frog; and three tries on a fast, a slow and an uneven line, to measure that nothing jumps |
+| `./gradlew runClient -PldRecord=es_examples_claw_night -PldTestHeadless` | Films a toy won and carried to the shelf, a hug, and the Big One; needs `ffmpeg` |
+| `./gradlew runMpTest -PldMpTest=group:es_examples -PldTestHeadless` | A dedicated server and two clients: the car with each backend, one driving, the other watching, then riding along; a game of chess between the two; one buying from the owl while the other steals; a show; the two in the crate as it turns; on one giant; at one war; and in one queue for a claw |
 
 ## Depending on EntityStudio in your own mod
 
