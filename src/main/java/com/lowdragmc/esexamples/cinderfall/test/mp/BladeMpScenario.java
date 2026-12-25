@@ -45,6 +45,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
@@ -237,6 +238,11 @@ public final class BladeMpScenario implements MPScenario {
     /** A taps the string through, each press in its window, at B. */
     private void string(MPScenarioBuilder s) {
         s.server("no blows yet", sc -> blows.clear());
+        // a body put down is left up to 50° behind its view, and a blow turns it from there
+        s.client(WIELDER, "A's body the way A looks", b -> b.step("straight", ctx -> {
+            Player a = BladeMpClient.self(ctx);
+            a.setYBodyRot(a.getYRot());
+        }));
         s.allClients("watch A from here", b -> b.step("watch",
                 ctx -> BladeMpClient.watch(ctx, WATCH, WIELDER_NAME, STRUCK_NAME)));
         List<String> string = Stream.of(BladeMoves.REND, BladeMoves.REVERSE, BladeMoves.WHIRL, BladeMoves.CRASH)
