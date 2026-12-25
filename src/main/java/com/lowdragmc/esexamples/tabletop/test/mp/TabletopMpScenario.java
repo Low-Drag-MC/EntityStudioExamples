@@ -133,7 +133,8 @@ public final class TabletopMpScenario implements MPScenario {
         // one of them leaves the seat: who only looks on does not begin it again, and who does then waits
         s.server("the mice's player leaves", sc -> board().act(sc.player(OTHER), BoardAct.Action.LEAVE, 0, 0, 0));
         s.client(OTHER, "looks on", b -> b.waitUntil("no seat", ctx -> TabletopMpClient.side(ctx) == null).ticks(2)
-                .checkHidden("#again").checkVisible("#other").screenshot("looks_on"));
+                .checkHidden("#again").checkVisible("#other")
+                .check("nobody waits yet", ctx -> !TabletopStagehand.isHinted(ctx, "hint.waits")).screenshot("looks_on"));
         s.client(ONE, "again, with nobody there", b -> {
             int[] frames = new int[1];
             boolean[] back = new boolean[1];

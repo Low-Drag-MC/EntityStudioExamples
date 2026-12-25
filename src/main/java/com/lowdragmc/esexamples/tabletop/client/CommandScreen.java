@@ -679,11 +679,16 @@ final class CommandScreen extends ModularUIScreen {
         return Scene.text(key + "." + side(side));
     }
 
+    /** Whether the battle to come waits for another player. After one that is over nobody waits until it is asked for again. */
+    private boolean waits() {
+        return board.isWaiting() && scene.picture().winner() == null;
+    }
+
     private Component versus() {
-        if (board.isWaiting()) {
+        if (waits()) {
             return Scene.text("says.waits");
         }
-        if (!board.isRunning() && scene.picture().winner() == null) {
+        if (board.isWaiting() || !board.isRunning() && scene.picture().winner() == null) {
             return Scene.text("title");
         }
         MutableComponent text = Component.empty().append(players(Side.TOYS))
@@ -933,7 +938,7 @@ final class CommandScreen extends ModularUIScreen {
 
     private void showHint() {
         String key = null;
-        if (board.isWaiting()) {
+        if (waits()) {
             key = "hint.waits";
         } else if (scene.mine() == null) {
             key = board.isRunning() && looksOn < TOLD ? "hint.looks_on" : null;
@@ -986,7 +991,7 @@ final class CommandScreen extends ModularUIScreen {
         UIElement body = box("menu_body");
         menuPanel.addChildren(picture("poster", "poster"), box("ribbon", label("title", Scene.text("title"))), body);
         if (goesOn) {
-            body.addChildren(label("menu_under", board.isWaiting() ? Scene.text("hint.waits") : versus()));
+            body.addChildren(label("menu_under", waits() ? Scene.text("hint.waits") : versus()));
             Button on = button("go_on", this::closeMenu);
             on.addClass("main");
             Button leaves = board.isRunning() ? button("give_up", () -> {
