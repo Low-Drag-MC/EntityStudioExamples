@@ -305,7 +305,17 @@ public final class ShopGameTest {
                         helper, "it is taken", thief.getId(), shop.stock().holder(Good.JAM)));
     }
 
+    /** What a customer wears is sent to every player near, whose mock connections take no attachments until told they do. */
+    private static void takeAttachments(GameTestHelper helper) {
+        for (ServerPlayer each : helper.getLevel().getServer().getPlayerList().getPlayers()) {
+            ChannelAttributes.getOrCreateCommonChannels(each.connection.getConnection(), ConnectionProtocol.PLAY)
+                    .add(SyncAttachmentsPayload.TYPE.id());
+        }
+    }
+
     private static ShopComponent shop(GameTestHelper helper, int number) {
+        // the tests beside this one bring players of their own at any time
+        helper.onEachTick(() -> takeAttachments(helper));
         StudioEntity house = new StudioEntity(ESEntities.STUDIO_ENTITY.get(), helper.getLevel());
         Vec3 corner = helper.absoluteVec(new Vec3(1, 0, 1));
         house.setPos(corner.x, corner.y + 60 + 80 * number, corner.z);
@@ -319,11 +329,7 @@ public final class ShopGameTest {
 
     private static ServerPlayer customer(GameTestHelper helper, ShopComponent shop, Vector3f at) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        // what a customer wears is sent to every player near, whose mock connections take no attachments until told they do
-        for (ServerPlayer each : helper.getLevel().getServer().getPlayerList().getPlayers()) {
-            ChannelAttributes.getOrCreateCommonChannels(each.connection.getConnection(), ConnectionProtocol.PLAY)
-                    .add(SyncAttachmentsPayload.TYPE.id());
-        }
+        takeAttachments(helper);
         player.setNoGravity(true);
         put(shop, player, at);
         // it gets to know them as it does everybody who asks for something
