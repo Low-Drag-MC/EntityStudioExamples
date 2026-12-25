@@ -43,7 +43,8 @@ public final class GravityStagehand {
         s.setGameMode(GameType.SURVIVAL).server("a room on the ground", sc -> {
             sc.level().setDayTime(6000);
             ServerPlayer player = sc.player();
-            Vec3 at = Vec3.atBottomCenterOf(player.blockPosition()).add(40, 0, 0);
+            // not from where the player is: another scenario may have left them high up
+            Vec3 at = Vec3.atBottomCenterOf(sc.level().getSharedSpawnPos()).add(40, 0, 0);
             Entity arena = StudioEntities.spawn(
                     sc.level(), GravityExample.ARENA, at, new Quaternionf(), StudioEntities.Options.DEFAULT, null);
             sc.check("a room", arena != null);

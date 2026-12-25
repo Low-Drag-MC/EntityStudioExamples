@@ -14,7 +14,6 @@ import java.util.List;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.tutorial.TutorialSteps;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
@@ -35,8 +34,8 @@ final class ColossusStagehand {
     static void open(ScenarioBuilder s, Vector3f at, float yaw) {
         s.setGameMode(GameType.CREATIVE).server("a day, and room", sc -> {
             sc.level().setDayTime(3000);
-            BlockPos floor = sc.player().blockPosition();
-            Vec3 middle = Vec3.atBottomCenterOf(floor);
+            // not where the player is: another scenario may have left them high up
+            Vec3 middle = Vec3.atBottomCenterOf(sc.level().getSharedSpawnPos());
             sc.put(MIDDLE, middle);
             sc.player().connection.teleport(middle.x, middle.y, middle.z + 50, 180, 0);
         });
@@ -62,7 +61,6 @@ final class ColossusStagehand {
     static void gone(ScenarioBuilder s) {
         s.teardown("hands off", ctx -> {
             Meter.stop();
-            SlowLine.set(0, 0);
             ClientKeys.clearOverrides();
             ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
         });
@@ -74,7 +72,7 @@ final class ColossusStagehand {
     }
 
     /** The one put there, or none once a scenario has taken it away itself. */
-    private static List<StudioEntity> arenas(ServerContext sc) {
+    static List<StudioEntity> arenas(ServerContext sc) {
         Vec3 at = sc.get(MIDDLE);
         return sc.level().getEntities(
                 ESEntities.STUDIO_ENTITY.get(),

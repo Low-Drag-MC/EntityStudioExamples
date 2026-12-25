@@ -61,7 +61,7 @@ public class ColossusNeighboursScenario implements UIScenario {
             ctx.mc().options.renderDistance().set(12);
         });
         s.ticks(20).server("the others", sc -> {
-            Vec3 middle = Vec3.atBottomCenterOf(sc.player().blockPosition());
+            Vec3 middle = Vec3.atBottomCenterOf(sc.level().getSharedSpawnPos());
             sc.put(MIDDLE, middle);
             sc.player().connection.teleport(middle.x, middle.y, middle.z + 40, 0, 0);
             NEIGHBOURS.forEach((prefab, at) -> sc.server().getCommands().performPrefixedCommand(

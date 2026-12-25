@@ -23,7 +23,10 @@ public final class Meter {
     @Nullable
     private static Meter running;
 
-    /** The longest way the eye went on the boat from one frame to the next, blocks, and whether the shown time ever went back. */
+    /** Faster than this, blocks a tick of the shown time, no rider's eye moves on the boat by itself. */
+    private static final float FASTEST = 0.25f;
+
+    /** The furthest the eye went from one frame to the next beyond {@link #FASTEST}, blocks, and whether the shown time ever went back. */
     private static float jolt;
     private static boolean wentBack;
 
@@ -63,7 +66,7 @@ public final class Meter {
         }
     }
 
-    /** Whether the last who was measured rode without a jolt of more than {@code most} blocks in a frame. */
+    /** Whether the last who was measured rode without a jolt of more than {@code most} blocks, however long a frame took. */
     public static boolean isSmooth(float most) {
         return jolt < most && !wentBack;
     }
@@ -85,15 +88,16 @@ public final class Meter {
         var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
         Vector3f eye = view.onBoat(boat, camera.getPosition(), partial);
         Vector3f at = view.boat(boat, partial);
+        double shown = view.shown(partial);
         if (lastEye.isFinite()) {
-            jolt = Math.max(jolt, lastEye.distance(eye));
-            wentBack |= view.shown(partial) < lastShown;
+            jolt = Math.max(jolt, lastEye.distance(eye) - FASTEST * (float) (shown - lastShown));
+            wentBack |= shown < lastShown;
         }
         lastEye.set(eye);
-        lastShown = view.shown(partial);
+        lastShown = shown;
         out.printf(
                 Locale.ROOT, "%d,%.4f,%.4f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.4f,%.4f%n",
-                System.nanoTime(), view.shown(partial), partial, on.x, on.y, on.z, eye.x, eye.y, eye.z, at.x, at.y, at.z,
+                System.nanoTime(), shown, partial, on.x, on.y, on.z, eye.x, eye.y, eye.z, at.x, at.y, at.z,
                 view.boatYaw(boat, partial), camera.getYRot(), camera.getXRot());
     }
 }

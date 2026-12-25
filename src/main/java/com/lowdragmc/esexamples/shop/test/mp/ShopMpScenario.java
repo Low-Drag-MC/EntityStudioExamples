@@ -108,6 +108,11 @@ public final class ShopMpScenario implements MPScenario {
         s.server("take the shop away", sc -> house.discard());
         s.allClients("nothing of it is left", b -> b.waitUntil("no stage", ctx -> ShopMpClient.shop() == null));
         s.teardownClient(THIEF, "as before", b -> ShopMpClient.tidy(b));
+        s.teardownServer("take the shop away", sc -> {
+            if (house != null) {
+                house.discard();
+            }
+        });
     }
 
     /** While the owl gets something high up for A, {@code thief} has a hand on the jam. */

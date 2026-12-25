@@ -19,7 +19,6 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.tutorial.TutorialSteps;
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
@@ -40,8 +39,8 @@ final class FishingStagehand {
     static void open(ScenarioBuilder s, int time) {
         s.setGameMode(GameType.CREATIVE).server("a day, and room", sc -> {
             sc.level().setDayTime(time);
-            BlockPos floor = sc.player().blockPosition();
-            Vec3 middle = Vec3.atBottomCenterOf(floor);
+            // not where the player is: another scenario may have left them high up
+            Vec3 middle = Vec3.atBottomCenterOf(sc.level().getSharedSpawnPos());
             sc.put(MIDDLE, middle);
             sc.player().connection.teleport(middle.x + 24, middle.y + 9, middle.z - 36, 38, 0);
         });
@@ -59,7 +58,6 @@ final class FishingStagehand {
     static void gone(ScenarioBuilder s) {
         s.teardown("hands off", ctx -> {
             letGo();
-            SlowLine.set(0, 0);
             ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
         });
         s.teardownServer("take the bottle away", sc -> bottle(sc).hostEntity().discard());

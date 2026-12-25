@@ -15,8 +15,8 @@ import net.neoforged.neoforge.client.ClientHooks;
 import org.joml.Vector3f;
 
 /**
- * Three ways out of the arena in the middle of something, and what one is like after each: on foot with the sword up,
- * called away from the giant's back while it shakes, and up there as the arena is taken away.
+ * Four ways out of the arena in the middle of something, and what one is like after each: on foot with the sword up,
+ * called away from the giant's back while it shakes, called out of sight, and up there as the arena is taken away.
  */
 @LDLRegisterClient(
         name = "es_examples_colossus_gone",
@@ -58,6 +58,7 @@ public class ColossusGoneScenario implements UIScenario {
         ColossusStagehand.open(s, new Vector3f(0f, 0f, 38f), 0f);
         walksOut(s);
         isCalledAway(s);
+        isCalledOutOfSight(s);
         losesTheArena(s);
         ColossusStagehand.gone(s);
     }
@@ -94,6 +95,29 @@ public class ColossusGoneScenario implements UIScenario {
         out(s, Parts.CLING);
         s.screenshot("called_away");
         s.step("let go", ctx -> ColossusStagehand.hold("key.use", false));
+    }
+
+    /** So far that the client has nothing of the place yet, and the kit is off before it has. */
+    private static void isCalledOutOfSight(ScenarioBuilder s) {
+        s.server("in once more", sc -> {
+            Vec3 middle = ColossusStagehand.arena(sc).origin();
+            sc.put(FLOOR, middle);
+            sc.player().connection.teleport(middle.x, middle.y, middle.z + 30, 180, 0);
+        });
+        s.waitUntil("the kit is on", ctx -> ColossusStagehand.mover() != null && ColossusStagehand.mover().arena() != null);
+        s.server("called out of sight", sc -> {
+            Vec3 middle = sc.get(FLOOR);
+            sc.server().getCommands().performPrefixedCommand(
+                    sc.player().createCommandSourceStack(), "tp @s " + (middle.x + 600) + " " + middle.y + " " + middle.z);
+        });
+        s.waitUntil("the kit is off", ctx -> ColossusStagehand.mover() == null);
+        s.waitUntil("there is a world round them", ctx -> ctx.mc().level.hasChunkAt(ctx.requirePlayer().blockPosition()));
+        s.screenshot("called_out_of_sight");
+        s.server("back", sc -> {
+            Vec3 middle = sc.get(FLOOR);
+            sc.player().connection.teleport(middle.x, middle.y, middle.z + 60, 180, 0);
+        });
+        s.waitUntilServer("the arena is loaded again", sc -> !ColossusStagehand.arenas(sc).isEmpty());
     }
 
     private static void losesTheArena(ScenarioBuilder s) {
