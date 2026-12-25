@@ -1,0 +1,30 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "es_examples_colossus:latin.ttf",
+      "shift": [
+        0,
+        0
+      ],
+      "size": 10.0,
+      "oversample": 16,
+      "skip": ""
+    },
+    {
+      "type": "ttf",
+      "file": "es_examples_colossus:brush.ttf",
+      "shift": [
+        0,
+        0
+      ],
+      "size": 10.5,
+      "oversample": 16,
+      "skip": ""
+    },
+    {
+      "type": "reference",
+      "id": "minecraft:default"
+    }
+  ]
+}

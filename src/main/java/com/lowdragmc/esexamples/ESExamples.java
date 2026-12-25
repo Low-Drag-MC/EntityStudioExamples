@@ -3,6 +3,7 @@ package com.lowdragmc.esexamples;
 import com.lowdragmc.esexamples.band.BandExample;
 import com.lowdragmc.esexamples.chess.ChessExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
+import com.lowdragmc.esexamples.colossus.ColossusExample;
 import com.lowdragmc.esexamples.gravity.GravityExample;
 import com.lowdragmc.esexamples.shop.ShopExample;
 import com.lowdragmc.esexamples.vehicle.VehicleExample;
@@ -29,5 +30,6 @@ public final class ESExamples {
         ShopExample.init(modBus);
         BandExample.init(modBus);
         GravityExample.init(modBus);
+        ColossusExample.init(modBus);
     }
 }
