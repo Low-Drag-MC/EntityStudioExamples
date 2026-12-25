@@ -5,6 +5,7 @@ import com.lowdragmc.esexamples.chess.ChessExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.claw.ClawExample;
 import com.lowdragmc.esexamples.colossus.ColossusExample;
+import com.lowdragmc.esexamples.fishing.FishingExample;
 import com.lowdragmc.esexamples.gravity.GravityExample;
 import com.lowdragmc.esexamples.shop.ShopExample;
 import com.lowdragmc.esexamples.tabletop.TabletopExample;
@@ -35,5 +36,6 @@ public final class ESExamples {
         ColossusExample.init(modBus);
         TabletopExample.init(modBus);
         ClawExample.init(modBus);
+        FishingExample.init(modBus);
     }
 }

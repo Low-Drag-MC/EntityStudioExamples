@@ -1,0 +1,30 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "es_examples_fishing:fell_italic.ttf",
+      "shift": [
+        0,
+        0
+      ],
+      "size": 9.5,
+      "oversample": 16,
+      "skip": ""
+    },
+    {
+      "type": "ttf",
+      "file": "es_examples_fishing:kai.ttf",
+      "shift": [
+        0,
+        0
+      ],
+      "size": 9.0,
+      "oversample": 16,
+      "skip": ""
+    },
+    {
+      "type": "reference",
+      "id": "minecraft:default"
+    }
+  ]
+}

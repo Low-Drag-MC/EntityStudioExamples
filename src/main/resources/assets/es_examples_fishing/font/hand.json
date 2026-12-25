@@ -1,0 +1,30 @@
+{
+  "providers": [
+    {
+      "type": "ttf",
+      "file": "es_examples_fishing:caveat.ttf",
+      "shift": [
+        0,
+        0
+      ],
+      "size": 10.5,
+      "oversample": 16,
+      "skip": ""
+    },
+    {
+      "type": "ttf",
+      "file": "es_examples_fishing:kai.ttf",
+      "shift": [
+        0,
+        0
+      ],
+      "size": 8.6,
+      "oversample": 16,
+      "skip": ""
+    },
+    {
+      "type": "reference",
+      "id": "minecraft:default"
+    }
+  ]
+}

@@ -1,0 +1,664 @@
+{
+  "cast": {
+    "subtitle": "es_examples_fishing.subtitle.cast",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:cast1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:cast2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:cast3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "plop": {
+    "subtitle": "es_examples_fishing.subtitle.plop",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:plop1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:plop2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:plop3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:plop4",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "nibble": {
+    "subtitle": "es_examples_fishing.subtitle.nibble",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:nibble1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:nibble2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:nibble3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:nibble4",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "bite": {
+    "subtitle": "es_examples_fishing.subtitle.bite",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:bite1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:bite2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:bite3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "scared": {
+    "subtitle": "es_examples_fishing.subtitle.scared",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:scared1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:scared2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "spat": {
+    "subtitle": "es_examples_fishing.subtitle.spat",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:spat1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:spat2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "hooked": {
+    "subtitle": "es_examples_fishing.subtitle.hooked",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:hooked1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:hooked2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:hooked3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "reel_loop": {
+    "subtitle": "es_examples_fishing.subtitle.reel_loop",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:reel_loop",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "run_loop": {
+    "subtitle": "es_examples_fishing.subtitle.run_loop",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:run_loop",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "strain_loop": {
+    "subtitle": "es_examples_fishing.subtitle.strain_loop",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:strain_loop",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "leaps": {
+    "subtitle": "es_examples_fishing.subtitle.leaps",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:leaps1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:leaps2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:leaps3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "falls": {
+    "subtitle": "es_examples_fishing.subtitle.falls",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:falls1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:falls2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:falls3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "snaps": {
+    "subtitle": "es_examples_fishing.subtitle.snaps",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:snaps1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:snaps2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "catch": {
+    "subtitle": "es_examples_fishing.subtitle.catch",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:catch1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:catch2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "new_kind": {
+    "subtitle": "es_examples_fishing.subtitle.new_kind",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:new_kind",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "record": {
+    "subtitle": "es_examples_fishing.subtitle.record",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:record",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "flops": {
+    "subtitle": "es_examples_fishing.subtitle.flops",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:flops1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:flops2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:flops3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:flops4",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:flops5",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:flops6",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "stroke": {
+    "subtitle": "es_examples_fishing.subtitle.stroke",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:stroke1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:stroke2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:stroke3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:stroke4",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:stroke5",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "bump": {
+    "subtitle": "es_examples_fishing.subtitle.bump",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:bump1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:bump2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:bump3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "splash": {
+    "subtitle": "es_examples_fishing.subtitle.splash",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:splash1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:splash2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:splash3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:splash4",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "wade": {
+    "subtitle": "es_examples_fishing.subtitle.wade",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:wade1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:wade2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:wade3",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:wade4",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "inks": {
+    "subtitle": "es_examples_fishing.subtitle.inks",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:inks1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:inks2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "weighed": {
+    "subtitle": "es_examples_fishing.subtitle.weighed",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:weighed1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:weighed2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "bought": {
+    "subtitle": "es_examples_fishing.subtitle.bought",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:bought1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:bought2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "page": {
+    "subtitle": "es_examples_fishing.subtitle.page",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:page1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:page2",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:page3",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "clicks": {
+    "sounds": [
+      {
+        "name": "es_examples_fishing:clicks1"
+      },
+      {
+        "name": "es_examples_fishing:clicks2"
+      }
+    ]
+  },
+  "lure": {
+    "subtitle": "es_examples_fishing.subtitle.lure",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:lure1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_fishing:lure2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "storm_comes": {
+    "subtitle": "es_examples_fishing.subtitle.storm_comes",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:storm_comes"
+      }
+    ]
+  },
+  "roars": {
+    "subtitle": "es_examples_fishing.subtitle.roars",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:roars1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_fishing:roars2",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_fishing:roars3",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "aims": {
+    "subtitle": "es_examples_fishing.subtitle.aims",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:aims1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_fishing:aims2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "rams": {
+    "subtitle": "es_examples_fishing.subtitle.rams",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:rams1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_fishing:rams2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "misses": {
+    "subtitle": "es_examples_fishing.subtitle.misses",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:misses1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_fishing:misses2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "dives": {
+    "subtitle": "es_examples_fishing.subtitle.dives",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:dives1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_fishing:dives2",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "breach": {
+    "subtitle": "es_examples_fishing.subtitle.breach",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:breach"
+      }
+    ]
+  },
+  "crash": {
+    "subtitle": "es_examples_fishing.subtitle.crash",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:crash"
+      }
+    ]
+  },
+  "sinks": {
+    "subtitle": "es_examples_fishing.subtitle.sinks",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:sinks"
+      }
+    ]
+  },
+  "plucked": {
+    "subtitle": "es_examples_fishing.subtitle.plucked",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:plucked"
+      }
+    ]
+  },
+  "gives": {
+    "subtitle": "es_examples_fishing.subtitle.gives",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:gives",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "dawn": {
+    "subtitle": "es_examples_fishing.subtitle.dawn",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:dawn"
+      }
+    ]
+  },
+  "broke": {
+    "subtitle": "es_examples_fishing.subtitle.broke",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:broke"
+      }
+    ]
+  },
+  "won": {
+    "subtitle": "es_examples_fishing.subtitle.won",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:won"
+      }
+    ]
+  },
+  "thunder": {
+    "subtitle": "es_examples_fishing.subtitle.thunder",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:thunder1",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_fishing:thunder2",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_fishing:thunder3",
+        "attenuation_distance": 64
+      },
+      {
+        "name": "es_examples_fishing:thunder4",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "lap_loop": {
+    "sounds": [
+      {
+        "name": "es_examples_fishing:lap_loop",
+        "stream": true
+      }
+    ]
+  },
+  "waves_loop": {
+    "sounds": [
+      {
+        "name": "es_examples_fishing:waves_loop",
+        "stream": true
+      }
+    ]
+  },
+  "rain_loop": {
+    "sounds": [
+      {
+        "name": "es_examples_fishing:rain_loop",
+        "stream": true
+      }
+    ]
+  },
+  "wind_loop": {
+    "sounds": [
+      {
+        "name": "es_examples_fishing:wind_loop",
+        "stream": true
+      }
+    ]
+  },
+  "lamp_loop": {
+    "sounds": [
+      {
+        "name": "es_examples_fishing:lamp_loop",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "light_loop": {
+    "subtitle": "es_examples_fishing.subtitle.light_loop",
+    "sounds": [
+      {
+        "name": "es_examples_fishing:light_loop",
+        "attenuation_distance": 64
+      }
+    ]
+  },
+  "music": {
+    "sounds": [
+      {
+        "name": "es_examples_fishing:music",
+        "stream": true
+      }
+    ]
+  },
+  "music_storm": {
+    "sounds": [
+      {
+        "name": "es_examples_fishing:music_storm",
+        "stream": true
+      }
+    ]
+  },
+  "music_dawn": {
+    "sounds": [
+      {
+        "name": "es_examples_fishing:music_dawn",
+        "stream": true
+      }
+    ]
+  },
+  "click": {
+    "sounds": [
+      {
+        "name": "es_examples_fishing:clicks1"
+      },
+      {
+        "name": "es_examples_fishing:clicks2"
+      }
+    ]
+  }
+}
