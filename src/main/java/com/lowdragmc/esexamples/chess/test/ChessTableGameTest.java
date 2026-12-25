@@ -202,8 +202,8 @@ public final class ChessTableGameTest {
     public static void theComputerPlaysItselfToTheEnd(GameTestHelper helper) {
         ChessTableComponent table = table(helper);
         ServerPlayer player = player(helper, table);
-        begin(table, player, ChessAct.With.NOBODY, Side.WHITE);
-        // mate in one, whoever finds it
+        // mate in one: a weaker one overlooks it now and then
+        begin(table, player, ChessAct.With.NOBODY, Side.WHITE, Level.EXPERT);
         lay(table, "7k/8/6K1/8/8/8/8/R7 b - - 0 1", "Kg8");
         helper.succeedWhen(() -> assertEq(helper, "mate", Result.Reason.CHECKMATE, table.game().result().reason()));
     }
@@ -231,7 +231,11 @@ public final class ChessTableGameTest {
     }
 
     private static void begin(ChessTableComponent table, ServerPlayer player, ChessAct.With with, Side as) {
-        table.act(player, ChessAct.Action.BEGIN, with.ordinal(), as.ordinal(), Level.BEGINNER.number());
+        begin(table, player, with, as, Level.BEGINNER);
+    }
+
+    private static void begin(ChessTableComponent table, ServerPlayer player, ChessAct.With with, Side as, Level level) {
+        table.act(player, ChessAct.Action.BEGIN, with.ordinal(), as.ordinal(), level.number());
     }
 
     private static void leave(ChessTableComponent table, ServerPlayer player) {
