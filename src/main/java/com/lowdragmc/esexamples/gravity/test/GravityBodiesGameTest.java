@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples.gravity.test;
 
 import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
+import static com.lowdragmc.esexamples.test.ExampleTests.awaitTicking;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
@@ -134,6 +135,7 @@ public final class GravityBodiesGameTest {
                 }
             }
         }
+        awaitTicking(helper, KEPT);
         spawn(helper, origin, () -> {
             ESObject root = new ESObject("room");
             float w = Room.WALL / 2;

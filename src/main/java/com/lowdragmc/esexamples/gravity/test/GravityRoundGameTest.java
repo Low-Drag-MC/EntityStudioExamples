@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples.gravity.test;
 
 import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
+import static com.lowdragmc.esexamples.test.ExampleTests.awaitTicking;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
@@ -693,6 +694,7 @@ public final class GravityRoundGameTest {
                     }
                 }
             }
+            awaitTicking(helper, KEPT);
             room = StudioEntities.spawn(level, GravityExample.ARENA, at, new Quaternionf(), StudioEntities.Options.DEFAULT, null);
             assertTrue(helper, "a room", room != null);
             arena = ESEntityRuntime.find(room, ArenaComponent.class);

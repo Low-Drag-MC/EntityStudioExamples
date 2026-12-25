@@ -72,8 +72,14 @@ public final class ExampleTests {
         ServerLevel level = helper.getLevel();
         List<ChunkPos> chunks = ChunkPos.rangeClosed(new ChunkPos(helper.absolutePos(BlockPos.ZERO)), 1).toList();
         chunks.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, true));
+        awaitTicking(helper, chunks);
+    }
+
+    /** Waits, within this very tick, until what stands in {@code forced} chunks goes on: on a busy machine that may take seconds. */
+    public static void awaitTicking(GameTestHelper helper, Collection<ChunkPos> forced) {
+        ServerLevel level = helper.getLevel();
         long until = Util.getMillis() + LOADS_WITHIN;
-        while (!chunks.stream().allMatch(chunk -> level.isPositionEntityTicking(chunk.getWorldPosition()))) {
+        while (!ticking(level, forced)) {
             assertTrue(helper, "the chunks about the test are loaded", Util.getMillis() < until);
             if (!level.getChunkSource().pollTask()) {
                 LockSupport.parkNanos(100_000);
