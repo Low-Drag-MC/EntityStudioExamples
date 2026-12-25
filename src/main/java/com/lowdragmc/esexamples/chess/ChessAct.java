@@ -28,7 +28,9 @@ public record ChessAct(int table, Action action, int a, int b, int c) implements
         RESIGN,
         /** To offer a draw, to take one, or to claim one. */
         DRAW,
-        DECLINE
+        DECLINE,
+        /** The same two once more after a game: as they sat, or, with 1, each on the other side. */
+        AGAIN
     }
 
     /** With whom a game is begun. */

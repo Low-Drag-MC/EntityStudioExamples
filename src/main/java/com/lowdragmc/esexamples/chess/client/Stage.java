@@ -38,7 +38,11 @@ public final class Stage implements ChessTableComponent.View {
 
     private final ChessTableComponent table;
     private final Level level;
+    private final PrefabInstance board;
     private final Place place;
+    /** Where the board was a tick ago. */
+    private Place rested;
+    private boolean leftBehind;
     private final TableCamera camera;
     private final Effects effects;
     private final Marks marks;
@@ -67,9 +71,10 @@ public final class Stage implements ChessTableComponent.View {
 
     Stage(ChessTableComponent table) {
         this.table = table;
-        PrefabInstance board = table.owner().root().tree();
+        board = table.owner().root().tree();
         level = table.level();
         place = Place.of(board);
+        rested = place;
         camera = new TableCamera(level, place);
         effects = new Effects(board, level, camera);
         marks = new Marks(level, place);
@@ -123,9 +128,9 @@ public final class Stage implements ChessTableComponent.View {
         return shown;
     }
 
-    /** Whether a move is being performed. */
+    /** Whether a move is being performed, and is one of the game's still: not taken back, nor of the game before. */
     boolean isMoving() {
-        return moving;
+        return moving && table.game().moves().size() > shown.size();
     }
 
     /** Whether every piece of the game stands on its square, and no other. */
@@ -362,7 +367,16 @@ public final class Stage implements ChessTableComponent.View {
     // ---- every tick and frame
 
     @Override
+    public boolean isLeftBehind() {
+        return leftBehind;
+    }
+
+    @Override
     public void tick() {
+        Place now = Place.of(board);
+        // while it is on its way there is no place to put the pieces up anew
+        leftBehind = !now.isLike(place) && now.isLike(rested);
+        rested = now;
         follow();
         hand.tick();
         Set<Marks.Mark> wanted = new HashSet<>();

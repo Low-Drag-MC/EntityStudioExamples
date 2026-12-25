@@ -40,6 +40,9 @@ public final class ChessTableGameTest {
 
     /** For a move to be played and answered. */
     private static final int LONG = 400;
+    /** Forty half-moves in which nothing is taken: from then on the computer talks about a draw. */
+    private static final String QUIET = "a3 a6 b3 b6 c3 c6 d3 d6 e3 e6 f3 f6 g3 g6 h3 h6 a4 a5 b4 b5 c4 c5 d4 d5 e4 e5 f4 f5 g4 g5 h4 h5 "
+            + "Nc3 Nc6 Nf3 Nf6 Rb1 Rb8 Rg1 Rg8";
 
     private ChessTableGameTest() {}
 
@@ -115,6 +118,61 @@ public final class ChessTableGameTest {
 
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
+    public static void theSameTwoPlayAgainAndChangeSides(GameTestHelper helper) {
+        ChessTableComponent table = table(helper);
+        ServerPlayer one = player(helper, table);
+        ServerPlayer other = player(helper, table);
+        begin(table, one, ChessAct.With.FRIEND, Side.WHITE);
+        ask(table, other, ChessAct.Action.JOIN);
+        lay(table, null, "e4");
+        int round = table.round();
+        ask(table, other, ChessAct.Action.AGAIN);
+        assertEq(helper, "not in the middle of a game", round, table.round());
+
+        ask(table, one, ChessAct.Action.RESIGN);
+        ask(table, player(helper, table), ChessAct.Action.AGAIN);
+        assertEq(helper, "not for who looked on", round, table.round());
+        ask(table, other, ChessAct.Action.AGAIN);
+        ask(table, one, ChessAct.Action.AGAIN);
+        assertEq(helper, "one more game, though both asked", round + 1, table.round());
+        assertTrue(helper, "from the beginning", table.isPlaying() && table.game().moves().isEmpty());
+        assertTrue(helper, "as they sat", table.plays(one, Side.WHITE) && table.plays(other, Side.BLACK));
+
+        ask(table, one, ChessAct.Action.RESIGN);
+        table.act(one, ChessAct.Action.AGAIN, 1, 0, 0);
+        assertTrue(helper, "the other way round", table.isPlaying() && table.plays(one, Side.BLACK) && table.plays(other, Side.WHITE));
+        leave(table, one);
+        leave(table, other);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = ChessTableComponent.THEIRS + 200)
+    @PrefixGameTestTemplate(false)
+    public static void whoLookedOnWaitsForTheBoard(GameTestHelper helper) {
+        ChessTableComponent table = table(helper);
+        ServerPlayer one = player(helper, table);
+        ServerPlayer other = player(helper, table);
+        ServerPlayer stranger = player(helper, table);
+        begin(table, one, ChessAct.With.FRIEND, Side.WHITE);
+        ask(table, other, ChessAct.Action.JOIN);
+        ask(table, one, ChessAct.Action.RESIGN);
+        begin(table, stranger, ChessAct.With.COMPUTER, Side.WHITE);
+        assertTrue(helper, "the two keep their board", table.plays(one, Side.WHITE) && table.plays(other, Side.BLACK));
+        assertTrue(helper, "and may begin on it", table.mayBegin(one) && table.mayBegin(other));
+        helper.startSequence()
+                .thenIdle(ChessTableComponent.THEIRS - 100)
+                .thenExecute(() -> assertTrue(helper, "still theirs", !table.mayBegin(stranger)))
+                .thenWaitUntil(() -> assertTrue(helper, "anybody's in the end", table.mayBegin(stranger)))
+                .thenExecute(() -> {
+                    begin(table, stranger, ChessAct.With.COMPUTER, Side.WHITE);
+                    assertTrue(helper, "the stranger plays", table.plays(stranger, Side.WHITE) && table.isPlaying());
+                    leave(table, stranger);
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
     public static void whoIsNotAtTheBoardPlaysNothing(GameTestHelper helper) {
         ChessTableComponent table = table(helper);
         ServerPlayer player = player(helper, table);
@@ -153,6 +211,35 @@ public final class ChessTableGameTest {
         ask(table, player, ChessAct.Action.TAKE_BACK);
         assertEq(helper, "its move, while the other thinks", 2, table.game().moves().size());
         assertEq(helper, "and it is on it to move", Side.WHITE, table.game().sideToMove());
+        leave(table, player);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whoPlaysBothSidesTakesBackOneMove(GameTestHelper helper) {
+        ChessTableComponent table = table(helper);
+        ServerPlayer player = player(helper, table);
+        begin(table, player, ChessAct.With.SELF, Side.WHITE);
+        lay(table, null, "e4", "e5", "Nf3");
+        ask(table, player, ChessAct.Action.TAKE_BACK);
+        assertEq(helper, "the knight's", List.of("e4", "e5"), table.game().sanMoves());
+        ask(table, player, ChessAct.Action.TAKE_BACK);
+        assertEq(helper, "and Black's", List.of("e4"), table.game().sanMoves());
+        leave(table, player);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theComputerTakesNoDrawBeforeItHasThought(GameTestHelper helper) {
+        ChessTableComponent table = table(helper);
+        ServerPlayer player = player(helper, table);
+        begin(table, player, ChessAct.With.COMPUTER, Side.WHITE);
+        // as after a load: the moves are there, what it thought of them is not
+        lay(table, null, QUIET.split(" "));
+        ask(table, player, ChessAct.Action.DRAW);
+        assertTrue(helper, "it plays on", table.isPlaying());
         leave(table, player);
         helper.succeed();
     }

@@ -1,6 +1,7 @@
 package com.lowdragmc.esexamples.chess.client;
 
 import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.esexamples.chess.ChessCourt;
 import com.lowdragmc.esexamples.chess.ChessExample;
 import com.lowdragmc.esexamples.chess.ChessTableComponent;
@@ -11,6 +12,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
@@ -33,6 +36,9 @@ public final class ChessClient {
     private static final double POINTS = 24;
     /** What one is told while looking at a board, again after so many ticks: the line over the hotbar fades. */
     private static final int AGAIN = 30;
+
+    /** Whether the using key was down a tick ago already: the game presses one that is held again and again. */
+    private static boolean held;
 
     private ChessClient() {}
 
@@ -62,7 +68,8 @@ public final class ChessClient {
             return null;
         }
         Vec3 eye = player.getEyePosition(1f);
-        Vec3 to = eye.add(player.getViewVector(1f).scale(POINTS));
+        Vec3 to = sight(player, eye);
+        // what the using key is for before the board though one sees past it: a button, a sign
         double free = mc.hitResult == null || mc.hitResult.getType() != HitResult.Type.BLOCK
                 ? Double.MAX_VALUE
                 : mc.hitResult.getLocation().distanceTo(eye);
@@ -74,21 +81,34 @@ public final class ChessClient {
             Square square = stage.hand().pointed(eye, to);
             if (square != null) {
                 Vector3f middle = ChessCourt.middle(square);
-                // a wall of blocks may stand between
                 if (from.distance(middle) - ChessCourt.SQUARE < free) {
                     return new Aim(stage, square);
                 }
-            } else if (looksAtCourt(from, stage.place().local(to).sub(from))) {
+            } else if (looksAtCourt(from, stage.place().local(to).sub(from), free)) {
                 return new Aim(stage, null);
             }
         }
         return null;
     }
 
-    /** Whether a look falls on the rim or the stair round the squares. */
-    private static boolean looksAtCourt(Vector3f from, Vector3f way) {
+    /** How far {@code player} points: to the first wall, or somebody the using key would be for. */
+    private static Vec3 sight(LocalPlayer player, Vec3 eye) {
+        // the board is an entity too
+        if (Minecraft.getInstance().hitResult instanceof EntityHitResult met
+                && ESEntityRuntime.find(met.getEntity(), ChessTableComponent.class) == null) {
+            return met.getLocation();
+        }
+        Vec3 end = eye.add(player.getViewVector(1f).scale(POINTS));
+        return player.level()
+                .clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player))
+                .getLocation();
+    }
+
+    /** Whether a look falls on the rim or the stair round the squares, with nothing nearer than {@code free}. */
+    private static boolean looksAtCourt(Vector3f from, Vector3f way, double free) {
         float t = (ChessCourt.STEP - from.y) / way.y;
-        return t > 0 && t < 1 && Math.abs(from.x + way.x * t) < ChessCourt.STAIR && Math.abs(from.z + way.z * t) < ChessCourt.STAIR;
+        return t > 0 && t < 1 && way.length() * t - ChessCourt.SQUARE < free
+                && Math.abs(from.x + way.x * t) < ChessCourt.STAIR && Math.abs(from.z + way.z * t) < ChessCourt.STAIR;
     }
 
     private static void onUse(InputEvent.InteractionKeyMappingTriggered event) {
@@ -100,8 +120,9 @@ public final class ChessClient {
             return;
         }
         event.setCanceled(true);
-        event.setSwingHand(event.getHand() == InteractionHand.MAIN_HAND);
-        if (event.getHand() != InteractionHand.MAIN_HAND) {
+        boolean presses = event.getHand() == InteractionHand.MAIN_HAND && !held;
+        event.setSwingHand(presses);
+        if (!presses) {
             return;
         }
         LocalPlayer player = Minecraft.getInstance().player;
@@ -119,6 +140,7 @@ public final class ChessClient {
 
     private static void onTick() {
         Minecraft mc = Minecraft.getInstance();
+        held = mc.options.keyUse.isDown();
         if (mc.level == null || TableScreen.isOpen() || Stage.ALL.isEmpty()) {
             return;
         }

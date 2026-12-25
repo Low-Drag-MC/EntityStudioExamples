@@ -61,6 +61,23 @@ public class ChessPlayScenario implements UIScenario {
         ChessStagehand.untilDone(s);
         s.check("and the pieces with them", ctx -> stands());
 
+        // the first move taken back, and another game begun, while the pawn is still on its way
+        click(s, "e2");
+        s.ticks(4);
+        click(s, "e4");
+        s.waitUntil("the pawn sets out", ctx -> table().game().moves().size() == 1).ticks(4);
+        s.click("#take_back").waitUntil("the move is taken back", ctx -> table().game().moves().isEmpty());
+        ChessStagehand.untilDone(s);
+        s.check("and the pawn stands where it stood", ctx -> stands());
+        click(s, "d2");
+        s.ticks(4);
+        click(s, "d4");
+        s.waitUntil("another sets out", ctx -> table().game().moves().size() == 1).ticks(4);
+        s.click("#new_game").ticks(4).click("#start");
+        s.waitUntil("another game", ctx -> table().game().moves().isEmpty() && table().isPlaying());
+        ChessStagehand.untilDone(s);
+        s.check("with every piece at its place", ctx -> stands());
+
         // a pawn at its last rank, and the choice of what it becomes
         ChessStagehand.lay(s, "a pawn before its last rank", "7k/P7/8/8/8/8/6pp/K7 b - - 0 1", "Kg7");
         ChessStagehand.untilDone(s);

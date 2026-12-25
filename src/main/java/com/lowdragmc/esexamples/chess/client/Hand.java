@@ -23,6 +23,8 @@ final class Hand {
 
     /** A piece is pointed at by this much round its middle. */
     private static final float WIDE = 0.62f;
+    /** So many ticks one waits for the answer to a move: the server says nothing to one that comes too early for it. */
+    private static final int WAITS = 30;
 
     private final Stage stage;
     private final ChessTableComponent table;
@@ -35,6 +37,7 @@ final class Hand {
     private Square promotes;
     /** Asked for and not yet answered: nothing else is asked meanwhile. */
     private int asked = -1;
+    private int waits;
 
     Hand(Stage stage) {
         this.stage = stage;
@@ -163,6 +166,7 @@ final class Hand {
     private void move(Square to, @Nullable PieceType promotion) {
         ask(ChessAct.Action.MOVE, picked.index(), to.index(), promotion == null ? -1 : promotion.ordinal());
         asked = table.game().moves().size();
+        waits = WAITS;
         stage.effects().announce("place", 0.7f);
         Statue statue = stage.at(picked);
         if (statue != null) {
@@ -199,7 +203,7 @@ final class Hand {
     // ---- every tick
 
     void tick() {
-        if (asked >= 0 && asked != table.game().moves().size()) {
+        if (asked >= 0 && (asked != table.game().moves().size() || --waits <= 0)) {
             asked = -1;
         }
         if (picked != null && !mayMove()) {

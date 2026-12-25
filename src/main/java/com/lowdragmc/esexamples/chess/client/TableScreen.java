@@ -85,6 +85,8 @@ final class TableScreen extends ModularUIScreen {
     private final Button draw = button("draw", () -> ask(ChessAct.Action.DRAW));
     private final Button resign = button("resign", this::resign);
     private final Button films = button("films", this::toggleFilms);
+    private final Button again = button("again", () -> again(false));
+    private final Button change = button("switch", () -> again(true));
 
     private boolean menuOpen;
     private boolean resultSeen;
@@ -281,9 +283,8 @@ final class TableScreen extends ModularUIScreen {
         promotion.addChild(box("panel promotion", label("menu_title", "promote"), choices));
         menu.addChild(menuPanel);
         result.addChild(box("panel result", resultTitle, resultReason, box("row",
-                button("again", () -> begin(as)),
-                button("switch", () -> begin(as == 2 ? 2 : 1 - as)),
-                button("look", () -> resultSeen = true))));
+                again, change, button("look", () -> resultSeen = true))));
+        nameFilms();
         root.addChildren(bars, hud, promotion, result, menu);
     }
 
@@ -395,6 +396,9 @@ final class TableScreen extends ModularUIScreen {
             showResult(game.result());
         }
         result.setDisplay(over);
+        // who only looked on has nothing to play again
+        again.setDisplay(mine != null);
+        change.setDisplay(mine != null);
         statusBox.setDisplay(!over);
         hintBox.setDisplay(hintBox.isDisplayed() && !over);
     }
@@ -533,7 +537,7 @@ final class TableScreen extends ModularUIScreen {
                 }
                 menuPanel.addChild(line("strength", levels.toArray(UIElement[]::new)));
             }
-            Button start = button("start", () -> begin(as));
+            Button start = button("start", this::begin);
             start.addClass("main");
             menuPanel.addChild(box("row", start, button("back", this::closeMenu)));
         } else {
@@ -561,11 +565,14 @@ final class TableScreen extends ModularUIScreen {
         }
     }
 
-    private void begin(int side) {
-        as = side;
-        int plays = side == 2 ? self().getRandom().nextInt(2) : side;
+    private void begin() {
+        int plays = as == 2 ? self().getRandom().nextInt(2) : as;
         // the menu goes as the new game comes
         stage.hand().ask(ChessAct.Action.BEGIN, with.ordinal(), plays, strength);
+    }
+
+    private void again(boolean change) {
+        stage.hand().ask(ChessAct.Action.AGAIN, change ? 1 : 0, 0, 0);
     }
 
     // ---- the buttons
@@ -595,9 +602,12 @@ final class TableScreen extends ModularUIScreen {
     }
 
     private void toggleFilms() {
-        boolean on = !stage.camera().films();
-        stage.camera().films(on);
-        films.setText(Component.translatable(KEY + (on ? "films" : "films_off")));
+        stage.camera().films(!stage.camera().films());
+        nameFilms();
+    }
+
+    private void nameFilms() {
+        films.setText(Component.translatable(KEY + (stage.camera().films() ? "films" : "films_off")));
     }
 
     private static final String LSS = """

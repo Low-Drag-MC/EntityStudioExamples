@@ -44,6 +44,9 @@ public final class ChessTableComponent extends ESComponent {
 
         void frame(float seconds);
 
+        /** Whether the board now rests elsewhere than where this was made for it. */
+        boolean isLeftBehind();
+
         /** The board is gone from here. */
         void close();
     }
@@ -55,6 +58,8 @@ public final class ChessTableComponent extends ESComponent {
     /** How far off a player may still play, and how long one may be away before the seat is another's. */
     public static final double REACH = 40;
     private static final int AWAY = 20 * 30;
+    /** How long after a game the board is still that of who played, for as long as they are there. */
+    public static final int THEIRS = 20 * 60;
     /** How far from the middle a player is brought to stand, before the throne and behind the stair. */
     private static final float STANDS = 11.7f;
     /** What the computer lets pass after a performance, before it moves. */
@@ -79,17 +84,23 @@ public final class ChessTableComponent extends ESComponent {
     private int offer = -1;
     /** Counts the games: another one is a new set of pieces, not moves taken back. */
     private int round;
+    /** Whether the last game is over for so long that anybody may begin another. */
+    private boolean open;
 
     @Nullable
     private transient View view;
+    /** Client: whether the server has said how the game stands. A board that has only just come does not know it yet. */
+    private transient boolean told;
     /** The game time from which on a move may be made. */
     private transient long readyAt;
     @Nullable
     private transient Thinking thinking;
-    /** How well the computer thought of its own last move. */
-    private transient int lastScore;
+    /** How well the computer thought of its own last move. After a load that is not known, and it agrees to no draw. */
+    private transient int lastScore = Integer.MAX_VALUE;
     private transient int whiteAway;
     private transient int blackAway;
+    /** For how many ticks the game has been over. */
+    private transient int over;
 
     /** The computer at work on the position after {@code moves} of {@code round}. */
     private static final class Thinking {
@@ -119,7 +130,13 @@ public final class ChessTableComponent extends ESComponent {
                 .utf("white", kept, t -> t.white.save(), (t, v) -> t.white = Seat.load(v))
                 .utf("black", kept, t -> t.black.save(), (t, v) -> t.black = Seat.load(v))
                 .varInt("strength", kept, t -> t.strength, (t, v) -> t.strength = Math.clamp(v, 1, Level.values().length))
-                .varInt("offer", ESStateField.NET, t -> t.offer, (t, v) -> t.offer = v);
+                .varInt("offer", ESStateField.NET, t -> t.offer, (t, v) -> t.offer = v)
+                .bool("open", ESStateField.NET, t -> t.open, (t, v) -> t.open = v);
+    }
+
+    @Override
+    protected void onStateReceived(long frame) {
+        told = true;
     }
 
     private static Game loaded(String save) {
@@ -186,10 +203,10 @@ public final class ChessTableComponent extends ESComponent {
         return offer < 0 || offer > 1 ? null : Side.values()[offer];
     }
 
-    /** Whether {@code player} may begin another game here: nobody else is in the middle of one. */
+    /** Whether {@code player} may begin another game here: nobody else is in the middle of one, or has just played one. */
     public boolean mayBegin(Player player) {
         boolean others = white.isPlayer() && !white.has(player) || black.isPlayer() && !black.has(player);
-        return !others || game.isOver() || game.moves().isEmpty() && sideOf(player) != null;
+        return !others || (sideOf(player) != null ? game.isOver() || game.moves().isEmpty() : game.isOver() && open);
     }
 
     /** Whether {@code player} may take the empty one of the two seats. */
@@ -238,12 +255,22 @@ public final class ChessTableComponent extends ESComponent {
                     changed();
                 }
             }
+            case AGAIN -> {
+                if (side != null && game.isOver()) {
+                    again(a == 1);
+                }
+            }
         }
     }
 
     /** Moves are taken back by who plays alone: from a friend one would have to ask for it. */
     public boolean mayTakeBack() {
-        return againstComputer() || white.isPlayer() && white.equals(black);
+        return againstComputer() || playsItself();
+    }
+
+    /** Whether one player plays both sides. */
+    private boolean playsItself() {
+        return white.isPlayer() && white.equals(black);
     }
 
     private void begin(ServerPlayer player, int with, int as, int number) {
@@ -262,10 +289,30 @@ public final class ChessTableComponent extends ESComponent {
         white = as == Side.BLACK.ordinal() ? other : self;
         black = as == Side.BLACK.ordinal() ? self : other;
         strength = Math.clamp(number, 1, Level.values().length);
+        anew();
+        bring(player, as == Side.BLACK.ordinal() ? Side.BLACK : Side.WHITE);
+    }
+
+    /** Another game for who sits here now; one who has left meanwhile leaves the seat to a friend. */
+    private void again(boolean change) {
+        if (change) {
+            Seat seat = white;
+            white = black;
+            black = seat;
+        }
+        anew();
+        for (Side side : Side.values()) {
+            // who plays both sides may stay where they are
+            if (!playsItself() && present(seat(side)) instanceof ServerPlayer player && player.isAlive()) {
+                bring(player, side);
+            }
+        }
+    }
+
+    private void anew() {
         game = new Game();
         offer = -1;
         round++;
-        bring(player, as == Side.BLACK.ordinal() ? Side.BLACK : Side.WHITE);
         changed();
         if (isPlaying()) {
             readyIn(Staging.ENTRANCE);
@@ -364,11 +411,11 @@ public final class ChessTableComponent extends ESComponent {
         changed();
     }
 
-    /** Takes back until it is {@code side}'s turn again, at least one move. */
+    /** Takes back until it is {@code side}'s turn again, at least one move; and only that of who plays both sides. */
     private void takeBack(Side side) {
         do {
             game.undo();
-        } while (game.sideToMove() != side && !game.moves().isEmpty());
+        } while (!playsItself() && game.sideToMove() != side && !game.moves().isEmpty());
         offer = -1;
         readyIn(0.8f);
         changed();
@@ -400,7 +447,12 @@ public final class ChessTableComponent extends ESComponent {
             return;
         }
         if (level().isClientSide()) {
-            if (view == null && views != null) {
+            if (view != null && view.isLeftBehind()) {
+                view.close();
+                view = null;
+            }
+            // made sooner, it would take the first word of a game in progress for the beginning of one, or for its end
+            if (view == null && told && views != null) {
                 view = views.apply(this);
             }
             if (view != null) {
@@ -423,6 +475,11 @@ public final class ChessTableComponent extends ESComponent {
             blackAway = 0;
             changed();
         }
+        over = game.isOver() ? over + 1 : 0;
+        if (open != (over > THEIRS)) {
+            open = !open;
+            markStateDirty();
+        }
     }
 
     /** Nobody is left to play here. */
@@ -433,11 +490,14 @@ public final class ChessTableComponent extends ESComponent {
     }
 
     private int away(Seat seat, int ticks) {
-        if (!seat.isPlayer()) {
-            return 0;
-        }
-        Player player = level().getPlayerByUUID(seat.player());
-        return player != null && hostEntity().distanceToSqr(player) < REACH * REACH ? 0 : ticks + 1;
+        return !seat.isPlayer() || present(seat) != null ? 0 : ticks + 1;
+    }
+
+    /** Who has {@code seat}, if it is a player and they are at the board. */
+    @Nullable
+    private Player present(Seat seat) {
+        Player player = seat.isPlayer() ? level().getPlayerByUUID(seat.player()) : null;
+        return player != null && hostEntity().distanceToSqr(player) < REACH * REACH ? player : null;
     }
 
     private void think() {

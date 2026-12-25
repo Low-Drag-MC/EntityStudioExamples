@@ -22,7 +22,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Two players at one board of a dedicated server. A begins and waits, B sits down across; they play, neither may move for
- * the other, both see every move performed and the pieces stand alike, and they agree on a draw.
+ * the other, both see every move performed and the pieces stand alike, and they agree on a draw. B goes away and finds the
+ * game as it ended, and they play again with sides changed.
  */
 @LDLRegister(
         name = "es_examples_mp_chess",
@@ -93,6 +94,18 @@ public final class ChessMpScenario implements MPScenario {
                 .step("ask", ctx -> ChessMpClient.ask(ChessAct.Action.DRAW, 0, 0, 0)));
         s.allClients("a draw for both", b -> b.waitUntil(
                 "agreed", ctx -> ChessMpClient.table().game().result().reason() == Result.Reason.AGREEMENT));
+
+        s.server("Black goes out of sight", sc -> sc.player(BLACK).teleportTo(sc.server().overworld(), X + 400, Y + 1, Z, 90f, 20f));
+        s.client(BLACK, "the board is gone", b -> b.timeoutMs(20_000).waitUntil("no stage", ctx -> ChessMpClient.table() == null));
+        s.server("and comes back", sc -> sc.player(BLACK).teleportTo(sc.server().overworld(), X + 14, Y + 1, Z, 90f, 20f));
+        s.client(BLACK, "the board is there again", b -> b.timeoutMs(20_000).waitUntil("a stage", ctx -> ChessMpClient.table() != null)
+                .ticks(10)
+                .check("as it was, with nothing begun or ended anew", ctx -> ChessMpClient.shows(5)));
+
+        s.client(WHITE, "play again, sides changed", b -> b.step("ask", ctx -> ChessMpClient.ask(ChessAct.Action.AGAIN, 1, 0, 0)));
+        s.allClients("the pieces come out of the board once more", b -> shown(b, 0));
+        s.server("each has the other's side", sc -> sc.check(
+                "changed", table().plays(sc.player(WHITE), Side.BLACK) && table().plays(sc.player(BLACK), Side.WHITE)));
         s.server("take the board away", sc -> board.discard());
         s.allClients("nothing of it is left", b -> b.waitUntil("no stage", ctx -> ChessMpClient.table() == null));
     }
