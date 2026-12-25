@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples.vehicle.client;
 
 import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
 import com.lowdragmc.entitystudio.client.runtime.LeavingWorldEvent;
+import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.camera.ViewOffset;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -73,8 +74,6 @@ public final class RideView {
     private static final float SKIN = 0.12f;
 
     private static final float GROUND = 0.05f;
-    /** From the eyes of who sits in it down to where its windows begin. */
-    private static final float SILL = 0.2f;
 
     private static final CameraShake LIGHTS = CameraShake.builder()
             .duration(0.45f)
@@ -102,7 +101,10 @@ public final class RideView {
     private static float seconds;
     private static Vec3 going = Vec3.ZERO;
 
-    /** What it rides in, by what is drawn of it, and the box that is in. */
+    /** What it rides in, what is drawn of it, and the box that is in. */
+    @Nullable
+    private static Entity ridden;
+
     @Nullable
     private static ESObject body;
 
@@ -152,6 +154,11 @@ public final class RideView {
 
     /** One frame of the ride, the nitro at {@code level}, 0 to 1. */
     public static void ride(RideViewComponent view, Entity car, float level, boolean lit, float delta) {
+        if (left > 0f && left < 1f) {
+            // in again while the view came back from the ride before: on from what was left of that
+            open *= left;
+            left = 1f;
+        }
         open += (level - open) * (1f - (float) Math.exp(-delta * (level > open ? OPENS : CLOSES)));
         if (level == 0f && open < 0.004f) {
             open = 0f;
@@ -171,6 +178,7 @@ public final class RideView {
                 * Mth.clamp(speed / MOVES, 0f, 1f);
         ESObject drawn = view.owner() == null ? null : view.owner().root();
         if (drawn != body || box == null) {
+            ridden = car;
             body = drawn;
             box = BodyBox.of(car);
         }
@@ -210,6 +218,7 @@ public final class RideView {
         blur = 0f;
         seconds = 0f;
         going = Vec3.ZERO;
+        ridden = null;
         body = null;
         box = null;
         told = false;
@@ -218,7 +227,9 @@ public final class RideView {
 
     /** The screen effect, asked of Photon each frame, for the camera of that frame. */
     private static void drawnOut(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY || blur * left <= 0.01f) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY
+                || blur * left <= 0.01f
+                || event.getCamera() != Minecraft.getInstance().gameRenderer.getMainCamera()) {
             return;
         }
         Vector3f way = event.getCamera().rotation().conjugate(new Quaternionf())
@@ -238,7 +249,7 @@ public final class RideView {
         Map<String, Object> values = new HashMap<>();
         values.put(STRENGTH, strength);
         values.put(FOCUS, focus);
-        if (body != null && box != null) {
+        if (ridden != null && body != null && box != null) {
             Matrix4f toBox = toBox(event);
             for (int row = 0; row < 4; row++) {
                 values.put(CAR.get(row), toBox.getRow(row, new Vector4f()));
@@ -249,9 +260,9 @@ public final class RideView {
 
     /** From clip space to the car's box, whose sides are at -1 and 1. */
     private static Matrix4f toBox(RenderLevelStageEvent event) {
-        Vec3 eye = event.getCamera().getPosition();
         // a car with a player in it runs on while the game's ticks are frozen, and is drawn so
         float partialTicks = event.getPartialTick().getGameTimeDeltaPartialTick(true);
+        Vec3 eye = event.getCamera().getPosition().subtract(MoverVisualOffset.of(ridden, partialTicks));
         Matrix4f fromCar = body.levelMatrix(new Matrix4f(), partialTicks, eye.x, eye.y, eye.z);
         Vector3f min = new Vector3f(box.min()).sub(SKIN, 0f, SKIN);
         Vector3f max = new Vector3f(box.max()).add(SKIN, SKIN, SKIN);
@@ -260,7 +271,7 @@ public final class RideView {
             // there the glass is in the depth as well: from within, all that is seen through it would count as the car
             Vector3f within = new Matrix4f(fromCar).invert().transformPosition(new Vector3f());
             if (new AABB(new Vec3(min), new Vec3(max)).contains(new Vec3(within))) {
-                max.y = within.y - SILL;
+                max.y = box.waist() + SKIN;
             }
         }
         Vector3f half = new Vector3f(max).sub(min).mul(0.5f);

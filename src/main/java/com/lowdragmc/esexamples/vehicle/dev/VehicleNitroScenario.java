@@ -45,6 +45,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -74,7 +75,8 @@ public class VehicleNitroScenario implements UIScenario {
     private static final String FOV_BEFORE = "nitro.fov_before";
     private static final String SPEED_BEFORE = "nitro.speed_before";
     /** How much there is to see in the walls and in the car, standing. */
-    private static final String SHARP = "nitro.sharp";
+    private static final String WALL_BEFORE = "nitro.wall_before";
+    private static final String VIEW = "nitro.view";
 
     /** The wall on the right of a car going +Z: its near face, blocks from the middle of the road. */
     private static final int WALL = 7;
@@ -141,11 +143,18 @@ public class VehicleNitroScenario implements UIScenario {
         atTheWheel(s, 0, 0);
         s.check("a full bottle on the dashboard, nothing burning", ctx -> {
             ctx.put(FOV_BEFORE, fov);
-            ctx.put(SHARP, new double[] {detail(0f, 0.12f), detail(0.44f, 0.56f)});
             return Math.abs(bar(ctx) - 1f) < 0.02f && !burning(ctx, "exhaust_left") && !burning(ctx, "exhaust_right");
         });
         s.step("the nitro alone", ctx -> ClientKeys.hold(NITRO, 1f));
         s.ticks(10).check("lights nothing standing still", ctx -> car(ctx).getNitroBoost() == 0f);
+        // on its way from beside the car to behind it, the view shows something else every frame
+        s.timeoutMs(5_000).waitUntil("the view at rest behind the car", ctx -> {
+            Vec3 before = ctx.get(VIEW);
+            Vec3 now = ctx.mc().gameRenderer.getMainCamera().getPosition();
+            ctx.put(VIEW, now);
+            return before != null && before.distanceTo(now) < 1e-3;
+        });
+        s.step("how much there is to see of the wall", ctx -> ctx.put(WALL_BEFORE, wall()));
         s.step("and with the accelerator", ctx -> ClientKeys.hold(FORWARD, 1f));
         s.timeoutMs(4_000).waitUntil("both exhausts burn at full height", ctx ->
                 burning(ctx, "exhaust_left") && burning(ctx, "exhaust_right") && car(ctx).getNitroBoost() > 0.99f);
@@ -158,12 +167,11 @@ public class VehicleNitroScenario implements UIScenario {
             ctx.log("field of view " + fov + ", before " + ctx.<Double>get(FOV_BEFORE));
             return fov > ctx.<Double>get(FOV_BEFORE) + 8;
         });
-        s.check("the walls going by are drawn out, the car is not", ctx -> {
-            double[] before = ctx.get(SHARP);
-            double walls = detail(0f, 0.12f) / before[0];
-            double body = detail(0.44f, 0.56f) / before[1];
-            ctx.log("of the detail before it, the walls have " + walls + ", the car " + body);
-            return walls < 0.5 && body > 0.75;
+        s.check("the wall going by is drawn out, the car is not", ctx -> {
+            double wall = wall();
+            double plate = plate();
+            ctx.log("of the wall " + wall + ", before " + ctx.<Double>get(WALL_BEFORE) + "; the plate " + plate);
+            return wall < 0.4 * ctx.<Double>get(WALL_BEFORE) && plate > 100;
         });
         s.check("the bar goes down with the bottle", ctx -> {
             float charge = car(ctx).getNitroCharge();
@@ -335,22 +343,44 @@ public class VehicleNitroScenario implements UIScenario {
     }
 
     /**
-     * How much there is to see in a strip of the screen a little under its middle, {@code from} and {@code to} shares of
-     * its width: the mean step of brightness from a pixel to the one beside it.
+     * How much there is to see of the wall at the right edge of the screen: the mean step of brightness from a square of
+     * 8 pixels to the one beside it. By squares, as the blur leaves a grain too fine to be seen.
      */
-    private static double detail(float from, float to) {
+    private static double wall() {
         try (var frame = FrameCapture.grab()) {
+            int left = Math.round(frame.getWidth() * 0.88f);
             int top = Math.round(frame.getHeight() * 0.46f);
-            int bottom = Math.round(frame.getHeight() * 0.66f);
-            int left = Math.round(frame.getWidth() * from);
-            int right = Math.round(frame.getWidth() * to) - 1;
+            int columns = (frame.getWidth() - left) / 8;
+            int rows = Math.round(frame.getHeight() * 0.2f) / 8;
             double sum = 0;
-            for (int y = top; y < bottom; y++) {
-                for (int x = left; x < right; x++) {
-                    sum += Math.abs(brightness(frame.getPixelRGBA(x + 1, y)) - brightness(frame.getPixelRGBA(x, y)));
+            for (int row = 0; row < rows; row++) {
+                double last = 0;
+                for (int column = 0; column < columns; column++) {
+                    double mean = 0;
+                    for (int pixel = 0; pixel < 64; pixel++) {
+                        mean += brightness(frame.getPixelRGBA(
+                                left + column * 8 + pixel % 8, top + row * 8 + pixel / 8)) / 64;
+                    }
+                    sum += column == 0 ? 0 : Math.abs(mean - last);
+                    last = mean;
                 }
             }
-            return sum / ((double) (bottom - top) * (right - left));
+            return sum / (rows * (columns - 1));
+        }
+    }
+
+    /** The sharpest step of brightness on the car's number plate, white letters on black. */
+    private static double plate() {
+        try (var frame = FrameCapture.grab()) {
+            double sharpest = 0;
+            int right = Math.round(frame.getWidth() * 0.53f);
+            for (int y = Math.round(frame.getHeight() * 0.5f); y < frame.getHeight() * 0.68f; y++) {
+                for (int x = Math.round(frame.getWidth() * 0.47f); x < right; x++) {
+                    sharpest = Math.max(sharpest, Math.abs(
+                            brightness(frame.getPixelRGBA(x + 1, y)) - brightness(frame.getPixelRGBA(x, y))));
+                }
+            }
+            return sharpest;
         }
     }
 

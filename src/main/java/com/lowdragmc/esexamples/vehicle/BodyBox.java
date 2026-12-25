@@ -11,8 +11,9 @@ import org.joml.Vector3f;
  * The box a car's rigid body is in, in the model's frame (front -Z).
  *
  * @param middle how high the middle of the largest of its shapes is
+ * @param waist how high the top of that one is, over which a car has its windows
  */
-public record BodyBox(Vector3f min, Vector3f max, float middle) {
+public record BodyBox(Vector3f min, Vector3f max, float middle, float waist) {
 
     /** Null while the car has no body. */
     @Nullable
@@ -26,6 +27,7 @@ public record BodyBox(Vector3f min, Vector3f max, float middle) {
         Vector3f min = new Vector3f(Float.POSITIVE_INFINITY);
         Vector3f max = new Vector3f(Float.NEGATIVE_INFINITY);
         float middle = 0;
+        float waist = 0;
         float largest = 0;
         for (RigidBodyComponent.PlacedShape placed : body.shapes()) {
             Vector3f half = halfExtents(placed.shape());
@@ -36,9 +38,10 @@ public record BodyBox(Vector3f min, Vector3f max, float middle) {
             if (volume > largest) {
                 largest = volume;
                 middle = at.y;
+                waist = at.y + half.y;
             }
         }
-        return new BodyBox(min, max, middle);
+        return new BodyBox(min, max, middle, waist);
     }
 
     private static Vector3f halfExtents(EsShape shape) {
