@@ -49,12 +49,14 @@ import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyType;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -63,6 +65,8 @@ import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -232,6 +236,74 @@ public final class SportsCarGameTest {
             }
             assertTrue(helper, "it rolls on level, its roll over a second " + java.util.Arrays.toString(rolls),
                     most - least < 0.02f);
+            VehicleGameTest.finish(helper);
+        });
+    }
+
+    /** Steered into a wall beside it, the car runs along it on its wheels: it does not drive up it. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_along_wall", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aWallBesideItIsNotClimbed(GameTestHelper helper) {
+        runsAlongAWall(helper, CAR, SportsCarGameTest::blocks);
+    }
+
+    /** {@link #aWallBesideItIsNotClimbed}, the rigid body driven by the physics. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_physics_along_wall", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aWallBesideThePhysicsCarIsNotClimbed(GameTestHelper helper) {
+        runsAlongAWall(helper, PHYSICS_CAR, SportsCarGameTest::blocks);
+    }
+
+    /** {@link #aWallBesideItIsNotClimbed}, stairs with their backs to the car: the lower half of each has a wall on it. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_along_stairs", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theBacksOfStairsAreNotClimbed(GameTestHelper helper) {
+        runsAlongAWall(helper, CAR, (level, at) -> level.setBlock(at, Blocks.STONE_STAIRS.defaultBlockState()
+                .setValue(StairBlock.FACING, Direction.EAST)));
+    }
+
+    /** {@link #aWallBesideItIsNotClimbed}, on slabs: there is no room for a wheel between the two. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_along_slabs", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aWallOverASlabIsNotClimbed(GameTestHelper helper) {
+        runsAlongAWall(helper, CAR, (level, at) -> {
+            level.setBlock(at, Blocks.STONE_SLAB);
+            level.setBlock(at.above(), Blocks.STONE);
+            level.setBlock(at.above(2), Blocks.STONE);
+        });
+    }
+
+    private static void blocks(GameTestHelper helper, BlockPos at) {
+        for (int y = 0; y < 3; y++) {
+            helper.setBlock(at.above(y), Blocks.STONE);
+        }
+    }
+
+    /** @param wall puts up the wall at a block of the ground beside the car, once for each along its way */
+    static void runsAlongAWall(GameTestHelper helper, ResourceLocation prefab,
+            BiConsumer<GameTestHelper, BlockPos> wall) {
+        StudioEntity car = sportsCar(helper, 0f, prefab);
+        VehicleMovementComponent mover = VehicleGameTest.mover(car);
+        // on its right, less than a block off its side
+        for (int z = -4; z <= 24; z++) {
+            wall.accept(helper, new BlockPos(START.getX() - 3, GROUND, z));
+        }
+        double ground = helper.absoluteVec(new Vec3(0, GROUND, 0)).y;
+        float[] most = new float[2];
+        helper.onEachTick(() -> {
+            most[0] = Math.max(most[0], Math.abs(MovementUtils.wrapDegrees(mover.state().roll)));
+            most[1] = Math.max(most[1], (float) (car.getY() - ground));
+        });
+        helper.runAfterDelay(5, () -> {
+            drivenByHand(car).setThrottleInput(1f);
+            input(car).setSteeringInput(0.4f);
+        });
+        helper.runAfterDelay(25, () -> input(car).setSteeringInput(0.1f));
+        helper.runAfterDelay(47, () -> {
+            double face = helper.absoluteVec(new Vec3(START.getX() - 2, 0, 0)).x;
+            assertTrue(helper, "it came up against the wall: " + (car.getX() - face), car.getX() - face < 2.4);
+            assertTrue(helper, "level all along, rolled " + most[0] + " at most", most[0] < 5f);
+            assertTrue(helper, "and on the ground, " + most[1] + " above it at most", most[1] < 0.1f);
             VehicleGameTest.finish(helper);
         });
     }

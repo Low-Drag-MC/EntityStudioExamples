@@ -21,6 +21,7 @@ import com.lowdragmc.esexamples.vehicle.sim.VehicleTransmissionSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleWheelsSettings;
 import com.lowdragmc.esexamples.vehicle.sim.SweepMath;
 import com.lowdragmc.esexamples.vehicle.sim.WheelHit;
+import com.lowdragmc.esexamples.vehicle.sim.WheelProbe;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.mc.entity.EntityCollisions;
 import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
@@ -92,8 +93,8 @@ public final class VehicleRuntime {
         }
 
         @Override
-        public boolean probeBodies(Vector3dc start, Vector3dc end, double radius, SweepMath.Hit out) {
-            return VehicleRuntime.this.probeBodies(start, end, radius, out);
+        public boolean probeBodies(Vector3dc start, Vector3dc end, double radius, double sides, SweepMath.Hit out) {
+            return VehicleRuntime.this.probeBodies(start, end, radius, sides, out);
         }
     };
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -105,6 +106,7 @@ public final class VehicleRuntime {
     private final CastHits bodyHits = new CastHits();
     private final Vector3f hitNormal = new Vector3f();
     private final Vector3d hitPoint = new Vector3d();
+    private final Vector3d probeWay = new Vector3d();
     private static final Quaternionfc UNTURNED = new Quaternionf();
 
     // ---- the car as its settings stand
@@ -368,9 +370,9 @@ public final class VehicleRuntime {
     /**
      * The nearest rigid body a wheel's probe meets, besides the car's own: a ball of {@code radius} cast from
      * {@code start} to {@code end}, or a ray. What the probe starts in or touches is not met, as a block it starts in
-     * is not.
+     * is not, nor the side of one met before the probe has gone {@code sides}.
      */
-    private boolean probeBodies(Vector3dc start, Vector3dc end, double radius, SweepMath.Hit out) {
+    private boolean probeBodies(Vector3dc start, Vector3dc end, double radius, double sides, SweepMath.Hit out) {
         Level level = this.level;
         Entity entity = this.entity;
         LevelPhysics physics = level == null ? null : LevelPhysics.existing(level);
@@ -390,6 +392,7 @@ public final class VehicleRuntime {
                             UNTURNED, tx, ty, tz, EntityCollisions.FILTER, bodyHits)
                     : world.castRay(start.x(), start.y(), start.z(), tx, ty, tz, EntityCollisions.FILTER, bodyHits);
             long own = EntityShapes.tagOf(entity);
+            Vector3d along = probeWay.set(end).sub(start).normalize();
             int best = -1;
             for (int i = 0; i < count; i++) {
                 Body body = bodyHits.body(i);
@@ -399,6 +402,11 @@ public final class VehicleRuntime {
                         || body.tag() == own
                         || body.ignoredTag() == own
                         || !wheelsMeetMovingBodies && RigidWalls.movedByThePhysics(body)) {
+                    continue;
+                }
+                bodyHits.normal(i, hitNormal);
+                if (hitNormal.y < WheelProbe.SLOPE * hitNormal.length()
+                        && bodyHits.point(i, hitPoint).sub(start).dot(along) < sides) {
                     continue;
                 }
                 if (best < 0 || bodyHits.fraction(i) < bodyHits.fraction(best)) {

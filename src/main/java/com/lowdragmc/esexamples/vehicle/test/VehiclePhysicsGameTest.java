@@ -566,6 +566,20 @@ public final class VehiclePhysicsGameTest {
         standsOnARigidBody(helper, car(helper, mover -> {}));
     }
 
+    /** The sports car run along a wall of static bodies, one on another: it is not driven up, as one of blocks is not. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_along_bodies", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aWallOfBodiesIsNotClimbed(GameTestHelper helper) {
+        if (noPhysics(helper)) {
+            return;
+        }
+        SportsCarGameTest.runsAlongAWall(helper, SportsCarGameTest.CAR, (level, at) -> {
+            for (int y = 0; y < 3; y++) {
+                crate(level, level.absoluteVec(at.above(y).getCenter()), 0.5f, BodyType.STATIC);
+            }
+        });
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
 
     /**

@@ -18,11 +18,12 @@ public interface BlockBoxes {
     /**
      * The first of whatever else is solid (a rigid body) that a wheel's probe meets, besides the boxes: a ball of
      * {@code radius} swept from {@code start} to {@code end}, or a ray when it is 0. What the probe starts inside is not
-     * met, as with the boxes. Its surface is ordinary ground to the tyre. None by default.
+     * met, as with the boxes, nor is a face steeper than {@link WheelProbe#SLOPE} met before the probe has gone
+     * {@code sides}, which is a wall. Its surface is ordinary ground to the tyre. None by default.
      *
      * @return whether one was met, into {@code out}
      */
-    default boolean probeBodies(Vector3dc start, Vector3dc end, double radius, SweepMath.Hit out) {
+    default boolean probeBodies(Vector3dc start, Vector3dc end, double radius, double sides, SweepMath.Hit out) {
         return false;
     }
 

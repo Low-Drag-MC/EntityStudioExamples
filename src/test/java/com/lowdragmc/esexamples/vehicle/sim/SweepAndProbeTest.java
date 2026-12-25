@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.function.DoubleFunction;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
@@ -192,6 +193,63 @@ class SweepAndProbeTest {
             assertEquals(0, hit.impactPoint.y, 1e-9, shape.name());
             assertEquals(0.42, hit.distance, 1e-6, shape.name());
         }
+    }
+
+    /**
+     * However near a big wheel runs along a wall, its tyre in it or only just, the wall's edge is no step to climb:
+     * the probe starts above that edge, and meets it where the tyre is not far enough in to start in the wall.
+     */
+    @Test
+    void aWallAlongsideIsNoStep() {
+        runsAlong("a block", face -> new double[][] {{face, 0, -1, face + 1, 1, 1}});
+    }
+
+    /** Nor is the lower half of a stair with its back to the wheel. */
+    @Test
+    void aStairsBackAlongsideIsNoStep() {
+        runsAlong("a stair's back", face -> new double[][] {
+            {face, 0, -1, face + 1, 0.5, 1}, {face, 0.5, -1, face + 0.5, 1, 1}});
+    }
+
+    /** Nor a slab with too little room over it for the wheel. */
+    @Test
+    void aSlabUnderAWallIsNoStep() {
+        runsAlong("a slab under a block", face -> new double[][] {
+            {face, 0, -1, face + 1, 0.5, 1}, {face, 1, -1, face + 1, 2, 1}});
+    }
+
+    private static void runsAlong(String wall, DoubleFunction<double[][]> at) {
+        WheelSetup wheel = wheel(SweepShape.SPHERECAST);
+        wheel.wheelRadius = 0.6f;
+        for (double face = 0.01; face < 0.6; face += 0.005) {
+            for (double sunk = 0; sunk < 0.05; sunk += 0.01) {
+                WheelHit hit = new WheelHit();
+                WheelProbe.probe(wheel, bodyAt(0.78 - sunk), 0, 0.5, TestCars.floorWith(1, at.apply(face)), hit);
+                assertTrue(hit.blockingHit);
+                assertEquals(0, hit.impactPoint.y, 1e-9, wall + " at " + face + ", the tyre " + sunk + " in the ground");
+            }
+        }
+    }
+
+    /** A block with another on it is no step either, low enough though its top is to a wheel on a kerb beside it. */
+    @Test
+    void aBlockUnderAnotherIsNoStep() {
+        for (double face = 0.01; face < 0.32; face += 0.005) {
+            staysOnTheKerb(SweepShape.SPHERECAST, face);
+        }
+        staysOnTheKerb(SweepShape.RAYCAST, -0.1);
+    }
+
+    private static void staysOnTheKerb(SweepShape shape, double face) {
+        WheelHit hit = new WheelHit();
+        BlockBoxes world = TestCars.floorWith(1,
+                new double[] {-1, 0, -1, 0.5, 0.6, 1},
+                new double[] {face, 0, -1, face + 1, 1, 1},
+                new double[] {face, 1, -1, face + 1, 2, 1},
+                new double[] {face, 2, -1, face + 1, 3, 1});
+        WheelProbe.probe(wheel(shape), bodyAt(1.1), 0, 0.5, world, hit);
+        assertTrue(hit.blockingHit);
+        assertEquals(0.6, hit.impactPoint.y, 1e-9, shape + ", the wall at " + face);
     }
 
     @Test
