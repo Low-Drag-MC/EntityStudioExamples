@@ -3,6 +3,7 @@ package com.lowdragmc.esexamples.tabletop.test.mp;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.esexamples.tabletop.BoardAct;
 import com.lowdragmc.esexamples.tabletop.BoardComponent;
 import com.lowdragmc.esexamples.tabletop.TabletopExample;
 import com.lowdragmc.esexamples.tabletop.dev.TabletopStagehand;
@@ -111,6 +112,52 @@ public final class TabletopMpScenario implements MPScenario {
         });
         s.allClients("over for both", b -> b.waitUntil("the result", ctx -> TabletopMpClient.picture().winner() == Side.TOYS).waitMs(1500)
                 .screenshot("over"));
+
+        // who joined chose nothing: once more is the same battle all the same, with both in their seats
+        s.client(OTHER, "once more", b -> {
+            b.waitMs(1500);
+            TabletopStagehand.press(b, "#again");
+        });
+        s.client(ONE, "still the toys", b -> b.waitUntil("another battle", ctx -> TabletopMpClient.board().isRunning()
+                && TabletopMpClient.picture().winner() == null && TabletopMpClient.side(ctx) == Side.TOYS));
+        s.client(OTHER, "still the mice", b -> b.waitUntil("another battle", ctx -> TabletopMpClient.board().isRunning()
+                && TabletopMpClient.picture().winner() == null && TabletopMpClient.side(ctx) == Side.MICE));
+        s.allClients("nobody cheers any more", b -> b.waitMs(1500).screenshot("again"));
+        s.client(OTHER, "give up again", b -> {
+            TabletopStagehand.press(b, "#menu");
+            b.awaitElement("#give_up");
+            TabletopStagehand.press(b, "#give_up");
+        });
+        s.allClients("over once more", b -> b.waitUntil("the result", ctx -> TabletopMpClient.picture().winner() == Side.TOYS).waitMs(2500));
+
+        // one of them leaves the seat: who only looks on does not begin it again, and who does then waits
+        s.server("the mice's player leaves", sc -> board().act(sc.player(OTHER), BoardAct.Action.LEAVE, 0, 0, 0));
+        s.client(OTHER, "looks on", b -> b.waitUntil("no seat", ctx -> TabletopMpClient.side(ctx) == null).ticks(2)
+                .checkHidden("#again").checkVisible("#other").screenshot("looks_on"));
+        s.client(ONE, "again, with nobody there", b -> {
+            int[] frames = new int[1];
+            boolean[] back = new boolean[1];
+            TabletopStagehand.press(b, "#again");
+            b.waitUntil("the result goes", ctx -> !TabletopStagehand.isShown(ctx, ".result_shade"));
+            b.waitUntil("a while", ctx -> {
+                back[0] |= TabletopStagehand.isShown(ctx, ".result_shade");
+                return ++frames[0] > 40;
+            });
+            b.check("and does not come back", ctx -> !back[0]);
+            b.check("it waits", ctx -> TabletopMpClient.board().isWaiting() && TabletopStagehand.isSetOut());
+            b.check("and says so", ctx -> TabletopStagehand.isHinted(ctx, "hint.waits")).screenshot("waits");
+        });
+        s.client(OTHER, "sits down again", b -> {
+            b.waitUntil("the last battle is gone here as well", ctx -> TabletopStagehand.isSetOut()).ticks(3);
+            TabletopStagehand.press(b, "#menu");
+            b.awaitElement("#join");
+            TabletopStagehand.press(b, "#join");
+            b.waitUntil("seated", ctx -> TabletopMpClient.side(ctx) == Side.MICE && TabletopMpClient.board().isRunning()).waitMs(1000);
+            TabletopStagehand.press(b, "#menu");
+            b.awaitElement("#give_up");
+            TabletopStagehand.press(b, "#give_up");
+        });
+        s.allClients("over for the third time", b -> b.waitUntil("the result", ctx -> TabletopMpClient.picture().winner() == Side.TOYS).waitMs(2500));
 
         // one army between them
         s.client(ONE, "a battle for two against the mice", b -> {

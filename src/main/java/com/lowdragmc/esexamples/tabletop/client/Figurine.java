@@ -172,6 +172,10 @@ final class Figurine {
         cheers = true;
     }
 
+    boolean cheers() {
+        return cheers;
+    }
+
     void fall() {
         if (fallen < 0f) {
             fallen = 0f;

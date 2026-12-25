@@ -137,6 +137,10 @@ public final class World {
             if (building.life <= 0) {
                 continue;
             }
+            if (!building.stands && isTrodden(building)) {
+                raze(building);
+                continue;
+            }
             labour.goOn(building);
             if (building.finished) {
                 train(building);
@@ -210,6 +214,32 @@ public final class World {
         building.built = 2 * building.type.buildTicks;
         building.finished = true;
         tell(Event.Kind.BUILT, building.side, building.id, building.type.ordinal(), building.x, building.z);
+    }
+
+    /** Whether an enemy walks over what is only laid out: one that fights, or was sent to it. */
+    private boolean isTrodden(Building building) {
+        int count = crowd.near(building.x, building.z, building.half() * 1.42f + 0.2f);
+        for (int i = 0; i < count; i++) {
+            Unit unit = crowd.found[i];
+            if (unit.side() != building.side && unit.life > 0 && (unit.type.role.fights() || unit.goalId == building.id)
+                    && building.gap(unit.x, unit.z) < unit.type.radius) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Pulls a building down. What was paid for what is not done yet is paid back. */
+    void raze(Building building) {
+        Purse purse = purse(building.side);
+        if (!building.finished) {
+            purse.pay(-building.type.buttons, -building.type.matches);
+        }
+        for (UnitType type : building.queue) {
+            purse.pay(-type.buttons, -type.matches);
+        }
+        remove(building);
+        tell(Event.Kind.RAZED, building.side, building.id, building.type.ordinal(), building.x, building.z);
     }
 
     /** Takes a building away: the workers on it find something else to do. */
@@ -362,11 +392,21 @@ public final class World {
                 tell(Event.Kind.RAZED, building.side, building.id, building.type.ordinal(), building.x, building.z);
             }
         }
-        for (Side side : Side.values()) {
-            if (winner == null && !has(side, BuildingType.KEEP)) {
-                winner = side.other();
-            }
+        boolean toys = has(Side.TOYS, BuildingType.KEEP);
+        boolean mice = has(Side.MICE, BuildingType.KEEP);
+        if (!toys || !mice) {
+            // both in the same step: whoever has more left
+            winner = toys || !mice && left(Side.TOYS) >= left(Side.MICE) ? Side.TOYS : Side.MICE;
         }
+    }
+
+    /** What all of a side can still take. */
+    private int left(Side side) {
+        int left = 0;
+        for (Thing thing : things.values()) {
+            left += thing.side() == side ? thing.life : 0;
+        }
+        return left;
     }
 
     private void countBeds() {

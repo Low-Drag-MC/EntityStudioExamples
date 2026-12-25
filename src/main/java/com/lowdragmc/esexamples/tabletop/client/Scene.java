@@ -237,6 +237,11 @@ public final class Scene implements BoardComponent.View {
         return figurines.values();
     }
 
+    /** How many cheer now. */
+    public long cheering() {
+        return figurines.values().stream().filter(Figurine::cheers).count();
+    }
+
     /** The side this client's player commands, or null. */
     @Nullable
     Side mine() {
@@ -292,8 +297,24 @@ public final class Scene implements BoardComponent.View {
 
     // ---- what it is told
 
+    /** Lets go of the battle that was shown: in the next one its numbers mean others. */
+    private void sweep() {
+        figurines.values().forEach(Figurine::remove);
+        figurines.clear();
+        structures.values().forEach(Structure::remove);
+        structures.clear();
+        ended = false;
+        fell = null;
+        alarm = null;
+        notices.clear();
+        owned.clear();
+        night.clean();
+        baton.clear();
+    }
+
     /** The floor as a battle begins. */
     private void setOut() {
+        sweep();
         picture = new Picture();
         picture.tell(new World(FloorPlan.LAYOUT, 0), List.of());
         told = false;
@@ -302,25 +323,19 @@ public final class Scene implements BoardComponent.View {
 
     @Override
     public void hear(BoardNews news) {
-        silent = 0;
         boolean begins = false;
         if (news.whole()) {
             picture = new Picture();
             told = true;
             if (news.round() != round) {
                 round = news.round();
-                ended = false;
-                fell = null;
-                alarm = null;
-                notices.clear();
-                owned.clear();
-                night.clean();
-                baton.clear();
+                sweep();
                 begins = crane.isOpen();
             }
         } else if (!told || news.round() != round) {
             return;
         }
+        silent = 0;
         List<Event> events = picture.hear(news.bytes());
         events.forEach(this::before);
         show(news.whole());
@@ -334,6 +349,8 @@ public final class Scene implements BoardComponent.View {
         if (picture.winner() != null && !ended) {
             ended = true;
             over = 0;
+            // a keep that fell before is not what ended it
+            fell = gaveUp() ? null : fell;
             figurines.values().stream().filter(one -> one.side() == picture.winner()).forEach(Figurine::cheer);
             if (crane.isOpen()) {
                 effects.announce(picture.winner() == seenFrom() ? Cue.WON : Cue.LOST);
@@ -342,6 +359,12 @@ public final class Scene implements BoardComponent.View {
                 }
             }
         }
+    }
+
+    /** Whether who has lost still had a keep that would have let them go on. */
+    boolean gaveUp() {
+        return picture.winner() != null && picture.houses().stream().anyMatch(
+                house -> house.side() != picture.winner() && house.type() == BuildingType.KEEP && house.isFinished());
     }
 
     /** The first of a side's keeps, or null. */
@@ -587,7 +610,7 @@ public final class Scene implements BoardComponent.View {
 
     /** Whether everything there was to see of the end has been seen. */
     boolean isShown() {
-        return ended && over > (fell == null ? 40 : 95);
+        return ended && board.round() == round && over > (fell == null ? 40 : 95);
     }
 
     /** First what fell is looked at, then who stands. */
@@ -621,9 +644,10 @@ public final class Scene implements BoardComponent.View {
             silent = 0;
             ask(BoardAct.Action.LOOK, 0, 0, 0);
         }
-        if (told && !board.isRunning() && board.seats().isEmpty() && !ended) {
-            // they left in the middle of it
-            baton.clear();
+        // a battle's first news may be here before the board says that it runs
+        boolean left = board.round() == round && board.seats().isEmpty() && !ended;
+        if (told && !board.isRunning() && (left || board.round() > round)) {
+            // they left in the middle of it, or somebody waits for the next one
             setOut();
         }
     }

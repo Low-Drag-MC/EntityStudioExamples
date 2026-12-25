@@ -218,8 +218,14 @@ final class Orders {
 
     private Refusal attack(Side side, List<Unit> troop, int target) {
         Thing thing = world.thing(target);
-        if (thing == null || thing.side() != side.other() || thing instanceof Building building && !building.stands) {
+        if (thing == null || thing.side() != side.other()) {
             return Refusal.NONSENSE;
+        }
+        if (thing instanceof Building building && !building.stands) {
+            // nothing to strike at yet: who walks over an outline wipes it out
+            Refusal refusal = lead(troop, building.x, building.z, Unit.Task.ADVANCE);
+            troop.forEach(unit -> unit.goalId = target);
+            return refusal;
         }
         for (Unit unit : troop) {
             unit.task = Unit.Task.ATTACK;
@@ -349,14 +355,7 @@ final class Orders {
         if (building == null) {
             return Refusal.NONSENSE;
         }
-        if (!building.finished) {
-            world.purse(side).pay(-building.type.buttons, -building.type.matches);
-        }
-        for (UnitType type : building.queue) {
-            world.purse(side).pay(-type.buttons, -type.matches);
-        }
-        world.remove(building);
-        world.tell(Event.Kind.RAZED, side, building.id, building.type.ordinal(), building.x, building.z);
+        world.raze(building);
         return null;
     }
 }

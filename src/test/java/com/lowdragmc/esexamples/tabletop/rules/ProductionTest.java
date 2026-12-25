@@ -109,6 +109,18 @@ class ProductionTest {
     }
 
     @Test
+    void whenBothKeepsFallAtOnceWhoeverHasMoreLeftWins() {
+        for (Side side : Side.values()) {
+            World world = Floor.empty();
+            Floor.built(world, side, BuildingType.SUPPLY, 30, 22);
+            world.buildings.getFirst().life = 0;
+            world.buildings.get(1).life = 0;
+            world.step();
+            assertEquals(side, world.winner());
+        }
+    }
+
+    @Test
     void aSecondKeepKeepsASideInTheGame() {
         World world = Floor.empty();
         Building second = Floor.built(world, Side.MICE, BuildingType.KEEP, 46, 36);

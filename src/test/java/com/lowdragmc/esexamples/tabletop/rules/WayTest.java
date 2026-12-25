@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples.tabletop.rules;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
@@ -100,6 +101,32 @@ class WayTest {
             for (int i = 0; i < before.length; i++) {
                 assertEquals(before[i], after[i], 0.02f, "does not stand still");
             }
+        }
+    }
+
+    /** A hero is a little wider than a cell: where the way goes round a corner it once stood still for ever. */
+    @ParameterizedTest
+    @EnumSource(UnitType.class)
+    void everybodyGetsEverywhereAlone(UnitType type) {
+        World world = Floor.empty();
+        Unit unit = world.put(type, 3f, 5f);
+        Dice dice = new Dice(7);
+        for (int i = 0; i < 150; i++) {
+            float fromX = unit.x();
+            float fromZ = unit.z();
+            int cell;
+            do {
+                cell = dice.below(world.ground.size());
+            } while (!world.ground.isOpen(cell % world.ground.wide, cell / world.ground.wide, true));
+            float x = world.ground.middleX(cell);
+            float z = world.ground.middleZ(cell);
+            world.give(type.side, new Order.Move(List.of(unit.id()), x, z));
+            for (int step = 0; step < 90 * World.STEPS && unit.task != Unit.Task.IDLE; step++) {
+                // the other side's keep shoots at who comes by
+                unit.life = type.life;
+                world.step();
+            }
+            assertTrue(Floor.apart(unit, x, z) < 0.65, type + " from " + fromX + " " + fromZ + " to " + x + " " + z + " stands at " + unit.x() + " " + unit.z());
         }
     }
 

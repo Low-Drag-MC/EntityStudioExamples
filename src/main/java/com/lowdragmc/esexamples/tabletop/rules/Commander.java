@@ -608,7 +608,9 @@ public final class Commander {
         }
         // a purse full of beds goes whatever it finds
         boolean dares = !level.minds || full || mine > theirs * 1.05f;
-        if (!attacks && dares && since > level.waveEach && (here >= size || full || since > level.waveEach * 2 && here >= Math.clamp(size / 2f, 3f, 8f))) {
+        boolean waited = since > level.waveEach * 2;
+        // those who are still out after so long do not get any further by themselves: the next go after them
+        if (dares && (waited || !attacks && since > level.waveEach) && (here >= size || full || waited && here >= Math.clamp(size / 2f, 3f, 8f))) {
             home.removeIf(u -> Math.hypot(u.x - rallyX, u.z - rallyZ) >= 2.6);
             home.addAll(away);
             squad.clear();
@@ -616,6 +618,9 @@ public final class Commander {
             waves++;
             size = Math.min(world.now > LATE * World.STEPS ? World.MOST_BEDS : level.most, size + level.grows + dice.below(3) - 1);
             lastWave = world.now;
+            if (attacks) {
+                home.addAll(out);
+            }
             attacks = true;
             press(keep, home, rallyX, rallyZ);
             return;

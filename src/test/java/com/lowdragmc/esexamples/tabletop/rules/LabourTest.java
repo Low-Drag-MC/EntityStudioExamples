@@ -141,6 +141,40 @@ class LabourTest {
         assertTrue(world.plan().isFree(22, 36));
     }
 
+    /** Or a few outlines round the other's keep would leave no room to build there, and nobody could take them away. */
+    @Test
+    void anEnemyWhoWalksOverAnOutlineWipesItOut() {
+        World world = Floor.empty();
+        Floor.rich(world, Side.TOYS);
+        int buttons = world.purse(Side.TOYS).buttons();
+        int matches = world.purse(Side.TOYS).matches();
+        List<Integer> robots = Floor.troop(world, UnitType.ROBOT, 1, 1f, 11f);
+        assertNull(world.give(Side.TOYS, new Order.Build(robots, BuildingType.SUPPLY, 24, 12)));
+        world.give(Side.TOYS, new Order.Stop(robots));
+        Building outline = world.buildings.getLast();
+
+        world.put(UnitType.ROBOT, outline.x(), outline.z());
+        int gatherer = world.put(UnitType.GATHERER, outline.x() + 1.5f, outline.z()).id();
+        world.give(Side.MICE, new Order.Move(List.of(gatherer), outline.x() - 1.5f, outline.z()));
+        Floor.run(world, 6);
+        assertNotNull(world.thing(outline.id()), "neither one's own nor a worker who only passes");
+
+        assertNull(world.give(Side.MICE, new Order.Attack(List.of(gatherer), outline.id())));
+        List<Event> events = Floor.run(world, 6);
+        assertNull(world.thing(outline.id()), "a worker who is sent to it does");
+        assertTrue(events.stream().anyMatch(e -> e.kind() == Event.Kind.RAZED && e.id() == outline.id()));
+        assertEquals(buttons, world.purse(Side.TOYS).buttons(), "what was paid is paid back");
+        assertEquals(matches, world.purse(Side.TOYS).matches());
+        assertTrue(world.plan().isFree(25, 13), "and there is room again");
+
+        world.give(Side.TOYS, new Order.Build(robots, BuildingType.SUPPLY, 24, 12));
+        world.give(Side.TOYS, new Order.Stop(robots));
+        Unit blade = world.put(UnitType.of(Side.MICE, Role.FIGHTER), outline.x() + 1.5f, outline.z());
+        world.give(Side.MICE, new Order.Move(List.of(blade.id()), outline.x() - 1.5f, outline.z()));
+        Floor.run(world, 6);
+        assertEquals(2, world.buildings.size(), "and so does whoever fights, on the way");
+    }
+
     @Test
     void whatIsDamagedIsMended() {
         World world = Floor.empty();

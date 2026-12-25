@@ -119,7 +119,11 @@ final class Structure {
     }
 
     void fall() {
-        if (falling < 0f) {
+        if (ghost) {
+            // chalk is only wiped away
+            falling = FALLS;
+            effects.play(Cue.LAID, place.at(x, z, 0.1f));
+        } else if (falling < 0f) {
             falling = 0f;
             effects.play(Cue.CRUMBLE, place.at(x, z, 0.3f));
             night.scorch(x, z, type.cells * Ground.CELL * 1.1f, 0.62f);

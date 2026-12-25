@@ -59,10 +59,30 @@ class CommanderTest {
         long mice = won(results, Side.MICE);
         System.out.printf("%-6s toys %d, mice %d, nobody %d; minutes: shortest %.1f, a tenth below %.1f, middle %.1f, a tenth above %.1f, longest %.1f%n",
                 level, toys, mice, results.size() - toys - mice, minutes[0], minutes[5], minutes[25], minutes[45], minutes[49]);
-        assertTrue(toys + mice >= 48, "battles that do not end");
+        assertEquals(results.size(), toys + mice, "every battle ends");
+        assertTrue(minutes[49] < 25, "longest " + minutes[49]);
         assertTrue(toys >= 15 && mice >= 15, toys + " to " + mice);
         assertTrue(minutes[25] >= 8 && minutes[25] <= 12, "middle " + minutes[25]);
         assertTrue(minutes[5] >= 6.5, "over too soon");
+    }
+
+    /** A wave that neither wins nor falls: once those at home stayed there for ever, however many they were. */
+    @ParameterizedTest
+    @EnumSource(value = Level.class, names = "EASY", mode = EnumSource.Mode.EXCLUDE)
+    void whoGetsNoFurtherIsJoinedByTheOthers(Level level) {
+        World world = new World(Layout.NURSERY, 1);
+        Commander toys = new Commander(world, Side.TOYS, level, 1);
+        Building fort = world.buildings.get(1);
+        while (world.now() < 12 * 60 * World.STEPS) {
+            fort.life = fort.type.life;
+            world.units.forEach(unit -> unit.life = unit.type.life);
+            world.step();
+            toys.think();
+            world.takeEvents();
+        }
+        List<Unit> troop = world.units.stream().filter(unit -> unit.type.role.fights()).toList();
+        long there = troop.stream().filter(unit -> fort.gap(unit.x, unit.z) < 3).count();
+        assertTrue(troop.size() > 20 && there > troop.size() * 0.8, there + " of " + troop.size() + " are at the fort");
     }
 
     @Test

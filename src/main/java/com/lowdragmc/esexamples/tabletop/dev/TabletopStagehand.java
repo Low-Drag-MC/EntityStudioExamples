@@ -8,8 +8,10 @@ import com.lowdragmc.esexamples.tabletop.BoardAct;
 import com.lowdragmc.esexamples.tabletop.BoardComponent;
 import com.lowdragmc.esexamples.tabletop.FloorPlan;
 import com.lowdragmc.esexamples.tabletop.Mode;
+import com.lowdragmc.esexamples.tabletop.TabletopExample;
 import com.lowdragmc.esexamples.tabletop.client.Scene;
 import com.lowdragmc.esexamples.tabletop.rules.Level;
+import com.lowdragmc.esexamples.tabletop.rules.Picture;
 import com.lowdragmc.esexamples.tabletop.rules.Side;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
@@ -17,6 +19,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import java.util.List;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.GameType;
@@ -98,6 +101,22 @@ public final class TabletopStagehand {
             ctx.input().mouseDown(at[0], at[1], 0);
         });
         s.ticks(1).step("let go of " + button, ctx -> ctx.input().mouseUp(at[0], at[1], 0));
+    }
+
+    /** Whether a part of the interface is there to be seen. */
+    public static boolean isShown(TestContext ctx, String what) {
+        return ctx.exists(what) && ctx.el(what).isVisible();
+    }
+
+    /** Whether the line at the bottom says {@code key}, and nothing is over it. */
+    public static boolean isHinted(TestContext ctx, String key) {
+        return isShown(ctx, ".hint_box") && ctx.el(".hint").text().equals(I18n.get(TabletopExample.NS + "." + key));
+    }
+
+    /** Whether the floor is as every battle begins: the first ten, two keeps, and no time gone by. */
+    public static boolean isSetOut() {
+        Picture picture = scene().picture();
+        return picture.now() == 0 && picture.winner() == null && picture.figures().size() == 10 && picture.houses().size() == 2;
     }
 
     static void begin(ScenarioBuilder s, Mode mode, Side side, Level level) {

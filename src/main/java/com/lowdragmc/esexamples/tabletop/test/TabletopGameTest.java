@@ -169,6 +169,63 @@ public final class TabletopGameTest {
         }).thenSucceed();
     }
 
+    /** From a battle that goes on, or one that is over and whose other player left: what was there is gone for clients as well. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whoWaitsForAnEnemyLetsGoOfTheBattleBefore(GameTestHelper helper) {
+        BoardComponent board = board(helper);
+        ServerPlayer one = player(helper, board);
+        ServerPlayer other = player(helper, board);
+        begin(board, one, Mode.ALONE, Side.TOYS, Level.EASY);
+        int alone = board.round();
+        begin(board, one, Mode.DUEL, Side.MICE, Level.EASY);
+        assertTrue(helper, "it waits", board.isWaiting() && !board.isRunning() && board.world() == null);
+        int waits = board.round();
+        assertTrue(helper, "and has another number", waits > alone);
+        ask(board, other, BoardAct.Action.JOIN);
+        assertTrue(helper, "as the battle has", board.isRunning() && board.round() > waits);
+
+        int duel = board.round();
+        board.world().giveUp(Side.TOYS);
+        helper.startSequence().thenExecuteAfter(2, () -> {
+            assertTrue(helper, "over", !board.isRunning());
+            ask(board, other, BoardAct.Action.LEAVE);
+            begin(board, one, board.mode(), Side.MICE, board.strength());
+            assertTrue(helper, "again with nobody there: it waits", board.isWaiting() && board.world() == null && board.round() > duel);
+        }).thenSucceed();
+    }
+
+    /** What no client of ours does: thousands of orders in a tick, for which everybody at the board would pay. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void ofThousandsOfOrdersInATickOnlyTheFirstCount(GameTestHelper helper) {
+        BoardComponent board = board(helper);
+        ServerPlayer one = player(helper, board);
+        ServerPlayer other = player(helper, board);
+        begin(board, one, Mode.DUEL, Side.TOYS, Level.EASY);
+        ask(board, other, BoardAct.Action.JOIN);
+        World world = board.world();
+        List<Integer> robots = units(world, Side.TOYS);
+        for (int i = 0; i < 3000; i++) {
+            int last = world.buildings().size();
+            board.order(one, board.round(), new Order.Build(robots, BuildingType.SUPPLY, 21, 35));
+            if (world.buildings().size() > last) {
+                board.order(one, board.round(), new Order.Raze(world.buildings().getLast().id()));
+            }
+        }
+        int events = world.takeEvents().size();
+        assertTrue(helper, "a few are heard: " + events, events > 0 && events < 50);
+        Order train = new Order.Train(keep(world, Side.TOYS).id(), UnitType.ROBOT);
+        board.order(one, board.round(), train);
+        assertEq(helper, "no more in this tick", List.of(), keep(world, Side.TOYS).queue());
+        board.order(other, board.round(), new Order.Train(keep(world, Side.MICE).id(), UnitType.GATHERER));
+        assertEq(helper, "but from the other player", List.of(UnitType.GATHERER), keep(world, Side.MICE).queue());
+        helper.startSequence().thenExecuteAfter(2, () -> {
+            board.order(one, board.round(), train);
+            assertEq(helper, "and again in the next", List.of(UnitType.ROBOT), keep(world, Side.TOYS).queue());
+        }).thenSucceed();
+    }
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void ofWhoIsGoneForLongTheComputerTakesTheSide(GameTestHelper helper) {

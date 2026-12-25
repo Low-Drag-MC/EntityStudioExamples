@@ -124,6 +124,10 @@ final class Motion {
             return;
         }
         boolean big = unit.type.isBig();
+        if (!big) {
+            // the field leads from cell to cell: who is a little wider than one is kept off the walls as they walk
+            radius = Math.min(radius, Ground.CELL / 2);
+        }
         if (field == null) {
             int goal = ground.nearestOpen(x, z, big, part(unit));
             if (goal < 0) {

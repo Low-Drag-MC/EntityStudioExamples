@@ -57,6 +57,8 @@ public final class BoardComponent extends ESComponent {
     private static final double SEES = 64;
     /** How long a player may be gone before the computer takes over their side. */
     private static final int AWAY = 20 * 30;
+    /** What one player may ask for in a tick: more than any hand is quick enough for. */
+    private static final int ASKS = 20;
 
     private int round;
     private int mode;
@@ -70,6 +72,8 @@ public final class BoardComponent extends ESComponent {
     private transient Battle battle;
     private final transient Set<UUID> viewers = new HashSet<>();
     private final transient Map<UUID, Integer> away = new HashMap<>();
+    /** What each player has asked for in this tick. */
+    private final transient Map<UUID, Integer> asked = new HashMap<>();
     /** Steps the battle makes in a tick: another number than one only for tests, and so are the next two. */
     private transient int haste = 1;
     @Nullable
@@ -95,7 +99,7 @@ public final class BoardComponent extends ESComponent {
 
     // ---- what is so, on both sides
 
-    /** Counts the battles. */
+    /** Counts the battles, and the times somebody sat down to wait for one. */
     public int round() {
         return round;
     }
@@ -161,9 +165,14 @@ public final class BoardComponent extends ESComponent {
         return host != null && host.level() == player.level() && host.distanceToSqr(player) <= within * within;
     }
 
+    /** Counts what {@code player} asks for: a changed client could send thousands in a tick, and the battle is everybody's. */
+    private boolean isTooMuch(ServerPlayer player) {
+        return asked.merge(player.getUUID(), 1, Integer::sum) > ASKS;
+    }
+
     /** Does what {@code player} asks for, if they may. The numbers' meaning is the action's: see {@link BoardAct}. */
     public void act(ServerPlayer player, BoardAct.Action action, int a, int b, int c) {
-        if (!isNear(player, action == BoardAct.Action.LOOK ? SEES : REACH)) {
+        if (!isNear(player, action == BoardAct.Action.LOOK ? SEES : REACH) || isTooMuch(player)) {
             return;
         }
         switch (action) {
@@ -218,6 +227,9 @@ public final class BoardComponent extends ESComponent {
         // a second pair of hands may come later; an enemy has to be there
         if (with != Mode.DUEL || freeSide() == null) {
             start();
+        } else {
+            // the battle before is gone: clients let go of it by this
+            round++;
         }
         markStateDirty();
     }
@@ -259,7 +271,7 @@ public final class BoardComponent extends ESComponent {
     @Nullable
     public Refusal order(ServerPlayer player, int round, Order order) {
         Side side = sideOf(player);
-        if (battle == null || side == null || round != this.round || !isNear(player, REACH)) {
+        if (battle == null || side == null || round != this.round || !isNear(player, REACH) || isTooMuch(player)) {
             return null;
         }
         return battle.give(side, order);
@@ -309,6 +321,7 @@ public final class BoardComponent extends ESComponent {
             }
             return;
         }
+        asked.clear();
         for (Seat seat : seats) {
             Player player = level().getPlayerByUUID(seat.player());
             boolean here = player != null && hostEntity().distanceToSqr(player) < REACH * REACH;

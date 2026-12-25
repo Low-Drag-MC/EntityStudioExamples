@@ -107,6 +107,7 @@ final class CommandScreen extends ModularUIScreen {
     private final Label resultTitle = label("title");
     private final UIElement resultPicture = box("card_picture");
     private final Label resultReason = label("result_reason");
+    private final Button again = button("again", this::again);
 
     private final Set<Integer> held = new HashSet<>();
     /** How long the two keys that are commands as well are held. */
@@ -305,7 +306,7 @@ final class CommandScreen extends ModularUIScreen {
         menu.addChild(menuPanel);
         result.addChild(box("panel result", box("ribbon", resultTitle),
                 box("result_words", box("portrait", resultPicture), resultReason),
-                box("row", button("again", this::begin), button("other", () -> {
+                box("row", again, button("other", () -> {
                     resultSeen = true;
                     menuOpen = true;
                 }), button("look", () -> resultSeen = true), button("leave", this::onClose))));
@@ -653,8 +654,10 @@ final class CommandScreen extends ModularUIScreen {
             paint(resultPicture, picture.winner() == Side.TOYS ? "nutcracker" : "mouse_king");
             Side loser = picture.winner().other();
             resultReason.setValue(Scene.text(
-                    scene.keep(loser) == null ? "result.after" : "result.gave_up", side(loser, "side"), time(seconds)));
+                    scene.gaveUp() ? "result.gave_up" : "result.after", side(loser, "side"), time(seconds)));
         }
+        // who only looked on does not take the seats of those who played
+        again.setDisplay(mine != null || board.seats().isEmpty());
         result.setDisplay(over);
         toggle(hud, "away", menuOpen && !board.isRunning());
     }
@@ -1051,6 +1054,11 @@ final class CommandScreen extends ModularUIScreen {
         if (!board.isRunning() && !board.isWaiting() && scene.picture().winner() == null) {
             onClose();
         }
+    }
+
+    /** The same battle once more, whoever chose it. */
+    private void again() {
+        scene.ask(BoardAct.Action.BEGIN, board.mode().ordinal(), scene.seenFrom().ordinal(), board.strength().ordinal());
     }
 
     private void begin() {
