@@ -194,7 +194,8 @@ public final class ShopMpScenario implements MPScenario {
             b.check("the owl has the other", ctx -> ShopMpClient.shop().keeper().carried() >= 0
                     && ShopMpClient.shop().keeper().carried() != ShopMpClient.self(ctx));
             ShopMpClient.hearsNothingOld(b);
-            b.screenshot("late_in_the_air");
+            // out by the door first, then up and over the trough
+            b.waitMs(1200).screenshot("late_out_of_the_door").waitMs(1200).screenshot("late_in_the_air");
         });
         s.client(BUYER, "is wet and poorer", b -> b.timeoutMs(20_000).waitUntil(
                 "a strike", ctx -> ShopMpClient.shopping(ctx).strikes() == 1));

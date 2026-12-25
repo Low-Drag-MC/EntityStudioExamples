@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples.fishing.test;
 
 import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
+import static com.lowdragmc.esexamples.test.ExampleTests.load;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -559,6 +560,7 @@ public final class FishingGameTest {
     }
 
     private static BottleComponent bottle(GameTestHelper helper, int number) {
+        load(helper);
         StudioEntity host = new StudioEntity(ESEntities.STUDIO_ENTITY.get(), helper.getLevel());
         Vec3 corner = helper.absoluteVec(new Vec3(1, 0, 1));
         host.setPos(corner.x, corner.y + 500 + 60 * number, corner.z);

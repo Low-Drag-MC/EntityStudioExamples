@@ -1,8 +1,10 @@
 package com.lowdragmc.esexamples.band.test.mp;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.esexamples.band.Place;
+import com.lowdragmc.esexamples.band.StageComponent;
 import com.lowdragmc.esexamples.band.StageComponent.Phase;
 import com.lowdragmc.esexamples.band.StageRoom;
 import com.lowdragmc.esexamples.band.rules.Level;
@@ -11,6 +13,7 @@ import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.util.Objects;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
@@ -36,6 +39,8 @@ public final class BandMpScenario implements MPScenario {
 
     /** So far off that nothing is known of the stage. */
     private static final double FAR = 400;
+    /** Not in the head of who stands there already. */
+    private static final double BESIDE = 1.5;
 
     @Nullable
     private volatile StudioEntity shell;
@@ -55,9 +60,10 @@ public final class BandMpScenario implements MPScenario {
             level.addFreshEntity(made);
             made.setPrefabRef(StageRoom.STAGE);
             shell = made;
+            ESLevelRuntime.tick(made);
             for (ServerPlayer player : sc.players()) {
                 player.setGameMode(GameType.ADVENTURE);
-                put(player, 0);
+                put(player, player == sc.player(GUEST) ? BESIDE : 0);
             }
         });
         s.allClients("the stage is shown", b -> b.timeoutMs(40_000).waitUntil("a stage", ctx -> BandMpClient.stage() != null));
@@ -84,7 +90,7 @@ public final class BandMpScenario implements MPScenario {
                 .screenshot("watching"));
         s.server("the guest goes far away", sc -> put(sc.player(GUEST), FAR));
         s.client(GUEST, "sees no stage there", b -> b.timeoutMs(20_000).waitUntil("no stage", ctx -> BandMpClient.stage() == null));
-        s.server("and comes back", sc -> put(sc.player(GUEST), 0));
+        s.server("and comes back", sc -> put(sc.player(GUEST), BESIDE));
         s.client(GUEST, "comes into the middle of the song", b -> b.timeoutMs(20_000).waitUntil("a song", ctx -> BandMpClient.plays())
                 .check("before an open shell by night", BandMpClient::isInFullSwing)
                 .waitMs(2500)
@@ -97,7 +103,7 @@ public final class BandMpScenario implements MPScenario {
         s.client(GUEST, "sees no stage again", b -> b.timeoutMs(20_000).waitUntil("no stage", ctx -> BandMpClient.stage() == null));
         s.client(LEAD, "asks for another and plays nothing", b -> b.step("ask", ctx -> BandMpClient.begins(0, Level.HARD))
                 .timeoutMs(60_000).waitUntil("they have enough", ctx -> BandMpClient.stage().phase() == Phase.BOOED));
-        s.server("the guest comes to that", sc -> put(sc.player(GUEST), 0));
+        s.server("the guest comes to that", sc -> put(sc.player(GUEST), BESIDE));
         s.client(GUEST, "comes to the tomatoes", b -> b.timeoutMs(6_000).waitUntil("a stage", ctx -> BandMpClient.stage() != null)
                 .check("while they fly", ctx -> BandMpClient.stage().phase() == Phase.BOOED)
                 .check("before an open shell by night", BandMpClient::isInFullSwing)
@@ -108,9 +114,10 @@ public final class BandMpScenario implements MPScenario {
         s.allClients("nothing of it is left", b -> b.waitUntil("no stage", ctx -> BandMpClient.stage() == null));
     }
 
-    /** Before the stage, or {@code off} blocks beside that. */
-    private static void put(ServerPlayer player, double off) {
-        Vec3 raft = new Place(MIDDLE, new org.joml.Quaternionf()).world(StageRoom.RAFT);
-        player.teleportTo(player.serverLevel(), raft.x + off, raft.y + 0.1, raft.z, 0f, 0f);
+    /** Before the stage and facing it, or {@code off} blocks beside that. */
+    private void put(ServerPlayer player, double off) {
+        StageComponent stage = Objects.requireNonNull(ESEntityRuntime.find(shell, StageComponent.class));
+        Vec3 raft = stage.place().world(StageRoom.RAFT);
+        player.teleportTo(player.serverLevel(), raft.x + off, raft.y + 0.1, raft.z, 180f, 0f);
     }
 }

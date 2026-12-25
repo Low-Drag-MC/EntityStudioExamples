@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples.tabletop.test;
 
 import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
+import static com.lowdragmc.esexamples.test.ExampleTests.load;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -288,6 +289,7 @@ public final class TabletopGameTest {
 
     /** As a player puts one down. The test's site is smaller than a board, and nothing here needs more of it. */
     private static BoardComponent board(GameTestHelper helper) {
+        load(helper);
         StudioEntity host = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         host.setPrefabRef(TabletopExample.id("board"));
         ESLevelRuntime.tick(host);

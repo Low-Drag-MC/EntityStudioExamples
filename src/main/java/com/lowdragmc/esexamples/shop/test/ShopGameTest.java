@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples.shop.test;
 
 import static com.lowdragmc.esexamples.test.ExampleTests.assertEq;
 import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
+import static com.lowdragmc.esexamples.test.ExampleTests.load;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -473,6 +474,7 @@ public final class ShopGameTest {
     private static ShopComponent shop(GameTestHelper helper, int number) {
         // the tests beside this one bring players of their own at any time
         helper.onEachTick(() -> takeAttachments(helper));
+        load(helper);
         StudioEntity house = new StudioEntity(ESEntities.STUDIO_ENTITY.get(), helper.getLevel());
         Vec3 corner = helper.absoluteVec(new Vec3(1, 0, 1));
         house.setPos(corner.x, corner.y + 60 + 80 * number, corner.z);

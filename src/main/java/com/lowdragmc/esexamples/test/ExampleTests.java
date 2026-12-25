@@ -12,10 +12,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.esexamples.ESExamples;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
+import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestInfo;
@@ -38,6 +41,7 @@ import org.jetbrains.annotations.Nullable;
 public final class ExampleTests {
 
     private static final AtomicInteger NEXT = new AtomicInteger();
+    private static final long LOADS_WITHIN = 10_000;
 
     private ExampleTests() {}
 
@@ -57,6 +61,23 @@ public final class ExampleTests {
     public static void assertTrue(GameTestHelper helper, String label, boolean condition) {
         if (!condition) {
             helper.fail(label + ": expected true");
+        }
+    }
+
+    /**
+     * Loads the chunks about the test, so that what it puts beside its corner goes on from the first tick. By itself the game
+     * loads only the one the corner is in. It lets all of them go when the batch is over.
+     */
+    public static void load(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ChunkPos> chunks = ChunkPos.rangeClosed(new ChunkPos(helper.absolutePos(BlockPos.ZERO)), 1).toList();
+        chunks.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, true));
+        long until = Util.getMillis() + LOADS_WITHIN;
+        while (!chunks.stream().allMatch(chunk -> level.isPositionEntityTicking(chunk.getWorldPosition()))) {
+            assertTrue(helper, "the chunks about the test are loaded", Util.getMillis() < until);
+            if (!level.getChunkSource().pollTask()) {
+                LockSupport.parkNanos(100_000);
+            }
         }
     }
 
