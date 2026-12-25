@@ -20,6 +20,7 @@ import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
@@ -40,6 +41,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
@@ -57,6 +60,7 @@ public class GravityGoneScenario implements UIScenario {
     private static final String ROOM = "gravity.room";
     private static final String BEFORE = "gravity.before";
     private static final String THERE = "gravity.there";
+    private static final String ROOF = "gravity.roof";
 
     /** Beside those of the guns. */
     private static final int SLOT = 6;
@@ -188,9 +192,17 @@ public class GravityGoneScenario implements UIScenario {
             return ear.begun.stream().noneMatch(Ear.Loop::goesOn);
         });
 
+        // first: a world closed soon after someone came back from far away never finishes unloading those chunks
+        calledAway(s, "far", Side.WEST, FAR);
+        comeBack(s);
         calledAway(s, "near", Side.CEILING, NEAR);
         comeBack(s);
-        calledAway(s, "far", Side.WEST, FAR);
+        s.server("a roof there", sc -> {
+            sc.put(ROOF, ground(sc, NEAR).above(8));
+            roof(sc, Blocks.STONE);
+        });
+        calledAway(s, "roof", Side.CEILING, NEAR);
+        s.server("and none", sc -> roof(sc, Blocks.AIR));
         comeBack(s);
         GravityStagehand.enter(s);
         s.check("a new game, on the floor", ctx -> clientArena(ctx).down() == Side.FLOOR && clientArena(ctx).phase() == Match.Phase.READY);
@@ -254,12 +266,7 @@ public class GravityGoneScenario implements UIScenario {
                 && Footing.isAt(place(ctx), side));
         s.waitMs(1000).screenshot("called_" + name + "_before");
         s.server("called " + far + " blocks away", sc -> {
-            Vec3 from = arena(sc).origin();
-            BlockPos column = BlockPos.containing(from.x - far, from.y, from.z);
-            // or there is no ground to ask for
-            sc.level().getChunk(column);
-            int ground = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, column.getX(), column.getZ());
-            Vec3 there = Vec3.atBottomCenterOf(column.atY(ground));
+            Vec3 there = Vec3.atBottomCenterOf(ground(sc, far));
             sc.put(THERE, there);
             sc.player().teleportTo(sc.level(), there.x, there.y, there.z, 0f, 0f);
         });
@@ -283,6 +290,23 @@ public class GravityGoneScenario implements UIScenario {
                     && hasTheClock(player);
         });
         s.screenshot("called_" + name);
+    }
+
+    /** The lowest free block {@code far} blocks off. */
+    private static BlockPos ground(ServerContext sc, int far) {
+        Vec3 from = arena(sc).origin();
+        BlockPos column = BlockPos.containing(from.x - far, from.y, from.z);
+        // or there is no ground to ask for
+        sc.level().getChunk(column);
+        return column.atY(sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, column.getX(), column.getZ()));
+    }
+
+    /** Its edge over the place near the room: who is put there hanging has the way out beside it the nearest. */
+    private static void roof(ServerContext sc, Block of) {
+        BlockPos edge = sc.get(ROOF);
+        for (BlockPos at : BlockPos.betweenClosed(edge.offset(-4, 0, -2), edge.offset(0, 0, 2))) {
+            sc.level().setBlockAndUpdate(at, of.defaultBlockState());
+        }
     }
 
     private static boolean isThere(TestContext ctx, Player player) {
