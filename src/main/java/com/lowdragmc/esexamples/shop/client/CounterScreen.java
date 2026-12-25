@@ -124,7 +124,7 @@ final class CounterScreen extends ModularUIScreen {
     }
 
     static void open(ShopStage stage) {
-        if (isOpenAt(stage)) {
+        if (isOpenAt(stage) || isOut(stage, false)) {
             return;
         }
         stage.ask(ShopAct.Action.TALK);
@@ -134,7 +134,16 @@ final class CounterScreen extends ModularUIScreen {
 
     /** The receipt alone, wherever one is. */
     static void receipt(ShopStage stage) {
-        Minecraft.getInstance().setScreen(new CounterScreen(stage, true, box("counter")));
+        if (!isOut(stage, true)) {
+            Minecraft.getInstance().setScreen(new CounterScreen(stage, true, box("counter")));
+        }
+    }
+
+    /** Whether this player cannot be at the counter, or {@code away} from it with a receipt: the shop or they are gone, or carried off. */
+    private static boolean isOut(ShopStage stage, boolean away) {
+        LocalPlayer player = self();
+        return !ShopStage.ALL.contains(stage) || player == null || !player.isAlive()
+                || !away && stage.shop().keeper().carried() == player.getId();
     }
 
     static boolean isOpenAt(ShopStage stage) {
@@ -350,9 +359,7 @@ final class CounterScreen extends ModularUIScreen {
     // ---- every tick
 
     private void refresh() {
-        LocalPlayer player = self();
-        boolean carried = player != null && shop.keeper().carried() == player.getId();
-        if (!ShopStage.ALL.contains(stage) || player == null || !player.isAlive() || carried && !away) {
+        if (isOut(stage, away)) {
             onClose();
             return;
         }

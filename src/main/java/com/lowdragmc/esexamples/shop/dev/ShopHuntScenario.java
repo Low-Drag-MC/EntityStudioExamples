@@ -1,5 +1,6 @@
 package com.lowdragmc.esexamples.shop.dev;
 
+import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.esexamples.shop.Keeper;
 import com.lowdragmc.esexamples.shop.ShopRoom;
 import com.lowdragmc.esexamples.shop.rules.Errand;
@@ -52,11 +53,12 @@ public class ShopHuntScenario implements UIScenario {
         s.waitMs(500).screenshot("carried").waitMs(900).screenshot("aloft");
         s.timeoutMs(20_000).waitUntil("it lets go", ctx -> keeper().carried() < 0);
         s.waitMs(550).screenshot("splash").waitMs(900).screenshot("wet");
+        s.check("one still looks at the trough", ctx -> SequenceEye.isHeld());
         s.waitUntil("a strike", ctx -> ShopStagehand.shopping().strikes() == 1);
         s.check("and a fine", ctx -> ShopStagehand.shopping().purse() == Errand.BREAKFAST.purse() - Shopping.FINE);
         s.waitMs(800).screenshot("fined");
         s.timeoutMs(30_000).waitUntil("the jam is on its shelf again", ctx -> ShopStagehand.shop().stock().isOnShelf(Good.JAM));
-        s.timeoutMs(30_000).waitUntil("the owl is home", ctx -> keeper().at().distance(ShopRoom.HOME) < 0.1f);
+        ShopStagehand.minds(s);
 
         steal(s, Good.ASTROLABE, null);
         ShopStagehand.stand(s, "far off", new Vector3f(-10f, 0f, -19f), new Vector3f(0f, 3f, 0f));

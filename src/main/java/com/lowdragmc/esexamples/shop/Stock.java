@@ -3,7 +3,7 @@ package com.lowdragmc.esexamples.shop;
 import com.lowdragmc.esexamples.shop.rules.Good;
 import java.util.EnumMap;
 import java.util.Map;
-import net.minecraft.util.RandomSource;
+import java.util.random.RandomGenerator;
 
 /** Where every good is, and what is wrong with it. */
 public final class Stock {
@@ -87,7 +87,7 @@ public final class Stock {
     }
 
     /** Ticks; returns whether something came back. */
-    boolean tick(RandomSource random) {
+    boolean tick(RandomGenerator random) {
         boolean came = false;
         for (Item item : items.values()) {
             if (item.back > 0 && --item.back == 0) {
@@ -101,7 +101,7 @@ public final class Stock {
     }
 
     /** Everything that is out of the shop is on its shelf again, and nobody knows what is wrong with which. */
-    void renew(RandomSource random) {
+    void renew(RandomGenerator random) {
         for (Item item : items.values()) {
             if (item.where == Where.GONE) {
                 item.where = Where.SHELF;
@@ -113,12 +113,23 @@ public final class Stock {
         }
     }
 
+    /** Whatever was in somebody's hands or on the counter is on its shelf, and what is out of the shop comes back after {@code ticks}. */
+    void settle(int ticks) {
+        for (Good good : Good.values()) {
+            if (where(good) == Where.GONE) {
+                restockIn(good, ticks);
+            } else {
+                put(good, Where.SHELF);
+            }
+        }
+    }
+
     /** @param spot which of its places is flawed from now on, or -1 */
     public void setFlaw(Good good, int spot) {
         items.get(good).flaw = spot;
     }
 
-    private static int roll(RandomSource random) {
+    private static int roll(RandomGenerator random) {
         return random.nextFloat() < FLAWED ? random.nextInt(Good.SPOTS) : -1;
     }
 

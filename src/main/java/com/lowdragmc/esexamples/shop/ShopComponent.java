@@ -18,6 +18,7 @@ import com.lowdragmc.esexamples.shop.rules.Senses.Noise;
 import com.lowdragmc.esexamples.shop.rules.Shopping;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
@@ -72,6 +73,8 @@ public final class ShopComponent extends ESComponent implements Rideable {
     /** After so many ticks what was sold stands on its shelf again. */
     private static final int RESTOCKS = 20 * 30;
     private static final int FORGOTTEN = 20 * 60 * 10;
+    /** Of so many the stars are kept: all of them are one line, which is saved and sent as a whole. */
+    private static final int REMEMBERS = 100;
 
     private Stock stock = new Stock();
     private final Map<UUID, Customer> customers = new LinkedHashMap<>();
@@ -83,9 +86,9 @@ public final class ShopComponent extends ESComponent implements Rideable {
 
     @Nullable
     private transient View view;
+    /** On a client: whether the server has said how things are here. */
+    private transient boolean told;
     private transient KeeperMind mind = new KeeperMind(this, keeper);
-    /** The entity being set down in the trough: it may get off. */
-    private transient int letGo = -1;
 
     @Override
     public String type() {
@@ -98,7 +101,7 @@ public final class ShopComponent extends ESComponent implements Rideable {
         int net = ESStateField.NET;
         int kept = net | ESStateField.SAVE;
         builder.as(ShopComponent.class)
-                .utf("stock", kept, s -> s.stock.save(), (s, v) -> s.stock = Stock.load(v))
+                .utf("stock", kept, s -> s.stock.save(), ShopComponent::loadStock)
                 .utf("customers", kept, ShopComponent::saveCustomers, ShopComponent::loadCustomers)
                 .utf("deal", net, s -> Deal.save(s.deal), (s, v) -> s.deal = Deal.load(v))
                 .varInt("rings", net, s -> s.rings, (s, v) -> s.rings = v)
@@ -116,6 +119,19 @@ public final class ShopComponent extends ESComponent implements Rideable {
                 .varInt("hunted", net, s -> s.keeper.hunted, (s, v) -> s.keeper.hunted = v)
                 .varInt("dive", net, s -> s.keeper.dive.ordinal(), (s, v) -> s.keeper.dive = Keeper.Dive.values()[v])
                 .vec3f("aim", net, s -> s.keeper.aim);
+    }
+
+    private void loadStock(String text) {
+        stock = Stock.load(text);
+        if (level() != null && !level().isClientSide()) {
+            // the shop was saved in the middle of something, and of that nothing goes on
+            stock.settle(RESTOCKS);
+        }
+    }
+
+    @Override
+    protected void onStateReceived(long frame) {
+        told = true;
     }
 
     private String saveCustomers() {
@@ -294,7 +310,7 @@ public final class ShopComponent extends ESComponent implements Rideable {
         customer.suspicion.forget();
         customer.mood = 0;
         if (!others) {
-            stock.renew(random());
+            stock.renew(random()::nextLong);
         } else {
             for (Good good : errand.list()) {
                 if (stock.where(good) == Where.GONE) {
@@ -307,12 +323,28 @@ public final class ShopComponent extends ESComponent implements Rideable {
 
     private Customer know(Player player) {
         Customer customer = customers.computeIfAbsent(player.getUUID(), Customer::new);
+        meets(customer, player);
+        return customer;
+    }
+
+    /** {@code customer} is here as {@code player}: under another number than before when they have left the world and are back. */
+    private void meets(Customer customer, Player player) {
         if (customer.entity != player.getId()) {
+            leaves(customer);
             customer.entity = player.getId();
             customer.at.set(place().local(player.position()));
             customer.was.set(customer.at);
         }
-        return customer;
+    }
+
+    /** {@code customer} is not here any more, and has let go of everything. */
+    private void leaves(Customer customer) {
+        if (customer.entity >= 0) {
+            returnHeld(customer.entity);
+            customer.reaching = null;
+            customer.atCounter = false;
+            customer.entity = -1;
+        }
     }
 
     private void returnHeld(int entity) {
@@ -419,7 +451,6 @@ public final class ShopComponent extends ESComponent implements Rideable {
         }
         player.stopRiding();
         keeper.carried = player.getId();
-        letGo = -1;
         if (!player.startRiding(body, true)) {
             keeper.carried = -1;
             return false;
@@ -429,15 +460,42 @@ public final class ShopComponent extends ESComponent implements Rideable {
         return true;
     }
 
-    void drop(Customer thief) {
-        letGo = thief.entity;
-        if (level().getEntity(thief.entity) instanceof ServerPlayer player && player.getVehicle() == hostEntity()) {
-            player.stopRiding();
-            // into the water, not onto the stones
-            player.fallDistance = -8f;
-        }
+    /** Whoever hangs from the keeper falls. */
+    void drop() {
         keeper.carried = -1;
+        for (Entity rider : List.copyOf(hostEntity().getPassengers())) {
+            rider.stopRiding();
+            // into the water, not onto the stones
+            rider.fallDistance = -8f;
+        }
         changed();
+    }
+
+    /** Whether who the keeper carries is not in its talons any more, or not alive. */
+    boolean hasLost() {
+        return keeper.carried >= 0 && hostEntity().getPassengers().stream().noneMatch(
+                rider -> rider.getId() == keeper.carried && rider.isAlive() && rider.level() == level());
+    }
+
+    /**
+     * Takes {@code player} out of an owl's talons before they are saved. Minecraft saves what a single player rides with that
+     * player and not with its chunk, and here that is the shop: it would leave the world with them.
+     */
+    static void setFree(Player player) {
+        Entity vehicle = player.getVehicle();
+        ShopComponent shop = vehicle == null ? null : ESEntityRuntime.find(vehicle, ShopComponent.class);
+        if (shop != null) {
+            shop.mind.robbed();
+        }
+    }
+
+    /** Sets those before the door who sit here and are not carried: a server that broke down had saved them in the owl's talons. */
+    private void putOut(List<Entity> riders) {
+        Vec3 at = place().world(ShopRoom.BEFORE_DOOR);
+        for (Entity rider : List.copyOf(riders)) {
+            rider.stopRiding();
+            rider.teleportTo(at.x, at.y, at.z);
+        }
     }
 
     /** A strike and a fine for {@code thief}. */
@@ -469,16 +527,30 @@ public final class ShopComponent extends ESComponent implements Rideable {
 
     @Override
     public Vec3 dismountLocation(Entity vehicle, LivingEntity passenger) {
-        return place().world(keeper.load());
+        if (passenger.level() != vehicle.level()) {
+            // called away to another dimension, and there already
+            return passenger.position();
+        }
+        Vector3f at = keeper.load();
+        // as it takes one off, it is so low that one hangs in the ground
+        float ground = groundAt(at) + ShopRoom.FLOOR;
+        if (at.y < ground && at.y > ground - 2f) {
+            at.y = ground;
+        }
+        return place().world(at);
     }
 
-    /** One does not get out of an owl's talons by oneself. */
+    /**
+     * One does not get out of an owl's talons by oneself, by sneaking; what calls one away may. The server alone holds one:
+     * a client told that somebody is off may not have read yet that the owl let go, and would keep them on for ever.
+     */
     static void holdsFast(EntityMountEvent event) {
-        if (event.isDismounting() && event.getEntityBeingMounted() != null && event.getEntityMounting().isAlive()
-                && !event.getEntityBeingMounted().isRemoved()) {
-            ShopComponent shop = ESEntityRuntime.find(event.getEntityBeingMounted(), ShopComponent.class);
-            if (shop != null && shop.keeper.carried == event.getEntityMounting().getId()
-                    && shop.letGo != event.getEntityMounting().getId()) {
+        Entity rider = event.getEntityMounting();
+        Entity vehicle = event.getEntityBeingMounted();
+        if (event.isDismounting() && !event.getLevel().isClientSide() && rider.isShiftKeyDown() && rider.isAlive()
+                && vehicle != null && !vehicle.isRemoved()) {
+            ShopComponent shop = ESEntityRuntime.find(vehicle, ShopComponent.class);
+            if (shop != null && shop.keeper.carried == rider.getId()) {
                 event.setCanceled(true);
             }
         }
@@ -498,7 +570,8 @@ public final class ShopComponent extends ESComponent implements Rideable {
                     customer.shopping.tick();
                 }
             });
-            if (view == null && views != null) {
+            // the first tick comes before the server's word: a view made then would take all that has been for news
+            if (view == null && views != null && told) {
                 view = views.apply(this);
             }
             if (view != null) {
@@ -508,7 +581,7 @@ public final class ShopComponent extends ESComponent implements Rideable {
         }
         follow();
         mind.tick(1f / 20);
-        if (stock.tick(random())) {
+        if (stock.tick(random()::nextLong)) {
             changed();
         }
         // its place changes nearly every tick
@@ -519,6 +592,9 @@ public final class ShopComponent extends ESComponent implements Rideable {
     private void follow() {
         Entity host = hostEntity();
         Place place = place();
+        if (keeper.carried < 0 && host.isVehicle()) {
+            putOut(host.getPassengers());
+        }
         for (Player player : level().players()) {
             if (!player.isSpectator() && player.distanceToSqr(host) < MEETS * MEETS) {
                 know(player);
@@ -528,19 +604,14 @@ public final class ShopComponent extends ESComponent implements Rideable {
             Player player = level().getPlayerByUUID(customer.id());
             boolean there = player != null && player.isAlive() && !player.isSpectator() && player.distanceToSqr(host) < KNOWS * KNOWS;
             if (!there) {
-                if (customer.entity >= 0) {
-                    returnHeld(customer.entity);
-                    customer.reaching = null;
-                    customer.atCounter = false;
-                    customer.entity = -1;
-                }
+                leaves(customer);
                 customer.inside = false;
                 customer.away++;
                 wears(customer, player, false);
                 continue;
             }
             customer.away = 0;
-            customer.entity = player.getId();
+            meets(customer, player);
             wears(customer, player, customer.shopping != null || player.distanceToSqr(host) < 1.3 * MEETS * MEETS);
             customer.was.set(customer.at);
             customer.at.set(place.local(player.position()));
@@ -558,18 +629,22 @@ public final class ShopComponent extends ESComponent implements Rideable {
             }
         }
         customers.values().removeIf(customer -> customer.away > 100 && customer.shopping == null && !customer.hasStars());
+        Customer.forget(customers.values(), REMEMBERS);
     }
 
     /** Puts the list on a customer's screen, or takes it off. */
     private static void wears(Customer customer, @Nullable Player player, boolean on) {
-        if (customer.wears != on && player != null) {
-            customer.wears = on;
-            if (on) {
-                IESEntity.of(player).addESMount(new ESMount(WORN, ShopRoom.CUSTOMER, ESMountFlags.ADDITIVE));
-            } else {
-                IESEntity.of(player).removeESMount(WORN);
-            }
+        if (player == null) {
+            return;
         }
+        IESEntity body = IESEntity.of(player);
+        // looked for on the player: it comes off as they log in, and another shop may have taken it off
+        if (on && body.esMount(WORN) == null) {
+            body.addESMount(new ESMount(WORN, ShopRoom.CUSTOMER, ESMountFlags.ADDITIVE));
+        } else if (!on && customer.wears) {
+            body.removeESMount(WORN);
+        }
+        customer.wears = on;
     }
 
     /** One comes back to the world with what one wore as one left it, and the shop may be gone. */

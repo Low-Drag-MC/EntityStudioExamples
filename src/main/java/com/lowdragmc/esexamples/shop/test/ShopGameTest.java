@@ -6,6 +6,7 @@ import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.MountStates;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -150,6 +151,7 @@ public final class ShopGameTest {
                 .thenWaitUntil(() -> assertEq(helper, "it has them", thief.getId(), shop.keeper().carried()))
                 .thenExecute(() -> {
                     assertTrue(helper, "they hang from it", thief.getVehicle() == shop.hostEntity());
+                    thief.setShiftKeyDown(true);
                     thief.stopRiding();
                     assertTrue(helper, "and do not get away", thief.getVehicle() == shop.hostEntity());
                     assertEq(helper, "it has its jam again", Where.KEEPER, shop.stock().where(Good.JAM));
@@ -244,16 +246,14 @@ public final class ShopGameTest {
                     shop.act(player, Action.REACH, Good.BREAD.ordinal());
                     assertTrue(helper, "a hand reaches no further than an arm", shop.customer(player).reaching() == null);
                     assertEq(helper, "nothing is paid for nothing", Errand.BREAKFAST.purse(), shop.customer(player).shopping().purse());
-                    assertTrue(helper, "one wears the list", IESEntity.of(player).esMounts().stream()
-                            .anyMatch(mount -> mount.prefab().equals(ShopRoom.CUSTOMER)));
+                    assertTrue(helper, "one wears the list", wornBy(player) != null);
                     shop.act(player, Action.GIVE_UP, 0);
                     assertEq(helper, "given up", Shopping.State.GIVEN_UP, shop.customer(player).shopping().state());
                     shop.act(player, Action.DONE, 0);
                     put(shop, player, new Vector3f(0f, 0f, 45f));
                 })
                 .thenExecuteAfter(5, () -> {
-                    assertTrue(helper, "and not far from the shop", IESEntity.of(player).esMounts().stream()
-                            .noneMatch(mount -> mount.prefab().equals(ShopRoom.CUSTOMER)));
+                    assertTrue(helper, "and not far from the shop", wornBy(player) == null);
                     done(helper, shop, player);
                 });
     }
@@ -270,15 +270,8 @@ public final class ShopGameTest {
                 .thenExecute(() -> shop.act(player, Action.ACCEPT, 0))
                 .thenWaitUntil(() -> assertTrue(helper, "it is theirs", shop.customer(player).shopping().has(Good.CHEESE)))
                 .thenExecute(() -> {
-                    CompoundTag saved = new CompoundTag();
-                    assertTrue(helper, "it is saved", shop.hostEntity().save(saved));
                     int purse = shop.customer(player).shopping().purse();
-                    shop.hostEntity().discard();
-                    Entity again = EntityType.create(saved, helper.getLevel()).orElseThrow();
-                    helper.getLevel().addFreshEntity(again);
-                    ESLevelRuntime.tick(again);
-                    MountStates.applyPending(again);
-                    ShopComponent loaded = ESEntityRuntime.find(again, ShopComponent.class);
+                    ShopComponent loaded = reloaded(helper, shop);
                     Shopping shopping = loaded.customer(player) == null ? null : loaded.customer(player).shopping();
                     assertTrue(helper, "the errand goes on", shopping != null && shopping.isRunning() && shopping.errand() == Errand.BREAKFAST);
                     assertTrue(helper, "with what was bought", shopping.has(Good.CHEESE) && !shopping.has(Good.JAM));
@@ -288,7 +281,171 @@ public final class ShopGameTest {
                 });
     }
 
+    @GameTest(template = "empty", timeoutTicks = 1600)
+    @PrefixGameTestTemplate(false)
+    public static void nothingIsLostWhenTheShopIsUnloadedInTheMiddle(GameTestHelper helper) {
+        ShopComponent shop = shop(helper, 7);
+        ServerPlayer decoy = customer(helper, shop, AT_COUNTER);
+        ServerPlayer thief = customer(helper, shop, AT_JAM);
+        begin(helper, shop, decoy, Errand.FESTIVAL);
+        begin(helper, shop, thief, Errand.BREAKFAST);
+        takeUnseen(helper, shop, decoy, thief)
+                .thenWaitUntil(() -> assertEq(helper, "it has the astrolabe", Where.KEEPER, shop.stock().where(Good.ASTROLABE)))
+                .thenExecute(() -> {
+                    assertEq(helper, "and the thief the jam", Where.THIEF, shop.stock().where(Good.JAM));
+                    ShopComponent loaded = reloaded(helper, shop);
+                    assertTrue(helper, "what it had is on its shelf", loaded.stock().isOnShelf(Good.ASTROLABE));
+                    assertTrue(helper, "what the thief had, too", loaded.stock().isOnShelf(Good.JAM));
+                    assertTrue(helper, "the errands go on", loaded.customer(decoy).isOnErrand() && loaded.customer(thief).isOnErrand());
+                    done(helper, loaded, decoy, thief);
+                });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1600)
+    @PrefixGameTestTemplate(false)
+    public static void whoLeavesInItsTalonsLeavesTheShopBehind(GameTestHelper helper) {
+        ShopComponent shop = shop(helper, 8);
+        ServerPlayer decoy = customer(helper, shop, AT_COUNTER);
+        ServerPlayer thief = customer(helper, shop, AT_JAM);
+        Entity house = shop.hostEntity();
+        begin(helper, shop, decoy, Errand.FESTIVAL);
+        begin(helper, shop, thief, Errand.BREAKFAST);
+        takeUnseen(helper, shop, decoy, thief)
+                .thenWaitUntil(() -> assertEq(helper, "it has them", thief.getId(), shop.keeper().carried()))
+                .thenExecute(() -> {
+                    thief.getServer().getPlayerList().remove(thief);
+                    assertTrue(helper, "the shop does not go with them", !house.isRemoved() && house.shouldBeSaved());
+                    assertTrue(helper, "it carries nobody", shop.keeper().carried() < 0);
+                    assertEq(helper, "they were caught all the same", 1, shop.customer(thief).shopping().strikes());
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "the jam is on its shelf again", shop.stock().isOnShelf(Good.JAM)))
+                .thenExecute(() -> done(helper, shop, decoy));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1600)
+    @PrefixGameTestTemplate(false)
+    public static void whoIsCalledAwayOutOfItsTalonsIsGone(GameTestHelper helper) {
+        ShopComponent shop = shop(helper, 9);
+        ServerPlayer decoy = customer(helper, shop, AT_COUNTER);
+        ServerPlayer thief = customer(helper, shop, AT_JAM);
+        begin(helper, shop, decoy, Errand.FESTIVAL);
+        begin(helper, shop, thief, Errand.BREAKFAST);
+        takeUnseen(helper, shop, decoy, thief)
+                .thenWaitUntil(() -> assertEq(helper, "it has them", thief.getId(), shop.keeper().carried()))
+                .thenExecute(() -> {
+                    thief.setShiftKeyDown(false);
+                    Vec3 to = shop.place().world(FAR);
+                    thief.teleportTo(helper.getLevel(), to.x, to.y, to.z, 0f, 0f);
+                })
+                .thenExecuteAfter(4, () -> {
+                    assertTrue(helper, "they do not hang from it", !thief.isPassenger());
+                    Vector3f at = shop.place().local(thief.position());
+                    assertTrue(helper, "they are where they were called: " + at, at.distance(FAR) < 1f);
+                    assertTrue(helper, "it carries nobody", shop.keeper().carried() < 0);
+                    assertEq(helper, "they were caught all the same", 1, shop.customer(thief).shopping().strikes());
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "the jam is on its shelf again", shop.stock().isOnShelf(Good.JAM)))
+                .thenExecute(() -> done(helper, shop, decoy, thief));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void whoWasSavedInItsTalonsIsPutBeforeTheDoor(GameTestHelper helper) {
+        ShopComponent shop = shop(helper, 10);
+        ServerPlayer player = customer(helper, shop, AT_COUNTER);
+        // as Minecraft puts one back onto what one was saved on
+        assertTrue(helper, "they sit in the shop", player.startRiding(shop.hostEntity(), true));
+        helper.startSequence()
+                .thenExecuteAfter(4, () -> {
+                    assertTrue(helper, "they are off", !player.isPassenger());
+                    Vector3f at = shop.place().local(player.position());
+                    assertTrue(helper, "before the door: " + at, at.distance(ShopRoom.BEFORE_DOOR) < 0.5f);
+                    done(helper, shop, player);
+                });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1600)
+    @PrefixGameTestTemplate(false)
+    public static void whatAHuntLeftOnTheCounterIsPutAway(GameTestHelper helper) {
+        ShopComponent shop = shop(helper, 11);
+        ServerPlayer decoy = customer(helper, shop, AT_COUNTER);
+        ServerPlayer thief = customer(helper, shop, AT_JAM);
+        begin(helper, shop, decoy, Errand.FESTIVAL);
+        begin(helper, shop, thief, Errand.BREAKFAST);
+        takeUnseen(helper, shop, decoy, thief)
+                .thenWaitUntil(() -> assertEq(helper, "it is after them", thief.getId(), shop.keeper().hunted()))
+                .thenExecute(() -> {
+                    assertEq(helper, "it has let go of the astrolabe", Where.COUNTER, shop.stock().where(Good.ASTROLABE));
+                    shop.act(thief, Action.PUT_BACK, 0);
+                    assertTrue(helper, "the jam is given back", shop.stock().isOnShelf(Good.JAM));
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "the astrolabe is put away: " + state(shop), shop.stock().isOnShelf(Good.ASTROLABE)))
+                .thenExecute(() -> shop.act(decoy, Action.ASK, Good.ASTROLABE.ordinal()))
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "and can be asked for again: " + state(shop), shop.deal() != null && shop.deal().good() == Good.ASTROLABE))
+                .thenExecute(() -> done(helper, shop, decoy, thief));
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void whatIsSoldIsPaidForBeforeTheNextIsFetched(GameTestHelper helper) {
+        ShopComponent shop = shop(helper, 12);
+        ServerPlayer player = customer(helper, shop, AT_COUNTER);
+        begin(helper, shop, player, Errand.BREAKFAST);
+        shop.act(player, Action.ASK, Good.CHEESE.ordinal());
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "the cheese is on the counter: " + state(shop), shop.deal() != null))
+                .thenExecute(() -> {
+                    shop.act(player, Action.ACCEPT, 0);
+                    shop.act(player, Action.ASK, Good.JAM.ordinal());
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "the jam is on the counter: " + state(shop), shop.deal() != null && shop.deal().good() == Good.JAM))
+                .thenExecute(() -> {
+                    Shopping shopping = shop.customer(player).shopping();
+                    assertTrue(helper, "the cheese is theirs", shopping.has(Good.CHEESE));
+                    assertTrue(helper, "and paid for", shopping.paid() > 0);
+                    done(helper, shop, player);
+                });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void whoComesBackWearsTheListAgain(GameTestHelper helper) {
+        ShopComponent shop = shop(helper, 13);
+        ServerPlayer player = customer(helper, shop, AT_COUNTER);
+        begin(helper, shop, player, Errand.BREAKFAST);
+        helper.startSequence()
+                .thenExecuteAfter(4, () -> {
+                    assertTrue(helper, "one wears the list", wornBy(player) != null);
+                    // as it is taken off who logs in
+                    IESEntity.of(player).removeESMount(wornBy(player).id());
+                    assertTrue(helper, "it is off", wornBy(player) == null);
+                })
+                .thenExecuteAfter(4, () -> {
+                    assertTrue(helper, "and on again", wornBy(player) != null);
+                    done(helper, shop, player);
+                });
+    }
+
     // ---- a shop and people in it
+
+    /** The shop's list as {@code player} wears it, or null. */
+    private static ESMount wornBy(ServerPlayer player) {
+        return IESEntity.of(player).esMounts().stream().filter(mount -> mount.prefab().equals(ShopRoom.CUSTOMER)).findFirst().orElse(null);
+    }
+
+    /** The shop saved, gone, and loaded again. */
+    private static ShopComponent reloaded(GameTestHelper helper, ShopComponent shop) {
+        CompoundTag saved = new CompoundTag();
+        assertTrue(helper, "it is saved", shop.hostEntity().save(saved));
+        shop.hostEntity().discard();
+        Entity again = EntityType.create(saved, helper.getLevel()).orElseThrow();
+        helper.getLevel().addFreshEntity(again);
+        ESLevelRuntime.tick(again);
+        MountStates.applyPending(again);
+        return ESEntityRuntime.find(again, ShopComponent.class);
+    }
 
     /** One before the counter asks for something, and while it is taken from its shelf another takes the jam. */
     private static GameTestSequence takeUnseen(

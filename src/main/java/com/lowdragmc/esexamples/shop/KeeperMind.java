@@ -161,6 +161,11 @@ final class KeeperMind {
             case WAITS -> wait(seconds);
             case HAGGLES -> attend(seconds);
             case HUNTS -> hunt(seconds);
+            case CARRIES -> {
+                if (shop.hasLost()) {
+                    robbed();
+                }
+            }
             default -> {}
         }
         Vector3f looks = body.lookAt < 0 ? body.lookPoint : shop.eyesOf(body.lookAt);
@@ -358,6 +363,11 @@ final class KeeperMind {
             if (alone == 0f && dozing++ % 80 == 79) {
                 body.feel(Mood.SLEEPY, 5f);
             }
+            return;
+        }
+        if (shop.onCounter() != null) {
+            // left there as it flew after a thief
+            putAway(false);
             return;
         }
         Order order = orders.poll();
@@ -567,8 +577,10 @@ final class KeeperMind {
             return false;
         }
         if (job == Job.HAGGLES && haggler == customer || job == Job.WAITS && haggler == customer) {
-            // another thing instead of what is there
-            putAway(false);
+            // another thing instead of what is there; but what it has just sold is paid for first
+            if (haggle == null || !haggle.isOver()) {
+                putAway(false);
+            }
         } else if (job != Job.MINDS) {
             say(Line.BUSY, customer);
         } else if (absorbed || !script.isOver()) {
@@ -983,7 +995,7 @@ final class KeeperMind {
         looksUp();
         drop();
         if (shop.deal() != null) {
-            // whoever haggles may wait, or help themselves
+            // whoever haggles has to wait, and ask for it again
             endHaggle();
         }
         orders.clear();
@@ -1176,12 +1188,32 @@ final class KeeperMind {
             play("drop");
             say(Line.DROPS, who);
         }).pause(0.18f).run(() -> {
-            shop.drop(who);
+            shop.drop();
             body.gait = Gait.HOVER;
         }).pause(1.3f).run(() -> {
             shop.strike(who);
             comeBack(Mood.ANGRY, good);
         });
+    }
+
+    /** Who hangs from it is out of its talons too early: dead, called away, or about to leave the world. They were caught all the same. */
+    void robbed() {
+        shop.drop();
+        if (job == Job.CARRIES && thief != null) {
+            shop.strike(thief);
+            comeBack(Mood.ANGRY, held());
+        }
+    }
+
+    /** What it has in its wings or talons, or null. */
+    @Nullable
+    private Good held() {
+        for (Good good : Good.values()) {
+            if (shop.stock().where(good) == Where.KEEPER) {
+                return good;
+            }
+        }
+        return null;
     }
 
     private void carry(Vector3f to, float near) {

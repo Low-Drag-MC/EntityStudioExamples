@@ -4,6 +4,8 @@ import com.lowdragmc.esexamples.shop.rules.Errand;
 import com.lowdragmc.esexamples.shop.rules.Good;
 import com.lowdragmc.esexamples.shop.rules.Shopping;
 import com.lowdragmc.esexamples.shop.rules.Suspicion;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -96,6 +98,20 @@ public final class Customer {
             }
         }
         return false;
+    }
+
+    /** Forgets who has been away for longest until no more than {@code most} are known; nobody who is here. */
+    static void forget(Collection<Customer> customers, int most) {
+        while (customers.size() > most) {
+            Customer longest = customers.stream()
+                    .filter(customer -> customer.away > 0)
+                    .max(Comparator.comparingInt(customer -> customer.away))
+                    .orElse(null);
+            if (longest == null) {
+                return;
+            }
+            customers.remove(longest);
+        }
     }
 
     /** Their errand is over: its stars are kept when they are more than before. */

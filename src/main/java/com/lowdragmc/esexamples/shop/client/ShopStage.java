@@ -25,6 +25,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -44,6 +45,8 @@ public final class ShopStage implements ShopComponent.View {
     /** The middle of a good over its foot. */
     private static final float MIDDLE = 0.20f;
     private static final float SPLASHES = 2.4f;
+    /** How far the sign beside the door is turned round when the shop is shut. */
+    private static final float SHUT = (float) Math.PI;
 
     private final ShopComponent shop;
     private final Level level;
@@ -104,13 +107,30 @@ public final class ShopStage implements ShopComponent.View {
         flame = house.root().findByName("Flame");
         sign = house.root().findByName("sign");
         house.root().findByName("water").getComponentsInChildren(MeshRendererBase.class, water);
+        // all that has been before is no news
         rings = shop.rings();
         words.skip(shop.keeper().speech());
         answers = shop.deal() == null ? 0 : shop.deal().count();
+        carried = shop.keeper().carried();
+        dive = shop.keeper().dive();
         Customer me = me();
-        state = me == null || me.shopping() == null ? null : me.shopping().state();
-        strikes = me == null || me.shopping() == null ? 0 : me.shopping().strikes();
+        Shopping shopping = me == null ? null : me.shopping();
+        state = shopping == null ? null : shopping.state();
+        strikes = shopping == null ? 0 : shopping.strikes();
+        suspected = me == null ? 0f : me.suspected();
+        candleHigh = candle(shopping);
+        // turned at the first frame
+        signTurned = isShut(state) ? SHUT - 1e-3f : 0f;
         ALL.add(this);
+    }
+
+    /** How high the candle on the counter is, as a part of a new one. */
+    private static float candle(@Nullable Shopping shopping) {
+        return shopping == null ? 1f : Math.max(0.04f, shopping.candle());
+    }
+
+    private static boolean isShut(@Nullable Shopping.State state) {
+        return state == Shopping.State.CLOSED || state == Shopping.State.BARRED;
     }
 
     /** The shops shown here now. */
@@ -174,7 +194,11 @@ public final class ShopStage implements ShopComponent.View {
 
     /** Asks the server for something. */
     void ask(ShopAct.Action action, int number) {
-        PacketDistributor.sendToServer(new ShopAct(shop.hostEntity().getId(), action, number));
+        Entity host = shop.hostEntity();
+        // the counter says goodbye as it closes, also when it closes because the shop or the world is gone
+        if (host != null && Minecraft.getInstance().getConnection() != null) {
+            PacketDistributor.sendToServer(new ShopAct(host.getId(), action, number));
+        }
     }
 
     void ask(ShopAct.Action action) {
@@ -310,17 +334,18 @@ public final class ShopStage implements ShopComponent.View {
             }
         }
         if (keeper.carried() != carried) {
+            // it may have lost them on the way
+            boolean lands = keeper.carried() < 0 && Math.hypot(owl.at().x - ShopRoom.TROUGH.x, owl.at().z - ShopRoom.TROUGH.z) < 3.5f;
             if (keeper.carried() >= 0) {
                 effects.sound("grab", owl.world(0f), 1f);
                 effects.play("feathers", owl.world(0.2f), 1.2f);
                 effects.shake(owl.world(0f), 1f);
-            } else if (Math.hypot(owl.at().x - ShopRoom.TROUGH.x, owl.at().z - ShopRoom.TROUGH.z) < 3.5f) {
+            } else if (lands) {
                 // it takes them so long to fall
                 falls = 9;
             }
-            boolean lands = keeper.carried() < 0;
             if (player != null && (keeper.carried() == player.getId() || carried == player.getId())) {
-                camera.follow(lands ? null : owl.at(), lands);
+                camera.follow(keeper.carried() < 0 ? null : owl.at(), lands);
             }
             carried = keeper.carried();
         }
@@ -356,9 +381,7 @@ public final class ShopStage implements ShopComponent.View {
                     effects.sound("candle_out", place.world(ShopRoom.CANDLE), 1f);
                 }
             }
-            boolean shut = now == Shopping.State.CLOSED || now == Shopping.State.BARRED;
-            boolean wasShut = state == Shopping.State.CLOSED || state == Shopping.State.BARRED;
-            if (shut != wasShut) {
+            if (isShut(now) != isShut(state)) {
                 effects.sound("sign_flip", place.world(new Vector3f(0f, 3.4f, 6.4f)), 0.9f);
             }
             state = now;
@@ -480,15 +503,14 @@ public final class ShopStage implements ShopComponent.View {
         }
         Customer me = me();
         Shopping shopping = me == null ? null : me.shopping();
-        float high = shopping == null ? 1f : Math.max(0.04f, shopping.candle());
-        candleHigh += (high - candleHigh) * Math.min(1f, 3f * seconds);
+        candleHigh += (candle(shopping) - candleHigh) * Math.min(1f, 3f * seconds);
         candle.transform().localScale(1f, candleHigh, 1f);
         flame.transform().localPosition(ShopRoom.CANDLE.x, ShopRoom.CANDLE.y + ShopRoom.CANDLE_HIGH * candleHigh, ShopRoom.CANDLE.z);
         boolean burns = shopping == null || shopping.ticksLeft() > 0;
         if (flame.isVisible() != burns) {
             flame.setVisible(burns);
         }
-        float turned = state == Shopping.State.CLOSED || state == Shopping.State.BARRED ? (float) Math.PI : 0f;
+        float turned = isShut(state) ? SHUT : 0f;
         if (signTurned != turned) {
             signTurned += Math.clamp(turned - signTurned, -7f * seconds, 7f * seconds);
             sign.transform().localRotation(new Quaternionf().rotationY(signTurned));

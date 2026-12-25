@@ -98,6 +98,8 @@ final class Owl {
         yawWas = yaw;
         plays = keeper.plays();
         gait = keeper.gait();
+        mood = keeper.mood();
+        face = gait == Gait.DOZE ? Face.asleep() : Face.of(mood);
         tree = LocalPrefabs.spawn(level, ShopRoom.KEEPER, place.world(at), place.facing(yaw), null);
         graph = tree.root().getComponentInChildren(AnimationBlueprintComponent.class);
         tree.root().getComponentsInChildren(MeshRendererBase.class, meshes);

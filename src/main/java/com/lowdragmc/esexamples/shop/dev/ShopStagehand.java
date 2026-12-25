@@ -9,6 +9,8 @@ import com.lowdragmc.esexamples.shop.Deal;
 import com.lowdragmc.esexamples.shop.Place;
 import com.lowdragmc.esexamples.shop.ShopComponent;
 import com.lowdragmc.esexamples.shop.ShopRoom;
+import com.lowdragmc.esexamples.shop.Stock;
+import com.lowdragmc.esexamples.shop.Stock.Where;
 import com.lowdragmc.esexamples.shop.client.ShopStage;
 import com.lowdragmc.esexamples.shop.rules.Good;
 import com.lowdragmc.esexamples.shop.rules.Shopping;
@@ -17,6 +19,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Slider;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.ToIntFunction;
 import net.minecraft.client.KeyMapping;
@@ -53,14 +56,20 @@ final class ShopStagehand {
             sc.put(MIDDLE, middle);
             sc.player().connection.teleport(middle.x, middle.y, middle.z + 16, 180, 0);
         });
-        s.ticks(30).server("a shop on it", sc -> {
-            Vec3 at = sc.get(MIDDLE);
-            sc.server().getCommands().performPrefixedCommand(
-                    sc.player().createCommandSourceStack().withPosition(at).withRotation(Vec2.ZERO), "es spawn " + ShopRoom.SHOP);
-        });
         s.step("no lessons for a new player over the picture", ctx -> {
             ctx.mc().getTutorial().setStep(TutorialSteps.NONE);
             ctx.mc().options.hideGui = false;
+        });
+        s.ticks(30);
+        build(s);
+    }
+
+    /** Puts a shop onto the lawn, where the last one was. */
+    static void build(ScenarioBuilder s) {
+        s.server("a shop on it", sc -> {
+            Vec3 at = middle(sc);
+            sc.server().getCommands().performPrefixedCommand(
+                    sc.player().createCommandSourceStack().withPosition(at).withRotation(Vec2.ZERO), "es spawn " + ShopRoom.SHOP);
         });
         s.waitUntil("the shop is shown", ctx -> !ShopStage.shown().isEmpty());
         s.server("the shop stands where it was put", sc -> sc.put(MIDDLE, shop(sc).hostEntity().position()));
@@ -71,8 +80,22 @@ final class ShopStagehand {
         s.waitUntil("and all that was in it", ctx -> ShopStage.shown().isEmpty());
     }
 
+    /** Waits until the owl is at its place, and no good is in anybody's hands: after a hunt it has some to put away. */
+    static void minds(ScenarioBuilder s) {
+        s.timeoutMs(60_000).waitUntil("the owl has put everything away", ctx -> {
+            Stock stock = shop().stock();
+            return shop().keeper().at().distance(ShopRoom.HOME) < 0.1f
+                    && Arrays.stream(Good.values()).allMatch(good -> stock.isOnShelf(good) || stock.where(good) == Where.GONE);
+        });
+    }
+
+    /** Where the shop stands, or stood. */
+    static Vec3 middle(ServerContext sc) {
+        return sc.get(MIDDLE);
+    }
+
     static ShopComponent shop(ServerContext sc) {
-        Vec3 at = sc.get(MIDDLE);
+        Vec3 at = middle(sc);
         List<StudioEntity> shops = sc.level().getEntities(
                 ESEntities.STUDIO_ENTITY.get(), new AABB(at, at).inflate(24), entity -> ESEntityRuntime.find(entity, ShopComponent.class) != null);
         return ESEntityRuntime.find(shops.getFirst(), ShopComponent.class);

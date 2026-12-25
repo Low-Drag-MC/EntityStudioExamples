@@ -10,6 +10,7 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityMountEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 
 /**
  * Hoot &amp; Co.: an eagle owl keeps a shop in a hollow stump. One haggles with it, or steals behind its back. Its code is
@@ -34,6 +35,10 @@ public final class ShopExample {
         modBus.addListener(FMLCommonSetupEvent.class, event -> event.enqueueWork(ShopExample::registerType));
         NeoForge.EVENT_BUS.addListener(EntityMountEvent.class, ShopComponent::holdsFast);
         NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> ShopComponent.takesOff(event.getEntity()));
+        // both before the players are saved
+        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> ShopComponent.setFree(event.getEntity()));
+        NeoForge.EVENT_BUS.addListener(
+                ServerStoppingEvent.class, event -> event.getServer().getPlayerList().getPlayers().forEach(ShopComponent::setFree));
         if (FMLEnvironment.dist.isClient()) {
             ShopClient.init(modBus);
         }
