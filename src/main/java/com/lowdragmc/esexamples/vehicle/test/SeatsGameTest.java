@@ -359,7 +359,7 @@ public final class SeatsGameTest {
         VehicleTypes.register();
         ExampleTests.buildFloor(helper, 8, 7);
         StudioEntity car = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
-        ExampleTests.giveBody(car, () -> {
+        ExampleTests.giveBody(helper, car, () -> {
             ESObject root = new ESObject("Car");
             root.addComponent(new CharacterMovementComponent());
             root.addComponent(new PlayerInputComponent());

@@ -18,11 +18,11 @@ import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.esexamples.ESExamples;
 import com.lowdragmc.esexamples.test.ExampleTests;
-import com.lowdragmc.esexamples.vehicle.VehicleTypes;
 import com.lowdragmc.esexamples.vehicle.VehicleDrivingMode;
 import com.lowdragmc.esexamples.vehicle.VehicleInputComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleMoveBlock;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
+import com.lowdragmc.esexamples.vehicle.VehicleTypes;
 import com.lowdragmc.esexamples.vehicle.sim.AxleType;
 import com.lowdragmc.esexamples.vehicle.sim.Curves;
 import com.lowdragmc.esexamples.vehicle.sim.DifferentialType;
@@ -321,7 +321,7 @@ public final class VehicleGameTest {
         arena(helper);
         StudioEntity car = helper.spawn(ESEntities.STUDIO_ENTITY.get(), START);
         car.setYRot(yaw);
-        ExampleTests.giveBody(car, () -> {
+        ExampleTests.giveBody(helper, car, () -> {
             ESObject root = new ESObject("Car");
             VehicleMovementComponent mover = new VehicleMovementComponent();
             sportsCar(mover);

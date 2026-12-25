@@ -18,6 +18,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestInfo;
+import net.minecraft.gametest.framework.GameTestListener;
+import net.minecraft.gametest.framework.GameTestRunner;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -98,18 +101,39 @@ public final class ExampleTests {
     }
 
     /**
-     * Gives {@code entity} the prefab {@code build} makes as its body, built at once rather than on its next tick.
+     * Gives {@code entity} the prefab {@code build} makes as its body, built at once rather than on its next tick. It
+     * goes as the test ends: left behind, a car stands, or is still driving, in the ground of the tests after it.
      *
      * @return the body's tree, or null if it did not build
      */
     @Nullable
-    public static PrefabInstance giveBody(Entity entity, Supplier<ESObject> build) {
+    public static PrefabInstance giveBody(GameTestHelper helper, Entity entity, Supplier<ESObject> build) {
+        helper.testInfo.addListener(new Leaves(entity));
         ResourceLocation id =
                 ResourceLocation.fromNamespaceAndPath(ESExamples.MOD_ID, "test/body_" + NEXT.incrementAndGet());
         Prefabs.register(id, build);
         IESEntity.of(entity).addESMount(new ESMount(ESMount.BODY, id, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
         return ESEntityRuntime.instance(entity, ESMount.BODY);
+    }
+
+    /** Takes {@code body} away as the test is over. */
+    private record Leaves(Entity body) implements GameTestListener {
+        @Override
+        public void testStructureLoaded(GameTestInfo test) {}
+
+        @Override
+        public void testPassed(GameTestInfo test, GameTestRunner runner) {
+            body.discard();
+        }
+
+        @Override
+        public void testFailed(GameTestInfo test, GameTestRunner runner) {
+            body.discard();
+        }
+
+        @Override
+        public void testAddedForRerun(GameTestInfo test, GameTestInfo again, GameTestRunner runner) {}
     }
 
     /** One tick of an entity and of the prefabs on it, as the level runs them: the entity, then its trees. */
