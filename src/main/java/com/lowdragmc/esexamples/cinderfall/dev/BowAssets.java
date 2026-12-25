@@ -63,6 +63,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.esexamples.cinderfall.BowMoves;
 import com.lowdragmc.esexamples.cinderfall.BowSounds;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
@@ -286,6 +287,8 @@ public final class BowAssets {
         facing.setMode(PlayerFacingComponent.Mode.CAMERA);
         facing.setTurningRate(TURNING_RATE);
         root.addComponent(facing);
+        // its finish turns whoever shot to the dragon
+        root.addComponent(new MotionWarpingComponent());
         HUDComponent crosshair = new HUDComponent();
         crosshair.setTemplate(AssetRef.of(BowMoves.CROSSHAIR));
         crosshair.setPerspective(PerspectiveFilter.ANY);

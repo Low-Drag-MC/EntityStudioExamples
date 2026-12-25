@@ -515,14 +515,22 @@ public final class BowMoveAssets {
                 Montage.DEFAULT_GROUP,
                 PlayerAnimLayers.SLOT_FULL_BODY,
                 List.of(
-                        looped(strung(takes, BowAssets.READY, STANDING_FRAMES, frame -> 0), 0f, draws),
+                        looped(standing(takes, BowAssets.READY), 0f, draws),
                         new MontageSegment(
                                 strung(takes, "xq_skyfall", RAIN_FRAMES, frame -> 0), draws, 0f, RAIN_FRAMES / FPS, 1f, 1),
-                        looped(strung(takes, BowAssets.IDLE, STANDING_FRAMES, frame -> 0), lowers, over - lowers)),
+                        looped(standing(takes, BowAssets.IDLE), lowers, over - lowers)),
                 List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
                 SKILL_BLEND_IN,
                 SKILL_BLEND_OUT,
                 notifies.events);
+    }
+
+    /**
+     * One of the takes the bow is stood with, offering its way as movement though it goes nowhere: only a montage with
+     * such a clip holds the body where it is and may turn it.
+     */
+    private static String standing(Takes takes, String name) {
+        return writeClip(name, strungTake(takes, name, STANDING_FRAMES, frame -> 0).withRootMotionEnabled(true));
     }
 
     /** One of the takes the bow is stood with, over and over for {@code seconds}, in step with their end. */

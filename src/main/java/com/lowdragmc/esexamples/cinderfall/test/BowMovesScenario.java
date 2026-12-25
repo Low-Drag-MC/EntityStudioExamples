@@ -2,18 +2,23 @@ package com.lowdragmc.esexamples.cinderfall.test;
 
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
+import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
@@ -21,10 +26,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.esexamples.cinderfall.BowFinish;
 import com.lowdragmc.esexamples.cinderfall.BowMoves;
 import com.lowdragmc.esexamples.cinderfall.BowSounds;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.CinderfallSounds;
+import com.lowdragmc.esexamples.cinderfall.DragonMoves;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.Stamina;
 import com.lowdragmc.esexamples.cinderfall.StarArrowComponent;
@@ -76,13 +83,15 @@ import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 /**
  * The bow's moves played as a player plays them, by its keys, watched frame by frame on the player's own client, where
  * they play first, and on the server, which hurts what they hit: how many frames after a press the body moves, that an
  * arrow is there in the frame the string is let go, and that it ends where the crosshair was; the string of three, an
  * arrow drawn in full at three pitches, the closer view, the dodge that neither turns the body nor lets the string
- * down, a blow dodged as it lands and its counter, the hunt, the rain, and the bow put away with nothing of it left;
+ * down, a blow dodged as it lands and its counter, the hunt, the rain, the dragon finished behind the player's back,
+ * and the bow put away with nothing of it left;
  * and of each of these every sound of the bow's that is asked for, as often as it should be and no other.
  */
 @LDLRegisterClient(
@@ -103,6 +112,7 @@ public class BowMovesScenario implements UIScenario {
     private static final String FROM = "xingqi.from";
     private static final String CAMERA_WAS = "xingqi.camera_was";
     private static final String SHAFT = "xingqi.shaft";
+    private static final String DRAGON = "xingqi.dragon";
 
     private static final KeySpec SHOOT = KeySpec.raw(BowMoves.SHOOT_KEY);
     private static final KeySpec FOCUS = KeySpec.raw(BowMoves.FOCUS_KEY);
@@ -116,6 +126,8 @@ public class BowMovesScenario implements UIScenario {
     private static final double TARGET_AHEAD = 10;
 
     private static final int WALL_AHEAD = 22;
+
+    private static final double DRAGON_BEHIND = 14;
 
     /** Clicks in a row, and the ticks between two: just under {@link BowMoves#CHAIN}. */
     private static final int CLICKS = 6;
@@ -179,6 +191,7 @@ public class BowMovesScenario implements UIScenario {
         dodgedAsItLands(s);
         hunt(s);
         rain(s);
+        finish(s);
         putAway(s);
 
         s.teardown("keys, the view, the watch", ctx -> {
@@ -504,6 +517,69 @@ public class BowMovesScenario implements UIScenario {
         if (ticks > 0) {
             s.ticks(ticks);
         }
+    }
+
+    // ---- the finish
+
+    /** The dragon dead behind whoever shot it, by the rain say: they turn to it before they send the last arrow up. */
+    private static void finish(ScenarioBuilder s) {
+        back(s, 0f);
+        s.server("the dragon behind", sc -> {
+            Vec3 at = startOf(sc);
+            body(sc).moveTo(at.x + 9, at.y, at.z + TARGET_AHEAD, 180f, 0f);
+            StudioLivingEntity dragon = StudioEntities.spawnLiving(sc.level(), DragonMoves.DREADMAW,
+                    at.subtract(0, 0, DRAGON_BEHIND), new Quaternionf().rotateY((float) Math.PI),
+                    StudioEntities.Options.DEFAULT, null);
+            sc.put(DRAGON, dragon.getId());
+        });
+        s.ticks(2);
+        s.server("which does nothing", sc -> DreadmawGameTest.standsStill(dragon(sc)));
+        s.timeoutMs(60_000).waitUntil("what it plays loaded", ctx -> ESPreload.client().pendingJobs()
+                + FXPreloader.pendingJobs() == 0);
+        s.ticks(20);
+        s.check("the back to it", ctx -> offTheDragon(ctx) > 150f);
+        s.server("killed", sc -> {
+            AbilitySystemComponent by = AbilitySystems.of(sc.player());
+            AbilitySystems.of(dragon(sc)).applyEffect(
+                    by.makeOutgoingSpec(GameplayAssets.get(ESAssetKinds.EFFECT, by, BowMoves.Shot.FULL.damage()), 1,
+                                    EffectContext.from(sc.player(), sc.player()))
+                            .setByCaller(EsGameplayTags.DATA_DAMAGE, 1e5f),
+                    sc.player().getId());
+        });
+        s.timeoutMs(5_000).waitUntil("⭐ its finish begins",
+                ctx -> watch(ctx).began(BowFinish.STRIKER_MONTAGE) >= 0);
+        s.timeoutMs(5_000).waitUntil("the arrow about to go", ctx -> active(me(ctx)).stream()
+                .anyMatch(each -> BowFinish.STRIKER_MONTAGE.equals(each.assetRef())
+                        && each.position() > BowFinish.LOOSES - 0.3f));
+        s.check("⭐ turned to it here", ctx -> {
+            ctx.log(String.format(Locale.ROOT, "%.1f degrees off it", offTheDragon(ctx)));
+            return offTheDragon(ctx) < 5f;
+        });
+        s.checkServer("⭐ and there", sc -> offTheDragon(sc.player(), dragon(sc)) < 5f);
+        s.screenshot("finish");
+        s.timeoutMs(20_000).waitUntil("⭐ and has their moves again", ctx -> playing(me(ctx)).isEmpty()
+                && !system(ctx).hasTag(EsGameplayTags.STATE_ACTING));
+        s.server("the dragon gone", sc -> {
+            if (dragon(sc) != null) {
+                dragon(sc).discard();
+            }
+        });
+    }
+
+    private static float offTheDragon(TestContext ctx) {
+        return offTheDragon(me(ctx), ctx.mc().level.getEntity(ctx.<Integer>get(DRAGON)));
+    }
+
+    /** Degrees between where the body faces and where the dragon is. */
+    private static float offTheDragon(Entity body, Entity dragon) {
+        Vec3 to = dragon.position().subtract(body.position());
+        float yaw = (float) Math.toDegrees(Mth.atan2(-to.x, to.z));
+        return Math.abs(Mth.wrapDegrees(BodyFacing.actorYaw(body) - yaw));
+    }
+
+    @Nullable
+    private static StudioLivingEntity dragon(ServerContext sc) {
+        return (StudioLivingEntity) sc.level().getEntity(sc.<Integer>get(DRAGON));
     }
 
     // ---- away
