@@ -3,7 +3,6 @@ package com.lowdragmc.esexamples.cinderfall.test;
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
@@ -22,7 +21,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
-import com.lowdragmc.esexamples.cinderfall.BowAim;
 import com.lowdragmc.esexamples.cinderfall.BowMoves;
 import com.lowdragmc.esexamples.cinderfall.BowSounds;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
@@ -34,6 +32,7 @@ import com.lowdragmc.esexamples.cinderfall.StarBowComponent;
 import com.lowdragmc.esexamples.cinderfall.StarEchoComponent;
 import com.lowdragmc.esexamples.cinderfall.StarHuntComponent;
 import com.lowdragmc.esexamples.cinderfall.StarRainComponent;
+import com.lowdragmc.esexamples.cinderfall.WeaponAim;
 import com.lowdragmc.esexamples.cinderfall.dev.BowMoveAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -222,7 +221,7 @@ public class BowMovesScenario implements UIScenario {
     private static void string(ScenarioBuilder s) {
         back(s, 0f);
         s.check("⭐ the crosshair is on the body in front", ctx -> {
-            return BowAim.of(me(ctx)).target() == target(ctx) && bow(ctx).isOnTarget();
+            return WeaponAim.of(me(ctx)).target() == target(ctx) && bow(ctx).isOnTarget();
         });
         for (int i = 0; i < BowMoves.QUICK_MONTAGES.length; i++) {
             String take = BowMoves.QUICK_MONTAGES[i];
@@ -444,7 +443,7 @@ public class BowMovesScenario implements UIScenario {
         choose(s);
         s.check("⭐ under the crosshair, on the ground", ctx -> {
             Vec3 at = circle(ctx);
-            Vec3 aimed = BowAim.of(me(ctx)).point();
+            Vec3 aimed = WeaponAim.of(me(ctx)).point();
             ctx.log(String.format(Locale.ROOT, "%.2f blocks beside it, %.2f under it, %.1f ahead",
                     at.subtract(aimed).horizontalDistance(), aimed.y - at.y, at.z - me(ctx).getZ()));
             return at.subtract(aimed).horizontalDistance() < 0.6 && Math.abs(at.y - me(ctx).getY()) < 0.1;

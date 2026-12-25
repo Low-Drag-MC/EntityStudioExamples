@@ -36,6 +36,7 @@ public final class CinderfallTypes {
     public static ESComponentType starEcho;
     public static ESComponentType starHunt;
     public static ESComponentType starRain;
+    public static ESComponentType eclipse;
     public static ESComponentType battleMusic;
 
     private CinderfallTypes() {}
@@ -84,6 +85,9 @@ public final class CinderfallTypes {
                 .category(WEAPON_CATEGORY)
                 .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
         starRain = ESComponents.register(ESComponentType.of(StarRainComponent.TYPE, StarRainComponent::new)
+                .category(WEAPON_CATEGORY)
+                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
+        eclipse = ESComponents.register(ESComponentType.of(EclipseComponent.TYPE, EclipseComponent::new)
                 .category(WEAPON_CATEGORY)
                 .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
         if (battleMusic == null) {

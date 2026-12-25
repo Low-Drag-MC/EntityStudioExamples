@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.EffectTime;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.esexamples.cinderfall.BladeEclipse;
+import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.BowMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
@@ -29,7 +31,7 @@ import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The bow's two skills beside the hotbar, a slot each: its picture, its key, a shade that sinks as its cooldown runs out
+ * A weapon's skills beside the hotbar, a slot each: its picture, its key, a shade that sinks as its cooldown runs out
  * with the seconds left on it, and a flash as it is ready again. One that cannot be paid for is dimmed.
  */
 final class SkillSlots extends UIElement {
@@ -42,9 +44,17 @@ final class SkillSlots extends UIElement {
     private static final int BOTTOM = 3;
     private static final float FLASH = 0.45f;
 
-    private static final int FRAME = 0xFFB9C8F2;
     private static final int FRAME_COOLING = 0x80788099;
     private static final int SHADE = 0xB0080A16;
+
+    /** Its picture's name, the ability, and the key, as the screen names it. */
+    private record Skill(String picture, String ability, String key) {}
+
+    /** The colours of a weapon: the frames, what is flashed over them, and the letters. */
+    private record Look(int frame, int flash, int letter) {}
+
+    private static final Look COLD = new Look(0xFFB9C8F2, 0xFFE6EEFF, 0xFFDDE6FF);
+    private static final Look CRIMSON = new Look(0xFFE58A84, 0xFFFFE4DC, 0xFFFFE2DC);
 
     private final ESComponent host;
     private final Slot[] slots;
@@ -53,15 +63,16 @@ final class SkillSlots extends UIElement {
     @Nullable
     private ModularUI followed;
 
-    private SkillSlots(ESComponent host) {
+    private SkillSlots(ESComponent host, Look look, Skill... skills) {
         this.host = host;
         layout(layout -> {
             layout.widthPercent(100);
             layout.heightPercent(100);
         });
-        slots = new Slot[] {
-            new Slot("hunt", BowMoves.HUNT, BowMoves.HUNT_KEY, 0), new Slot("rain", BowMoves.RAIN, BowMoves.RAIN_KEY, 1)
-        };
+        slots = new Slot[skills.length];
+        for (int i = 0; i < slots.length; i++) {
+            slots[i] = new Slot(skills[i], look, i);
+        }
         addChildren(slots);
         addEventListener(UIEvents.MUI_CHANGED, event -> follow(getModularUI()));
         addEventListener(UIEvents.TICK, event -> {
@@ -73,7 +84,13 @@ final class SkillSlots extends UIElement {
     }
 
     static void register() {
-        UIProviders.register(BowMoves.SKILLS, component -> UI.of(new SkillSlots(component)));
+        UIProviders.register(BowMoves.SKILLS, component -> UI.of(new SkillSlots(
+                component,
+                COLD,
+                new Skill("xingqi_hunt", BowMoves.HUNT, BowMoves.HUNT_KEY),
+                new Skill("xingqi_rain", BowMoves.RAIN, BowMoves.RAIN_KEY))));
+        UIProviders.register(BladeMoves.SKILLS, component -> UI.of(new SkillSlots(
+                component, CRIMSON, new Skill("zuijin_eclipse", BladeEclipse.ID, BladeEclipse.KEY))));
     }
 
     private void follow(@Nullable ModularUI ui) {
@@ -98,6 +115,7 @@ final class SkillSlots extends UIElement {
 
     private static final class Slot extends UIElement {
         private final String ability;
+        private final int frame;
         private final UIElement picture = new UIElement();
         private final UIElement shade = new UIElement();
         private final UIElement flash = new UIElement();
@@ -109,8 +127,9 @@ final class SkillSlots extends UIElement {
         private long readyAt = Long.MIN_VALUE;
         private String shown = "";
 
-        Slot(String skill, String ability, String key, int place) {
-            this.ability = ability;
+        Slot(Skill skill, Look look, int place) {
+            ability = skill.ability();
+            frame = look.frame();
             layout(layout -> {
                 layout.positionType(TaffyPosition.ABSOLUTE);
                 layout.leftPercent(50);
@@ -119,8 +138,8 @@ final class SkillSlots extends UIElement {
                 layout.width(SIZE);
                 layout.height(SIZE);
             });
-            ResourceLocation image =
-                    ResourceLocation.fromNamespaceAndPath(CinderfallExample.NS, "textures/gui/xingqi_" + skill + ".png");
+            ResourceLocation image = ResourceLocation.fromNamespaceAndPath(
+                    CinderfallExample.NS, "textures/gui/" + skill.picture() + ".png");
             within(picture, 1, 1);
             picture.style(style -> style.background(SpriteTexture.of(image)));
             shade.layout(layout -> {
@@ -134,8 +153,8 @@ final class SkillSlots extends UIElement {
             flash.style(style -> style.background(new SDFRectTexture()
                     .setRadius(3f)
                     .setStroke(0f)
-                    .setColor(0xFFE6EEFF)
-                    .setBorderColor(0xFFE6EEFF)));
+                    .setColor(look.flash())
+                    .setBorderColor(look.flash())));
             within(seconds, 1, 1);
             seconds.setText("");
             seconds.textStyle(style -> style.textAlignHorizontal(Horizontal.CENTER)
@@ -144,12 +163,12 @@ final class SkillSlots extends UIElement {
                     .fontSize(9f)
                     .textColor(0xFFFFFFFF));
             TextElement letter = new TextElement();
-            letter.setText(InputConstants.getKey(key).getDisplayName().copy());
+            letter.setText(InputConstants.getKey(skill.key()).getDisplayName().copy());
             letter.textStyle(style -> style.textAlignHorizontal(Horizontal.CENTER)
                     .textAlignVertical(Vertical.CENTER)
                     .fontSize(6.5f)
                     .textShadow(true)
-                    .textColor(0xFFDDE6FF));
+                    .textColor(look.letter()));
             letter.layout(layout -> {
                 layout.positionType(TaffyPosition.ABSOLUTE);
                 layout.left(SIZE - 8);
@@ -174,7 +193,7 @@ final class SkillSlots extends UIElement {
         }
 
         private void framed() {
-            int colour = cooling ? FRAME_COOLING : FRAME;
+            int colour = cooling ? FRAME_COOLING : frame;
             style(style -> style.background(new SDFRectTexture()
                     .setRadius(3f)
                     .setStroke(1f)

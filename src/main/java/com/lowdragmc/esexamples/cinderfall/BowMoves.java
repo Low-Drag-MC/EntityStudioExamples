@@ -1,8 +1,6 @@
 package com.lowdragmc.esexamples.cinderfall;
 
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
-import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
-import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
@@ -21,9 +19,6 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
-import com.lowdragmc.entitystudio.runtime.collision.Collision;
-import com.lowdragmc.entitystudio.runtime.collision.HitResult;
-import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.movement.MoveInputVectors;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -34,13 +29,11 @@ import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.client.HeldKeys;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -56,8 +49,8 @@ import org.joml.Vector3f;
  * </pre>
  *
  * <p>None of them stops the wielder: the takes of the bow are the upper body's, over whatever the legs do. An arrow goes
- * to what the crosshair is on ({@link BowAim}), which only the player's client can say, so each shot is one order from
- * there ({@link BowOrder}): carried out on its own screen at once, and on the server, whose arrow is the one that hurts
+ * to what the crosshair is on ({@link WeaponAim}), which only the player's client can say, so each shot is one order from
+ * there ({@link AimedOrder}): carried out on its own screen at once, and on the server, whose arrow is the one that hurts
  * ({@link StarArrowComponent}), as it arrives.
  */
 public final class BowMoves {
@@ -218,6 +211,10 @@ public final class BowMoves {
 
     public static final float HUNT_COST = 25f;
     public static final float HUNT_COOLDOWN = 9f;
+    /** How far away somebody may be for the hunt to go after them, blocks, and how far off the crosshair, degrees. */
+    public static final double HUNT_REACH = 64;
+
+    public static final double HUNT_CONE = 14;
     public static final float RAIN_COOLDOWN = 40f;
     /** As far as the rain is called down, blocks from the wielder's shoulders, and how wide it falls. */
     public static final double RAIN_REACH = 28;
@@ -249,14 +246,10 @@ public final class BowMoves {
 
     // ---- what the server believes
 
-    /** An arrow may leave this far from the eyes of whoever shot it: a drawn arrow's tip, and how far they have moved. */
-    private static final double REACH = 3.5;
     /** A client's string may have been held this much longer than the server has seen it held, seconds. */
     private static final float HELD_SLACK = 0.25f;
     /** Seconds a shot cut short fades out over. */
     private static final float CUT_SHORT = 0.15f;
-    /** How long an arrow has flown before the server hears of it is made up for, at most, seconds. */
-    private static final float MOST_AHEAD = 0.15f;
     /** Ticks between two arrows, at least; a counter, which has a dodge before it, waits for none. */
     static final int ARROWS_APART = 6;
 
@@ -385,7 +378,7 @@ public final class BowMoves {
 
     /** The bow's abilities, which its ability set grants by id; each run a fresh copy. */
     public static void register() {
-        BowOrder.register();
+        AimedOrder.register();
 
         GameplayAbilities.register(SHOOT, shoot(), Shoot::new);
         GameplayAbilities.register(FOCUS, focus(), Focus::new);
@@ -469,7 +462,7 @@ public final class BowMoves {
         private int playing;
 
         @Nullable
-        private BowOrderTask order;
+        private AimedOrderTask order;
 
         private Again next;
 
@@ -513,7 +506,7 @@ public final class BowMoves {
             if (bow != null) {
                 bow.pressed();
             }
-            order = new BowOrderTask(run, given -> loose(run, given));
+            order = new AimedOrderTask(run, given -> loose(run, given));
             run.beginTask(order);
             next = again(run, CHAIN);
             // drawn already: there is no take to go through first. The server hears of that by the order: its client may
@@ -626,15 +619,15 @@ public final class BowMoves {
             if (order == null || body == null || !run.system().isLocallyControlled()) {
                 return;
             }
-            BowAim aim = BowAim.of(body);
+            WeaponAim aim = WeaponAim.of(body);
             Vec3 tip = bow == null ? body.getEyePosition() : bow.arrowTip();
             boolean counters = bow != null && bow.mayCounter();
-            order.give(new BowOrder(
+            order.give(new AimedOrder(
                     tip, aim.point(), drawing ? held(run) : 0f, counters ? COUNTER : number, aim.target()));
         }
 
         /** The string let go, on each side as its order comes. */
-        private void loose(AbilityActivation run, BowOrder given) {
+        private void loose(AbilityActivation run, AimedOrder given) {
             Entity body = run.getAvatarActorFromActorInfo();
             if (body == null || loosed) {
                 return;
@@ -666,12 +659,12 @@ public final class BowMoves {
             if (!shoots) {
                 return;
             }
-            Vec3 from = run.isForRemoteClient() ? believed(body, given.from()) : unblocked(body, given.from());
+            Vec3 from = run.isForRemoteClient() ? Projectiles.believed(body, given.from()) : Projectiles.unblocked(body, given.from());
             shoot(run, body, shot, body.getEyePosition(), from, given.at(), held);
             if (counters) {
                 Vec3 shoulders = StarEchoComponent.shoulders(bow.echoAt());
                 Vec3 tip = StarEchoComponent.arrowTip(bow.echoAt(), given.at());
-                shoot(run, body, Shot.ECHO, shoulders, unblocked(body, shoulders, tip), given.at(), held);
+                shoot(run, body, Shot.ECHO, shoulders, Projectiles.unblocked(body, shoulders, tip), given.at(), held);
                 bow.countered();
             }
         }
@@ -684,16 +677,16 @@ public final class BowMoves {
                 AbilityActivation run, Entity body, Shot shot, Vec3 eyes, Vec3 tip, Vec3 at, float held) {
             Vec3 look = body.getLookAngle();
             // somebody pressed against them is not past the tip
-            Vec3 from = BowAim.isPast(tip, at, look) ? tip : eyes;
-            Vec3 way = BowAim.way(from, at, look);
+            Vec3 from = WeaponAim.isPast(tip, at, look) ? tip : eyes;
+            Vec3 way = WeaponAim.way(from, at, look);
             float speed = flight(shot, held);
             run.system()
                     .executeGameplayCue(
                             LOOSE_CUE,
-                            cue(run, strength(shot, held), speed, from, way, shot.ordinal(), run.makeEffectContext()));
+                            Projectiles.cue(run, strength(shot, held), speed, from, way, shot.ordinal(), run.makeEffectContext()));
             if (run.hasAuthority()) {
                 StarArrowComponent.shoot(
-                        body, from, way, speed, shot, blowFor(shot, held), ahead(body) - shot.delay());
+                        body, from, way, speed, shot, blowFor(shot, held), Projectiles.ahead(body) - shot.delay());
             }
         }
 
@@ -808,9 +801,9 @@ public final class BowMoves {
                 return;
             }
             StarBowComponent bow = bowOf(run);
-            BowOrderTask order = new BowOrderTask(run, given -> go(run, bow, given.number()));
+            AimedOrderTask order = new AimedOrderTask(run, given -> go(run, bow, given.number()));
             run.beginTask(order);
-            order.give(new BowOrder(body.position(), body.position(), 0f, wayOf(body), null));
+            order.give(new AimedOrder(body.position(), body.position(), 0f, wayOf(body), null));
         }
 
         private static void go(AbilityActivation run, @Nullable StarBowComponent bow, int number) {
@@ -1016,54 +1009,8 @@ public final class BowMoves {
         return GameplayAssets.get(ESAssetKinds.EFFECT, run.system(), ref);
     }
 
-    /** What a cue of the bow's is told. */
-    static GameplayCueParameters cue(
-            AbilityActivation run, float strength, float raw, Vec3 at, Vec3 normal, int kind, EffectContext context) {
-        return new GameplayCueParameters(
-                strength,
-                raw,
-                context,
-                new Vector3d(at.x, at.y, at.z),
-                new Vector3d(normal.x, normal.y, normal.z),
-                kind,
-                1,
-                null,
-                null,
-                null,
-                null,
-                null);
-    }
-
     @Nullable
     static StarBowComponent bowOf(AbilityActivation run) {
         return StarBowComponent.of(run.getAvatarActorFromActorInfo());
-    }
-
-    /** Where a client says an arrow left from, as far as it can have been. */
-    public static Vec3 believed(Entity body, Vec3 tip) {
-        Vec3 eyes = body.getEyePosition();
-        Vec3 off = tip.subtract(eyes);
-        return unblocked(body, off.length() > REACH ? eyes.add(off.normalize().scale(REACH)) : tip);
-    }
-
-    /** {@code tip}, or this side of a wall the bow is held through. */
-    static Vec3 unblocked(Entity body, Vec3 tip) {
-        return unblocked(body, body.getEyePosition(), tip);
-    }
-
-    /** {@code tip}, or this side of a wall between it and the {@code eyes} of what holds the bow. */
-    static Vec3 unblocked(Entity body, Vec3 eyes, Vec3 tip) {
-        HitResult wall = Collision.trace(body.level(), eyes, tip)
-                .byObjectTypes(CollisionChannels.WORLD_ID)
-                .ignore(body)
-                .single();
-        return wall == null ? tip : wall.impactPoint().subtract(tip.subtract(eyes).normalize().scale(0.1));
-    }
-
-    /** Seconds ago the player let go of what the server hears of now. */
-    static float ahead(Entity body) {
-        return body instanceof ServerPlayer player
-                ? Math.min(MOST_AHEAD, player.connection.latency() / 2000f)
-                : 0f;
     }
 }

@@ -130,7 +130,7 @@ otherwise `/es mount @s body es:player`.
 | Held | Charge: a cleave, and charged in full it splits the ground | Draw: harder the longer, and perfect let go just as it is full |
 | Right button | Guard; raised just as a blow lands it is a parry, and the left button strikes back | The view closer, for as long as it is held |
 | Left Alt | Dash | Dodge any way, the string still drawn; just as a blow lands, the left button is a counter |
-| R | | Arrows that follow what you look at |
+| R | Two crescents: the first holds on to what you look at and cuts on, the second bursts on it | Arrows that follow what you look at |
 | V | | A circle where you look: the left button has it rain arrows there, the right button lets it be |
 
 Running, dashing and dodging cost stamina. Run out of it and you have to get your breath back.
@@ -143,8 +143,9 @@ The code is in `com.lowdragmc.esexamples.cinderfall`, the files in `assets/es_ex
 | --- | --- |
 | `CinderfallExample` | What the example registers, and where it starts |
 | `HeldWeapons`, `Fighters`, `Stamina` | The prefab a weapon in the hand puts on, and what both weapons share: stamina and the bars |
-| `BladeMoves`, `BladeAim`, `GroundRiftComponent` | The blade's moves, each an ability with a montage; how a blow turns to who is near; the split ground |
-| `BowMoves`, `BowSkills`, `BowOrder`, `Star*Component` | The bow's; an arrow drawn on the shooter's screen at once and struck with on the server; its skills |
+| `WeaponAim`, `AimedOrder`, `Projectiles` | Aiming of both weapons, how what a client aimed at gets to the server, and what flies |
+| `BladeMoves`, `BladeAim`, `BladeEclipse`, `GroundRiftComponent` | The blade's moves, each an ability with a montage; how a blow turns to who is near; its skill; the split ground |
+| `BowMoves`, `BowSkills`, `Star*Component` | The bow's; an arrow drawn on the shooter's screen at once and struck with on the server; its skills |
 | `DragonMoves`, `DragonLeaps`, `DragonSignatures`, `DragonBrain` | What the dragon does, on the ground, in the air and in its second phase, and the parts of the State Tree that chooses |
 | `LairComponent`, `CourtComponent`, `RetinueComponent` | Its ground: waking, going home, the stones that come up, the dead it calls |
 | `DragonEntrance`, `DragonFinish` | When its cutscenes are played and where everybody stands in them |

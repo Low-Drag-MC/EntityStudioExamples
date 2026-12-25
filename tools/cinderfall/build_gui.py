@@ -1,6 +1,6 @@
-"""The pictures of the bow's interface: the two skills' icons and the darkened edges of a perfect dodge.
+"""The pictures of the weapons' interface: the skills' icons and the darkened edges of the bow's perfect dodge.
 
-    python tools/cinderfall/build_bow_gui.py
+    python tools/cinderfall/build_gui.py
 
 Drawn from distances, so they come out the same every time; written into textures/gui of the example's assets.
 """
@@ -18,6 +18,11 @@ FINE = 4
 COLD = np.array([0.62, 0.78, 1.0])
 WHITE = np.array([0.95, 0.98, 1.0])
 DEEP = np.array([0.07, 0.10, 0.26])
+
+CRIMSON = np.array([1.0, 0.07, 0.13])
+HOT = np.array([1.0, 0.93, 0.86])
+DRIED = np.array([0.30, 0.03, 0.06])
+INK = np.array([0.015, 0.008, 0.02])
 
 
 def grid(size):
@@ -50,10 +55,10 @@ def curve(a, b, c, d, steps=28):
 
 
 class Picture:
-    def __init__(self):
+    def __init__(self, ground=DEEP):
         self.x, self.y = grid(SIZE)
         glow = np.exp(-((self.x - .5) ** 2 + (self.y - .5) ** 2) * 6)
-        self.rgb = DEEP[None, None] * (.35 + 1.2 * glow[..., None])
+        self.rgb = ground[None, None] * (.35 + 1.2 * glow[..., None])
 
     def light(self, amount, colour):
         amount = np.clip(amount, 0, 1)[..., None]
@@ -114,6 +119,25 @@ def rain():
     p.save('xingqi_rain.png')
 
 
+def eclipse():
+    """A black disc with fire round it, two cuts across."""
+    p = Picture(DRIED)
+    dx, dy = p.x - .5, p.y - .5
+    r, a = np.hypot(dx, dy), np.arctan2(dy, dx)
+    rays = .5 + .5 * np.sin(a * 9 + 1.3) * np.sin(a * 5 - .6)
+    p.light(np.exp(-np.clip(r - .25, 0, 1) / (.035 + .10 * rays)) * 1.05, CRIMSON)
+    p.light(np.clip((.25 - r) / .008, 0, 1), INK)
+    p.light(np.exp(-(np.abs(r - .25) / .020) ** 2), HOT)
+    for sign in (1, -1):
+        cut = [(.5 + sign * (t - .5) * .92, .5 + (t - .5) * .74 + .07 * (1 - (2 * t - 1) ** 2) - .035)
+               for t in np.linspace(0, 1, 25)]
+        d, t = polyline(p.x, p.y, cut)
+        wide = .030 * (1 - (2 * t - 1) ** 2 * .96)
+        p.light(np.exp(-(d / (wide * 1.9 + .002)) ** 2) * .85, CRIMSON)
+        p.light(np.clip((wide - d) / .006, 0, 1), HOT)
+    p.save('zuijin_eclipse.png')
+
+
 def edges():
     """Nothing in the middle, dark blue towards the corners; no more than the shape, so it may be small."""
     size = 128
@@ -129,4 +153,5 @@ def edges():
 if __name__ == '__main__':
     hunt()
     rain()
+    eclipse()
     edges()

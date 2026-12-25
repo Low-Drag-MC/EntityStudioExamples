@@ -67,6 +67,8 @@ import org.joml.Vector3fc;
  *                          mostly taken by the blade, none at all just after raising it (a parry)
  *   Left Alt               a dash, the way the movement keys are held; it costs stamina, its start is out of reach of
  *                          blows, and it cuts any blow but while the blade is going through
+ *   R                      two crescents sent across each other at who is looked at ({@link BladeEclipse}); it costs
+ *                          stamina and has a cooldown
  * </pre>
  *
  * <p>What it kills it may finish off besides, in a sequence of its own: the dragon ({@link BladeFinish}).
@@ -128,6 +130,9 @@ public final class BladeMoves {
     public static final String RIFT_EFFECT = ref("ability/zuijin_rift_damage.es_effect.nbt");
     /** What every one of its damage effects is: by it a death is known to be the blade's ({@link BladeFinish}). */
     public static final GameplayTag BLOW = GameplayTag.of(EsGameplayTags.EFFECT_DAMAGE.name() + ".zuijin");
+
+    /** The skill's slot, made by the client. */
+    public static final String SKILLS = NS + ":zuijin_skills";
 
     // ---- what is seen
 
@@ -255,6 +260,11 @@ public final class BladeMoves {
         return "file(./ldlib2/assets/" + NS + "/" + path + ")";
     }
 
+    /** One of the blade's FX, by its id. */
+    public static String fx(String name) {
+        return NS + ":zuijin/" + name;
+    }
+
     /** The montage of the blade's move {@code name}. */
     public static String montage(String name) {
         return ref("anim/zuijin_" + name + ".es_montage.nbt");
@@ -267,6 +277,8 @@ public final class BladeMoves {
         GameplayAbilities.register(GUARD_HIT, guardHit(), GuardHit::new);
         GameplayAbilities.register(DODGE, dodge(), Dodge::new);
         GameplayAbilities.register(DRAW, draw(), Draw::new);
+        GameplayAbilities.register(BladeEclipse.ID, BladeEclipse.settings(), BladeEclipse::new);
+        AimedOrder.register();
         GameplayAbilities.register(BladeFinish.ID, BladeFinish.settings(), BladeFinish::new);
     }
 
@@ -277,7 +289,11 @@ public final class BladeMoves {
      * One object a grant: what it notes of the body as it is asked to start is read once it does ({@link Moves}).
      */
     static AbilitySettings moves() {
-        return settings(EsGameplayTags.ABILITY_ATTACK, EsGameplayTags.ABILITY_BLOCK, EsGameplayTags.ABILITY_DODGE)
+        return settings(
+                        EsGameplayTags.ABILITY_ATTACK,
+                        EsGameplayTags.ABILITY_BLOCK,
+                        EsGameplayTags.ABILITY_DODGE,
+                        EsGameplayTags.ABILITY_SKILL)
                 .withNet(AbilityNetSettings.DEFAULT.withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR))
                 .withComboGraph(MOVES_GRAPH)
                 .withBufferSeconds(BUFFER_SECONDS);
@@ -289,6 +305,7 @@ public final class BladeMoves {
                         EsGameplayTags.ABILITY_BLOCK,
                         EsGameplayTags.ABILITY_ATTACK,
                         EsGameplayTags.ABILITY_DODGE,
+                        EsGameplayTags.ABILITY_SKILL,
                         EsGameplayTags.ABILITY_BLOCK)
                 .withBufferSeconds(BUFFER_SECONDS);
     }
@@ -302,6 +319,7 @@ public final class BladeMoves {
                         EsGameplayTags.ABILITY_DODGE,
                         EsGameplayTags.ABILITY_ATTACK,
                         EsGameplayTags.ABILITY_BLOCK,
+                        EsGameplayTags.ABILITY_SKILL,
                         EsGameplayTags.ABILITY_DODGE)
                 .withCost(Stamina.cost(Stamina.DODGE_COST))
                 .withBufferSeconds(DODGE_BUFFER_SECONDS);
@@ -339,7 +357,7 @@ public final class BladeMoves {
                 .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED));
     }
 
-    private static AbilitySettings settings(GameplayTag ability, GameplayTag... cuts) {
+    static AbilitySettings settings(GameplayTag ability, GameplayTag... cuts) {
         return new AbilitySettings(
                 GameplayTagContainer.of(ability),
                 null,
@@ -477,7 +495,7 @@ public final class BladeMoves {
 
     private static final EsShape UNDER_THE_FEET = EsShape.box(0.28f, OFF_THE_GROUND / 2f, 0.28f);
 
-    private static boolean isAirborne(Entity body) {
+    static boolean isAirborne(Entity body) {
         return !body.onGround()
                 && !Collision.overlap(
                                 body.level(),
@@ -490,7 +508,7 @@ public final class BladeMoves {
     }
 
     /** The guard up again after another move, its key held all along: where the body is steered, as a press would be. */
-    private static void guardAgain(AbilityActivation run) {
+    static void guardAgain(AbilityActivation run) {
         AbilitySystemComponent system = run.system();
         if (!run.isLocallyControlled() || !system.isInputTagHeld(GUARD_INPUT)) {
             return;
@@ -689,7 +707,7 @@ public final class BladeMoves {
      * A move's montage for this run, to its end, blend-out included, stopping whatever montage the body plays; the run
      * is over with it. The montage's own Turn Windows say how the body turns under it.
      */
-    private static PlayMontageAndWaitTask play(AbilityActivation run, String montage, MoveMixMode mix) {
+    static PlayMontageAndWaitTask play(AbilityActivation run, String montage, MoveMixMode mix) {
         PlayMontageAndWaitTask task = PlayMontageAndWaitTask.playMontageAndWait(
                 run,
                 "",

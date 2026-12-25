@@ -46,6 +46,12 @@ public final class CinderfallSounds {
     public static final String BLADE_RELEASE = sound("blade.release");
     /** The ground tearing open away from the blow. */
     public static final String BLADE_RIFT = sound("blade.rift");
+    /** A crescent let go: 0.12. */
+    public static final String BLADE_ECLIPSE_CAST = sound("blade.eclipse_cast");
+    /** One going round in what it cuts, from as it gets there. */
+    public static final String BLADE_ECLIPSE_BITES = sound("blade.eclipse_bites");
+    /** The two met: at once. */
+    public static final String BLADE_ECLIPSE = sound("blade.eclipse");
 
     public static final String BLADE_GUARD_UP = sound("blade.guard_up");
     public static final String BLADE_GUARD_HIT = sound("blade.guard_hit");

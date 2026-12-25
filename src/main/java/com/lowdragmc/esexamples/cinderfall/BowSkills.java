@@ -9,7 +9,6 @@ import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
-import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
@@ -162,7 +161,7 @@ final class BowSkills {
                 run.system()
                         .executeGameplayCue(
                                 BowMoves.PHASE_CUE,
-                                BowMoves.cue(run, 1f, 0f, body.position(), facing, 1, run.makeEffectContext()));
+                                Projectiles.cue(run, 1f, 0f, body.position(), facing, 1, run.makeEffectContext()));
             }
             run.beginTask(BowMoves.travelling(run, BowMoves.PHASE_MONTAGE, BowMoves.WAYS[bow.dodgeWay()]));
             if (!bow.isPulling()) {
@@ -208,53 +207,43 @@ final class BowSkills {
                 return;
             }
             occupy(run, BowMoves.HUNT_LOOSES + NEXT_ARROW);
-            BowOrderTask order = new BowOrderTask(run, given -> loose(run, given));
+            AimedOrderTask order = new AimedOrderTask(run, given -> loose(run, given));
             run.beginTask(order);
             PlayMontageAndWaitTask cast = BowMoves.upper(run, BowMoves.HUNT_MONTAGE, 0f);
             cast.onNotifyBegin.add(event -> {
                 Entity body = run.getAvatarActorFromActorInfo();
                 if (BowMoves.LOOSE_NOTIFY.equals(event.notifyName()) && body != null) {
-                    BowAim aim = BowAim.hunted(body);
-                    order.give(new BowOrder(tip(run, body), aim.point(), 0f, 0, aim.target()));
+                    WeaponAim aim = WeaponAim.near(body, BowMoves.HUNT_REACH, BowMoves.HUNT_CONE);
+                    order.give(new AimedOrder(tip(run, body), aim.point(), 0f, 0, aim.target()));
                 }
             });
             endsWith(run, cast);
         }
 
-        private void loose(AbilityActivation run, BowOrder given) {
+        private void loose(AbilityActivation run, AimedOrder given) {
             Entity body = run.getAvatarActorFromActorInfo();
             if (loosed || body == null) {
                 return;
             }
             loosed = true;
             boolean told = run.isForRemoteClient();
-            Entity target = !told || BowAim.mayHunt(body, given.target(), given.at()) ? given.target() : null;
+            Entity target = !told
+                            || WeaponAim.mayAim(
+                                    body, given.target(), given.at(), BowMoves.HUNT_REACH, BowMoves.HUNT_CONE)
+                    ? given.target()
+                    : null;
             Vec3 from = told
-                    ? BowMoves.believed(body, given.from())
-                    : BowMoves.unblocked(body, given.from());
+                    ? Projectiles.believed(body, given.from())
+                    : Projectiles.unblocked(body, given.from());
             Vec3 way = given.at().subtract(from);
-            Vec3 at = way.length() > BowAim.RANGE ? from.add(way.normalize().scale(BowAim.RANGE)) : given.at();
-            EffectContext context = run.makeEffectContext();
+            Vec3 at = way.length() > WeaponAim.RANGE ? from.add(way.normalize().scale(WeaponAim.RANGE)) : given.at();
             run.system()
                     .executeGameplayCue(
                             BowMoves.HUNT_CUE,
-                            BowMoves.cue(run, 1f, 0f, from, at, 1, target == null ? context : after(context, target)));
+                            Projectiles.cue(run, 1f, 0f, from, at, 1, Projectiles.after(run, target)));
             if (run.hasAuthority()) {
-                StarHuntComponent.hunt(body, from, at, target, BowMoves.ahead(body));
+                StarHuntComponent.hunt(body, from, at, target, Projectiles.ahead(body));
             }
-        }
-
-        /** {@code context} naming who is hunted: a cue is told bodies by it. */
-        private static EffectContext after(EffectContext context, Entity target) {
-            return new EffectContext(
-                    context.instigatorId(),
-                    context.causerId(),
-                    context.abilityId(),
-                    context.abilityLevel(),
-                    null,
-                    null,
-                    List.of(target.getId()),
-                    null);
         }
     }
 
@@ -362,12 +351,12 @@ final class BowSkills {
             }
             occupy(run, BowMoves.RAIN_LOOSES + NEXT_ARROW);
             middle = run.isForRemoteClient()
-                    ? BowAim.settled(body, within(body.position(), at, BowMoves.RAIN_REACH + REACH_SLACK))
+                    ? WeaponAim.settled(body, within(body.position(), at, BowMoves.RAIN_REACH + REACH_SLACK))
                     : at;
             run.system()
                     .executeGameplayCue(
                             BowMoves.CIRCLE_CUE,
-                            BowMoves.cue(run, 1f, 0f, middle, Vec3.ZERO, 1, run.makeEffectContext()));
+                            Projectiles.cue(run, 1f, 0f, middle, Vec3.ZERO, 1, run.makeEffectContext()));
             if (run.hasAuthority()) {
                 rooted = run.applyGameplayEffectToOwner(BowMoves.effect(run, BowMoves.CASTING), 1, 1);
             }
@@ -402,7 +391,7 @@ final class BowSkills {
             run.system()
                     .executeGameplayCue(
                             BowMoves.RAIN_CUE,
-                            BowMoves.cue(run, 1f, 0f, middle, Vec3.ZERO, 1, run.makeEffectContext()));
+                            Projectiles.cue(run, 1f, 0f, middle, Vec3.ZERO, 1, run.makeEffectContext()));
             StarRainComponent.fall(body, middle);
         }
 

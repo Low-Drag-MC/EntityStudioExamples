@@ -52,22 +52,25 @@ import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
 import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
 import com.lowdragmc.entitystudio.runtime.player.PlayerBlendSpaces;
 import com.lowdragmc.entitystudio.runtime.player.PlayerFacingComponent;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
-import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
-import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimLayerOverlayComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ImportedIds;
 import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
@@ -394,6 +397,12 @@ public final class BladeAssets {
         root.addComponent(facing);
         // where its finish has the leap end
         root.addComponent(new MotionWarpingComponent());
+        ESObject slots = new ESObject("skills");
+        HUDComponent skills = new HUDComponent();
+        skills.setTemplate(AssetRef.of(BladeMoves.SKILLS));
+        skills.setPerspective(PerspectiveFilter.ANY);
+        slots.addComponent(skills);
+        root.addChild(slots);
         // simulated in the editor, it is held by the built-in player with the stamina its dash costs, as in the game
         root.setPreMounts(List.of(
                 new PreMount(ESMount.BODY, PlayerPrefab.ID_STRING, ESMountFlags.SKIN),

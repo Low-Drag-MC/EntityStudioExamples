@@ -79,9 +79,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.esexamples.cinderfall.BladeAim;
+import com.lowdragmc.esexamples.cinderfall.BladeEclipse;
 import com.lowdragmc.esexamples.cinderfall.BladeFinish;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
+import com.lowdragmc.esexamples.cinderfall.EclipseComponent;
 import com.lowdragmc.esexamples.cinderfall.GroundRiftComponent;
 import com.lowdragmc.esexamples.cinderfall.HeldSoundNotify;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
@@ -294,6 +296,19 @@ public final class BladeMoveAssets {
     static final String DRAW_CLIP = "zj_draw";
     static final float DRAW = 0.55f;
 
+    static final String ECLIPSE_CLIP = "zj_eclipse";
+    static final float ECLIPSE = 1.60f;
+    /** When the blade goes through, up across and then down across; no more than the guard cuts it short then. */
+    private static final List<Span> ECLIPSE_STROKES = List.of(new Span(0.27f, 0.42f), new Span(0.68f, 0.82f));
+    /** The blade is straight ahead, and the first crescent goes on from it. */
+    static final float ECLIPSE_CASTS = 0.345f;
+    /** From here on a blow may cut it, and moving ends it. */
+    private static final float ECLIPSE_CANCEL = 0.98f;
+
+    private static final float ECLIPSE_WALK = 1.12f;
+    /** How long before its sound is at its loudest a crescent's starts. */
+    private static final float ECLIPSE_HEARD = 0.12f;
+
     /** Degrees a second a blow turns to where it is aimed, before it cuts: half round in under a sixth of a second. */
     static final float AIM_TURN_RATE = 1150f;
 
@@ -320,6 +335,8 @@ public final class BladeMoveAssets {
         String underfoot = expect(BladeMoves.RIFT_EFFECT, write("ability/zuijin_rift_damage.es_effect.nbt",
                 EffectCodec.TYPE, EffectCodec.write(damage(null))));
         cues();
+        EclipseFx.build();
+        crescent();
 
         blow(clips, blade, REND, new Blow(damage, BladeMoves.REND_DAMAGE, BladeMoves.STAGGER,
                 BladeMoves.REND_POISE, 0.05f, 0.6f, "swing_light", "hit"));
@@ -344,6 +361,7 @@ public final class BladeMoveAssets {
         rift(underfoot);
         montage(BladeMoves.GUARD_MONTAGE, "zuijin_guard", guard(clips));
         montage(BladeMoves.DASH_MONTAGE, "zuijin_dash", dash(clips));
+        montage(BladeEclipse.MONTAGE, "zuijin_eclipse", eclipse(clips, blade));
         montage(BladeMoves.DRAW_MONTAGE, "zuijin_draw", draw(clips));
         montage(BladeFinish.STRIKER_MONTAGE, "zuijin_finish", finish(clips, blade));
         expect(BladeMoves.MOVES_GRAPH, write("ability/zuijin_moves.es_combo_graph.nbt", ComboGraphCodec.TYPE,
@@ -355,6 +373,7 @@ public final class BladeMoveAssets {
                 new AbilitySetDef.Entry(BladeMoves.GUARD, BladeMoves.GUARD_INPUT),
                 new AbilitySetDef.Entry(BladeMoves.GUARD_HIT),
                 new AbilitySetDef.Entry(BladeMoves.DODGE, BladeMoves.DODGE_INPUT),
+                new AbilitySetDef.Entry(BladeEclipse.ID, BladeEclipse.INPUT),
                 new AbilitySetDef.Entry(BladeMoves.DRAW),
                 new AbilitySetDef.Entry(BladeFinish.ID));
         return new Built(keys, abilities);
@@ -452,8 +471,8 @@ public final class BladeMoveAssets {
     private static final float HELD_WINDOW = 0.12f;
 
     /**
-     * A blow. Before the blade goes through, a dash or the guard cuts it as at any time after; while it does, only the
-     * guard. The button still down as the next blow could go on, it is a charge.
+     * A blow. Before the blade goes through, a dash, the guard or the skill cuts it as at any time after; while it does,
+     * only the guard. The button still down as the next blow could go on, it is a charge.
      */
     private static void blow(Map<String, String> clips, Matrix4f blade, Swing swing, Blow blow) {
         String name = "zuijin_" + swing.name();
@@ -472,11 +491,13 @@ public final class BladeMoveAssets {
             notifies.state(cut.from(), cut.to() + 0.02f, ATTACKS,
                     new ImpactNotify(blow.hold(), blow.shake(), sound(blow.hits())));
             notifies.state(cut.from(), cut.to(), ATTACKS, attack);
-            notifies.state(cutFrom, cut.from(), CUTS, cutBy(EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_BLOCK));
+            notifies.state(cutFrom, cut.from(), CUTS, cutBy(
+                    EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_BLOCK, EsGameplayTags.ABILITY_SKILL));
             notifies.state(cut.from(), cut.to(), CUTS, cutBy(EsGameplayTags.ABILITY_BLOCK));
             cutFrom = cut.to();
         }
-        notifies.state(cutFrom, swing.length(), CUTS, cutBy(EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_BLOCK));
+        notifies.state(cutFrom, swing.length(), CUTS, cutBy(
+                EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_BLOCK, EsGameplayTags.ABILITY_SKILL));
         notifies.state(0f, swing.walk(), CUTS, jumpAndCrouch(true));
 
         notifies.state(swing.next().from(), swing.next().to(), COMBO, ComboWindowNotify.named(NEXT));
@@ -705,9 +726,11 @@ public final class BladeMoveAssets {
         notifies.state(0f, out, STATES, new TagWindowNotify(EsGameplayTags.STATE_GUARD_BLOCKING));
         notifies.state(0f, out, TURNS, new TurnWindowNotify(TurnMode.CONTROL_ROTATION, GUARD_TURN_RATE));
         // raised afresh only once it has done what it does: not while it is raised or held
-        notifies.state(0f, parry, CUTS, cutBy(EsGameplayTags.ABILITY_ATTACK, EsGameplayTags.ABILITY_DODGE));
+        notifies.state(0f, parry, CUTS, cutBy(
+                EsGameplayTags.ABILITY_ATTACK, EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_SKILL));
         notifies.state(parry + INSIDE, ends, CUTS, cutBy(
-                EsGameplayTags.ABILITY_ATTACK, EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_BLOCK));
+                EsGameplayTags.ABILITY_ATTACK, EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_SKILL,
+                EsGameplayTags.ABILITY_BLOCK));
         notifies.instant(0f, SOUNDS, new PlaySoundNotify(sound("guard_up")));
         notifies.instant(hit + INSIDE, SOUNDS, new PlaySoundNotify(sound("guard_hit")));
         notifies.instant(hit + INSIDE, SOUNDS, new JoltNotify(0.6f, true));
@@ -745,7 +768,8 @@ public final class BladeMoveAssets {
         notifies.state(0f, DASH_TURN_UNTIL, TURNS, new TurnWindowNotify(TurnMode.MOVEMENT, DASH_TURN_RATE));
         notifies.state(DASH_TURN_UNTIL, DASH_LENGTH, TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
         notifies.state(DASH_CUT_FROM, DASH_LENGTH, CUTS, cutBy(
-                EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_BLOCK, EsGameplayTags.ABILITY_ATTACK));
+                EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_BLOCK, EsGameplayTags.ABILITY_ATTACK,
+                EsGameplayTags.ABILITY_SKILL));
         // the walk is left free, for the turn at its start and for a dash pressed again in its tail to go the way the
         // keys are held; moving as it has stopped goes on from it
         notifies.state(0f, DASH_WALK_FROM, CUTS, jumpAndCrouch(true));
@@ -765,6 +789,56 @@ public final class BladeMoveAssets {
                 DASH_BLEND_IN,
                 DASH_BLEND_OUT,
                 notifies.events);
+    }
+
+    /**
+     * The skill: two cuts across each other with a turn between them, a crescent let go as the blade is straight ahead in
+     * each ({@link BladeEclipse}). The body turns after the view until the second is; a dash or the guard cuts it
+     * anywhere but while the blade goes through, and then only the guard: what has not been let go by then never is.
+     */
+
+    private static Timeline eclipse(Map<String, String> clips, Matrix4f blade) {
+        Notifies notifies = new Notifies();
+        float cutFrom = 0f;
+        for (int i = 0; i < ECLIPSE_STROKES.size(); i++) {
+            Span stroke = ECLIPSE_STROKES.get(i);
+            float casts = ECLIPSE_CASTS + i * EclipseComponent.SECOND_AFTER;
+            notifies.state(cutFrom, stroke.from(), CUTS, cutBy(EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_BLOCK));
+            notifies.state(stroke.from(), stroke.to(), CUTS, cutBy(EsGameplayTags.ABILITY_BLOCK));
+            cutFrom = stroke.to();
+            notifies.state(stroke.from(), stroke.to(), FX, slash(blade, stroke.from(), stroke.to(), 0f));
+            notifies.instant(casts - ECLIPSE_HEARD, SOUNDS, new PlaySoundNotify(sound("eclipse_cast")));
+            notifies.instant(casts, SOUNDS, new JoltNotify(0.7f));
+            notifies.instant(casts, ATTACKS, new MontageNotify(BladeEclipse.CAST_NOTIFY));
+        }
+        notifies.state(0f, ECLIPSE_STROKES.getFirst().from(), FX, timedBladeFx(blade, EclipseFx.GATHER));
+        notifies.state(cutFrom, ECLIPSE_CANCEL, CUTS, cutBy(EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_BLOCK));
+        notifies.state(ECLIPSE_CANCEL, ECLIPSE, CUTS, cutBy(
+                EsGameplayTags.ABILITY_DODGE, EsGameplayTags.ABILITY_BLOCK, EsGameplayTags.ABILITY_ATTACK));
+        notifies.state(0f, ECLIPSE_WALK, CUTS, jumpAndCrouch(true));
+        notifies.instant(ECLIPSE_CANCEL + GUARD_AGAIN_AFTER, COMBO, new MontageNotify(BladeMoves.GUARD_NOTIFY));
+        float aimed = ECLIPSE_CASTS + EclipseComponent.SECOND_AFTER;
+        notifies.state(0f, aimed, TURNS, new TurnWindowNotify(TurnMode.CONTROL_ROTATION, AIM_TURN_RATE));
+        notifies.state(aimed, ECLIPSE, TURNS, new TurnWindowNotify(TurnMode.LOCKED, 0f));
+        return new Timeline(
+                PlayerAnimLayers.SLOT_FULL_BODY,
+                List.of(new MontageSegment(rooted(clips, ECLIPSE_CLIP, ECLIPSE), 0f, 0f, ECLIPSE, 1f, 1)),
+                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
+                0.06f,
+                SWING_BLEND_OUT,
+                notifies.events);
+    }
+
+    /** One crescent, with what is seen of it ({@link EclipseComponent}). */
+    private static void crescent() {
+        ESObject root = new ESObject("zuijin_crescent");
+        root.addComponent(new EclipseComponent());
+        ESObject flying = new ESObject(EclipseComponent.FLYING);
+        flying.addChild(BowAssets.player(EclipseComponent.CRESCENT, fx(EclipseFx.CRESCENT), false, false));
+        flying.addChild(BowAssets.player(EclipseComponent.EMBERS, fx(EclipseFx.EMBERS), false, false));
+        flying.addChild(BowAssets.player(EclipseComponent.BITES, fx(EclipseFx.BITES), false, false));
+        root.addChild(flying);
+        BladeAssets.writePrefab(BladeEclipse.CRESCENT, root);
     }
 
     /** The blade taken out, on the arms, whatever the legs do. */
@@ -882,7 +956,7 @@ public final class BladeMoveAssets {
     }
 
     private static String fx(String name) {
-        return NS + ":zuijin/" + name;
+        return BladeMoves.fx(name);
     }
 
     /** One of the blade's FX, where the art puts them, following the blade. */
@@ -1131,7 +1205,7 @@ public final class BladeMoveAssets {
     // ---- the keys
 
     /**
-     * The blade's keys over the player's own: both buttons for as long as they are down, Left Alt as it goes down.
+     * The blade's keys over the player's own: both buttons for as long as they are down, Left Alt and R as they go down.
      * Minecraft's clicks are taken from both buttons while it is held — breaking, hitting, using — in either
      * perspective; picking a block is left.
      */
@@ -1139,12 +1213,15 @@ public final class BladeMoveAssets {
         String attack = action("zuijin_attack", BladeMoves.ATTACK_INPUT);
         String guard = action("zuijin_guard", BladeMoves.GUARD_INPUT);
         String dodge = action("zuijin_dodge", BladeMoves.DODGE_INPUT);
+        String eclipse = action("zuijin_eclipse", BladeEclipse.INPUT);
         InputContextDef context = new InputContextDef()
                 .priority(KEYS_PRIORITY)
                 // no trigger: the first blow as the button goes down, a charge while it stays down, let go as it comes up
                 .bind(new InputBinding(KeySpec.raw(ATTACK_KEY), new InputMappingDef(attack)))
                 .bind(new InputBinding(KeySpec.raw(GUARD_KEY), new InputMappingDef(guard)))
                 .bind(new InputBinding(KeySpec.raw(DODGE_KEY), new InputMappingDef(dodge).trigger(new PressedTrigger())))
+                .bind(new InputBinding(
+                        KeySpec.raw(BladeEclipse.KEY), new InputMappingDef(eclipse).trigger(new PressedTrigger())))
                 .suppressing(
                         VanillaInteraction.BREAK_BLOCK,
                         VanillaInteraction.ATTACK_ENTITY,

@@ -21,14 +21,17 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.esexamples.cinderfall.BladeEclipse;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
+import com.lowdragmc.esexamples.cinderfall.EclipseComponent;
 import com.lowdragmc.esexamples.cinderfall.GroundTrailComponent;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.Stamina;
@@ -46,6 +49,7 @@ import com.lowdragmc.photon.client.fx.FXHelper;
 import com.lowdragmc.photon.client.fx.FXPreloader;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.ShaderGraphMaterial;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -80,10 +84,10 @@ import org.jetbrains.annotations.Nullable;
  * The blade's moves played as a player plays them, by its keys: the string tapped through, a press too late, the string
  * left after two, a blow aimed by the keys and by the view, the lunge and the cut in the air, the charge held and let
  * go — held in full, the ground split — the guard held — parrying, blocking, walking and held across its loop — its
- * riposte, what it cuts, and the dash, toward a held key and ahead; then the blade put away. Measured on the player's
- * own client, where they play first, and on the server, which lands what they hit: which montage plays and where it
- * went on, how the body turns and moves (by ticks), the blade's FX and the blows' FX as they spawn, and the blows on a
- * body in front, each landing once.
+ * riposte, what it cuts, the dash, toward a held key and ahead, and the skill; then the blade put away. Measured on the
+ * player's own client, where they play first, and on the server, which lands what they hit: which montage plays and
+ * where it went on, how the body turns and moves (by ticks), the blade's FX and the blows' FX as they spawn, and the
+ * blows on a body in front, each landing once.
  *
  * <p>The body struck is a bare pig, one of Minecraft's own mobs with no ability system: the FX of what it is hurt by
  * shows on it all the same.
@@ -136,6 +140,7 @@ public class BladeMovesScenario implements UIScenario {
     private static final KeySpec ATTACK = KeySpec.raw(BladeMoveAssets.ATTACK_KEY);
     private static final KeySpec GUARD = KeySpec.raw(BladeMoveAssets.GUARD_KEY);
     private static final KeySpec DODGE = KeySpec.raw(BladeMoveAssets.DODGE_KEY);
+    private static final KeySpec SKILL = KeySpec.raw(BladeEclipse.KEY);
 
     private static final int BLADE_SLOT = 0;
     private static final int EMPTY_SLOT = 1;
@@ -243,6 +248,7 @@ public class BladeMovesScenario implements UIScenario {
         guard(s);
         guardCuts(s);
         dash(s);
+        skill(s);
         whatIsNotTakenIsNotSeen(s);
         walkingThenPutAway(s);
         s.step("⭐ every sound of the blade heard in all this", ctx -> {
@@ -941,6 +947,76 @@ public class BladeMovesScenario implements UIScenario {
                 && !AbilitySystems.of(me(ctx)).isAbilityActive(BladeMoves.GUARD));
         s.timeoutMs(2_000).waitUntilServer("and there",
                 sc -> !AbilitySystems.of(sc.player()).isAbilityActive(BladeMoves.GUARD));
+    }
+
+    // ---- the skill
+
+    /**
+     * Aimed beside a body some way off: two crescents fly to it, drawn here as they are let go, the first cutting into it
+     * until the second bursts there; and not again until its slot has cooled down.
+     */
+    private static void skill(ScenarioBuilder s) {
+        startFacingSouth(s);
+        s.server("the body some way off, stamina enough, no blows yet", sc -> {
+            BlockPos at = sc.get(START);
+            sc.level().getEntity(sc.<Integer>get(TARGET)).moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 9, 180f, 0f);
+            AbilitySystems.of(sc.player()).attributes().setBase(AttributeSets.STAMINA, Stamina.MAX);
+            sc.<List<Float>>get(BLOWS).clear();
+        });
+        s.timeoutMs(3_000).waitUntil("full here, the body there", ctx -> stamina(me(ctx)) == Stamina.MAX
+                && target(ctx).distanceTo(me(ctx)) > 6);
+        s.step("aim beside it, and press", ctx -> {
+            heard(ctx).clear();
+            ctx.put(FX, new FxSeen());
+            me(ctx).setYRot(-8f);
+            ClientKeys.hold(SKILL, 1f);
+        });
+        s.timeoutMs(1_000).waitUntil("⭐ its take begins", ctx -> look(ctx) && BladeEclipse.MONTAGE.equals(ref(me(ctx))));
+        s.step("let go", ctx -> ClientKeys.hold(SKILL, 0f));
+        s.check("⭐ paid for here as it starts", ctx -> stamina(me(ctx)) == Stamina.MAX - BladeEclipse.COST);
+        s.timeoutMs(2_000).waitUntil("⭐ the first crescent", ctx -> look(ctx) && crescents(ctx) == 1);
+        s.timeoutMs(2_000).waitUntil("⭐ the second after it", ctx -> look(ctx) && crescents(ctx) == 2);
+        s.timeoutMs(3_000).waitUntilServer("⭐ the burst",
+                sc -> sc.<List<Float>>get(BLOWS).contains(BladeEclipse.BURST_DAMAGE));
+        s.check("⭐ cooling down here", ctx -> {
+            AbilitySystemComponent system = AbilitySystems.of(me(ctx));
+            return system.cooldownTimeRemaining(system.abilityNamed(BladeEclipse.ID).handle()).remaining()
+                    > BladeEclipse.COOLDOWN - 3;
+        });
+        s.timeoutMs(3_000).waitUntil("it plays out, nothing left in the air",
+                ctx -> look(ctx) && ref(me(ctx)).isEmpty() && crescents(ctx) == 0);
+        s.checkServer("⭐ gone into, bitten, gone into again and the burst", sc -> {
+            List<Float> blows = sc.get(BLOWS);
+            sc.log("blows " + blows);
+            int bites = Collections.frequency(blows, BladeEclipse.BITE_DAMAGE);
+            return bites >= 2 && blows.size() == bites + 3
+                    && blows.getFirst() == BladeEclipse.PASS_DAMAGE
+                    && blows.getLast() == BladeEclipse.BURST_DAMAGE;
+        });
+        s.check("⭐ its FX on the blade", ctx -> {
+            FxSeen fx = ctx.get(FX);
+            ctx.log("seen " + fx);
+            return fx.count("crescent_gather") == 1 && fx.count("cleave") == 2;
+        });
+        s.check("⭐ heard: let go twice, cutting on, the burst", ctx -> {
+            SoundsHeard heard = heard(ctx);
+            return heard.count("blade.eclipse_cast") == 2
+                    && heard.count("blade.eclipse_bites") == 1
+                    && heard.count("blade.eclipse") == 1;
+        });
+        s.step("press again, too soon", ctx -> ClientKeys.hold(SKILL, 1f));
+        s.ticks(3);
+        s.step("let go", ctx -> ClientKeys.hold(SKILL, 0f));
+        s.ticks(3);
+        s.check("⭐ nothing", ctx -> ref(me(ctx)).isEmpty());
+    }
+
+    private static int crescents(TestContext ctx) {
+        int found = 0;
+        for (PrefabInstance tree : LocalPrefabs.in(ctx.mc().level)) {
+            found += tree.root() != null && tree.root().getComponent(EclipseComponent.class) != null ? 1 : 0;
+        }
+        return found;
     }
 
     // ---- the dash

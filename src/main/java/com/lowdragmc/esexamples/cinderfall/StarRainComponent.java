@@ -156,7 +156,7 @@ public class StarRainComponent extends ESComponent {
 
     /** The rain that hurts, on the server. */
     public static void fall(Entity caster, Vec3 middle) {
-        ESObject root = StarArrowComponent.send(caster, BowMoves.RAINING, middle, new Quaternionf());
+        ESObject root = Projectiles.send(caster, BowMoves.RAINING, middle, new Quaternionf());
         StarRainComponent rain = root == null ? null : root.getComponent(StarRainComponent.class);
         if (rain != null) {
             rain.begin(caster, middle, middle);
@@ -197,7 +197,7 @@ public class StarRainComponent extends ESComponent {
         for (int i = 0; i < grounds.length; i++) {
             Drop drop = ART.get(i);
             Vec3 lands = middle.add(drop.x(), 0, drop.z());
-            double off = caster == null ? 0 : BowAim.settled(caster, lands.add(0, UNEVEN, 0)).y - middle.y;
+            double off = caster == null ? 0 : WeaponAim.settled(caster, lands.add(0, UNEVEN, 0)).y - middle.y;
             grounds[i] = Math.abs(off) > UNEVEN ? 0f : (float) off;
         }
         put(child(ZONE), 0f, OVER_GROUND, 0f);
@@ -215,7 +215,7 @@ public class StarRainComponent extends ESComponent {
         if (level == null || level.isClientSide() || !falling) {
             return;
         }
-        if (!StarArrowComponent.isIn(level, caster) || tick > VERDICT_AT) {
+        if (!Projectiles.isIn(level, caster) || tick > VERDICT_AT) {
             leave();
             return;
         }
@@ -285,7 +285,7 @@ public class StarRainComponent extends ESComponent {
         ascent(before);
         if (passed(before, HEAVEN_AT)) {
             play(HEAVEN);
-            BowFx.sound(level, middle.add(0, SKY, 0), BowSounds.RAIN_OPEN);
+            PlacedFx.sound(level, middle.add(0, SKY, 0), BowSounds.RAIN_OPEN);
         }
         for (int i = 0; i < flying.length; i++) {
             drop(level, i, before);
@@ -296,8 +296,8 @@ public class StarRainComponent extends ESComponent {
         spear(level, before);
         if (passed(before, VERDICT_AT)) {
             play(VERDICT);
-            BowFx.sound(level, middle, BowSounds.RAIN_VERDICT);
-            BowFx.felt(middle, BLOW, FELT, UNFELT);
+            PlacedFx.sound(level, middle, BowSounds.RAIN_VERDICT);
+            PlacedFx.felt(middle, BLOW, FELT, UNFELT);
         }
         if (ticks > ENDS) {
             leave();
@@ -328,7 +328,7 @@ public class StarRainComponent extends ESComponent {
         // one for its wave
         boolean heard = index % A_WAVE == 0;
         if (heard && passed(before, drop.start() + drop.lasts() - ARROW_HEARD_DOWN)) {
-            BowFx.sound(level, middle.add(drop.x(), SKY / 2, drop.z()), BowSounds.RAIN_ARROW);
+            PlacedFx.sound(level, middle.add(drop.x(), SKY / 2, drop.z()), BowSounds.RAIN_ARROW);
         }
         if (passed(before, drop.start())) {
             ESObject taken = free.poll();
@@ -336,7 +336,7 @@ public class StarRainComponent extends ESComponent {
             fall(taken, index, 0f);
             FxPlayer player = taken == null ? null : taken.getComponent(FxPlayer.class);
             if (player != null) {
-                BowFx.start(player);
+                PlacedFx.start(player);
             }
         }
         if (ticks < drop.start() || before >= drop.start() + drop.lasts()) {
@@ -357,9 +357,9 @@ public class StarRainComponent extends ESComponent {
             flying[index] = null;
         }
         Vec3 lands = middle.add(drop.x(), grounds[index], drop.z());
-        BowFx.play(owner(), BowMoves.fx("rain/land"), lands, new Quaternionf());
+        PlacedFx.play(owner(), BowMoves.fx("rain/land"), lands, new Quaternionf());
         if (heard) {
-            BowFx.sound(level, lands, BowSounds.RAIN_LAND);
+            PlacedFx.sound(level, lands, BowSounds.RAIN_LAND);
         }
     }
 
@@ -391,7 +391,7 @@ public class StarRainComponent extends ESComponent {
             play(SPEAR);
         }
         if (passed(before, VERDICT_AT - SPEAR_HEARD_DOWN)) {
-            BowFx.sound(level, middle.add(0, SKY, 0), BowSounds.RAIN_SPEAR);
+            PlacedFx.sound(level, middle.add(0, SKY, 0), BowSounds.RAIN_SPEAR);
         }
         if (ticks >= SPEAR_GONE) {
             stop(SPEAR, true);
@@ -417,7 +417,7 @@ public class StarRainComponent extends ESComponent {
     private void play(String name) {
         FxPlayer player = player(name);
         if (player != null) {
-            BowFx.start(player);
+            PlacedFx.start(player);
         }
     }
 

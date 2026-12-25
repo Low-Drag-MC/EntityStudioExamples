@@ -10,14 +10,20 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.esexamples.cinderfall.BurnsAwayComponent;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
+import com.lowdragmc.esexamples.cinderfall.EclipseComponent;
 import com.lowdragmc.esexamples.cinderfall.test.FxSeen;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.client.CameraType;
 import net.minecraft.util.Mth;
@@ -173,6 +179,7 @@ public final class BladeMpClient {
         final FxSeen fx = new FxSeen();
         final List<String> montages = new ArrayList<>();
         final List<double[]> path = new ArrayList<>();
+        final Set<ESComponent> crescents = Collections.newSetFromMap(new IdentityHashMap<>());
         final List<Consumer<?>> listeners = new ArrayList<>();
 
         Watch(String wielder, String struck) {
@@ -211,6 +218,29 @@ public final class BladeMpClient {
 
     private static void look(TestContext ctx, Watch watch) {
         watch.fx.look(playerNamed(ctx, watch.wielder), playerNamed(ctx, watch.struck));
+        watch.crescents.addAll(crescents(ctx));
+    }
+
+    private static List<ESComponent> crescents(TestContext ctx) {
+        List<ESComponent> found = new ArrayList<>();
+        if (ctx.mc().level != null) {
+            for (PrefabInstance tree : LocalPrefabs.in(ctx.mc().level)) {
+                EclipseComponent each = tree.root() == null ? null : tree.root().getComponent(EclipseComponent.class);
+                if (each != null) {
+                    found.add(each);
+                }
+            }
+        }
+        return found;
+    }
+
+    /** How many crescents flew here since the watch began, whoever sent them. */
+    public static int crescents(TestContext ctx, String key) {
+        return ctx.<Watch>get(key).crescents.size();
+    }
+
+    public static boolean noCrescentsLeft(TestContext ctx) {
+        return crescents(ctx).isEmpty();
     }
 
     public static void stopWatching(TestContext ctx, String key) {

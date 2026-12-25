@@ -58,6 +58,7 @@ public final class CinderfallClient {
         });
         FighterHud.register();
         WindedSprint.register(NeoForge.EVENT_BUS);
+        BladeCues.register();
         BowCues.register();
         Crosshair.register();
         SkillSlots.register();

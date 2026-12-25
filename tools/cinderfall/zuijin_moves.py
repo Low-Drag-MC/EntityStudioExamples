@@ -272,6 +272,38 @@ def riposte():
         way=((0, 0), (0.05, 0.02), (0.245, 0.88), (0.36, 0.96), (0.76, 0.98), (1.00, 1.08)))
 
 
+def eclipse():
+    """蚀月: up out of the ground behind across to the left, once round after it, and down across the same way: the two
+    cuts are crossed."""
+    drawn = pose(REST, hy=0.51, hyaw=-50, hlean=12, hbank=6, cyaw=-78, clean=28, cbank=10, lyaw=8, ha=-126, hr=0.46, hh=0.58, az=-188,
+                 el=-13, edge=-20, fa=10, fr=0.44, fh=0.96)
+    coil = pose(drawn, hy=0.46, hyaw=-56, cyaw=-88, clean=32, ha=-132, az=-202, el=-9, edge=22)
+    into = pose(coil, hy=0.49, hyaw=-22, cyaw=-42, clean=26, az=-128, el=-17, ha=-88, hh=0.62, edge=40, fa=40)
+    through = pose(REST, hy=0.57, hz=0.05, hyaw=8, hlean=6, hbank=-3, cyaw=10, clean=16, cbank=-6, ha=-4, hr=0.55, hh=1.02, az=-14, el=16, edge=50,
+                   fa=84, fr=0.44, fh=0.9)
+    rising = pose(REST, hy=0.64, hz=0.04, hyaw=34, hlean=0, hbank=-6, cyaw=56, clean=-2, cbank=-14, ha=52, hr=0.46, hh=1.50, az=86, el=54, edge=58,
+                  fa=120, fr=0.46, fh=0.82)
+    round_ = pose(REST, hy=0.62, hyaw=8, hlean=0, hbank=0, cyaw=18, clean=-6, cbank=-4, ha=16, hr=0.36, hh=1.64, az=40, el=66, edge=24, two=0.5,
+                  fa=60, fr=0.4, fh=1.2, spin=126)
+    high = pose(REST, hy=0.62, hyaw=-34, hlean=-4, hbank=4, cyaw=-60, clean=-8, cbank=10, ha=-50, hr=0.36, hh=1.62, az=-64, el=64, edge=-46, two=1,
+                lpitch=8, spin=348)
+    across = pose(REST, hy=0.52, hz=0.08, hyaw=4, hlean=14, cyaw=6, clean=26, cbank=-4, ha=-6, hr=0.56, hh=1.06, az=-8, el=12, edge=-46, two=1,
+                  lpitch=10, spin=360)
+    end = pose(REST, hx=0.04, hy=0.45, hz=0.08, hyaw=36, hlean=17, hbank=-5, cyaw=56, clean=38, cbank=-12, lyaw=8, ha=54, hr=0.50, hh=0.74, az=86,
+               el=-17, edge=-40, two=0.4, fa=112, fr=0.46, fh=0.76, spin=360)
+    home = pose(REST, hy=0.60, cyaw=-4, hyaw=-6, clean=18, ha=-58, hr=0.46, hh=0.74, az=-72, el=-10, edge=-60, spin=360)
+    return Take('zj_eclipse', 1.60, [
+        (0, REST), (0.13, drawn), (0.245, coil), (0.30, into), (0.345, through), (0.405, rising), (0.51, round_),
+        (0.61, pose(high, spin=258, az=-26, el=72, cyaw=-36, hyaw=-18, ha=-28, edge=-18)), (0.685, high), (0.74, across), (0.795, end),
+        (0.90, pose(end, az=100, el=-11, ha=62, cyaw=63, hyaw=40)), (1.08, pose(end, az=102, el=-13, ha=60, cyaw=55, hy=0.50, clean=31)),
+        (1.34, home), (1.60, pose(REST, spin=360))],
+        STANCE,
+        [Step('r', 0.20, 0.345, -0.17, 0.72, -4, 0.12), Step('l', 0.31, 0.44, 0.24, -0.02, 40, 0.03),
+         Step('l', 0.45, 0.60, 0.22, 0.88, 10, 0.11), Step('r', 0.57, 0.745, -0.17, 1.40, -4, 0.13), Step('l', 0.73, 0.86, 0.24, 0.54, 42, 0.03),
+         *back_to_rest(1.10, ahead=1.28)],
+        way=((0, 0), (0.21, 0.0), (0.345, 0.42), (0.44, 0.50), (0.60, 0.62), (0.68, 0.68), (0.745, 1.02), (0.86, 1.10), (1.10, 1.12), (1.38, 1.28)))
+
+
 # ---- standing and walking
 
 def idle():
@@ -337,4 +369,4 @@ def leap():
 
 def takes():
     return [idle(), walk(), run(), draw(), rend(), reverse(), whirl(), crash(), charge(), charge_hold(), release(), guard_in(), guard(), guard_hit(),
-            parry(), riposte(), guard_out(), dash(), lunge(), air(), leap()]
+            parry(), riposte(), guard_out(), dash(), lunge(), air(), leap(), eclipse()]

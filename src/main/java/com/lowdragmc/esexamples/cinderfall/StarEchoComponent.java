@@ -178,7 +178,7 @@ public class StarEchoComponent extends ESComponent {
         }
         ESObject grip = self.findByName(GRIP);
         if (grip != null) {
-            BowFx.play(self, BowMoves.Shot.ECHO.flash(), grip.levelPosition(1f), grip.levelRotation(1f));
+            PlacedFx.play(self, BowMoves.Shot.ECHO.flash(), grip.levelPosition(1f), grip.levelRotation(1f));
         }
     }
 

@@ -43,7 +43,7 @@ public final class CinderfallItems {
             AttributeModifier.Operation.ADD_VALUE);
 
     /** The blade ZuiJin. */
-    public static final DeferredHolder<Item, Item> ZUIJIN = ITEMS.register("zuijin", () -> new Weapon(NO_PUNCH, 5));
+    public static final DeferredHolder<Item, Item> ZUIJIN = ITEMS.register("zuijin", () -> new Weapon(NO_PUNCH, 6));
 
     /** The bow Xingqi. */
     public static final DeferredHolder<Item, Item> XINGQI = ITEMS.register("xingqi", () -> new Weapon(NO_BOW_PUNCH, 7));

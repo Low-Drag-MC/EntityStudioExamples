@@ -1,7 +1,6 @@
 package com.lowdragmc.esexamples.cinderfall;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
-import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
@@ -138,7 +137,7 @@ public class StarHuntComponent extends ESComponent {
 
     /** The arrows that hurt, on the server, {@code ahead} seconds after they were let go on the player's screen. */
     public static void hunt(Entity shooter, Vec3 from, Vec3 aimed, @Nullable Entity target, float ahead) {
-        ESObject root = StarArrowComponent.send(shooter, BowMoves.HUNTING, from, new Quaternionf());
+        ESObject root = Projectiles.send(shooter, BowMoves.HUNTING, from, new Quaternionf());
         StarHuntComponent hunt = root == null ? null : root.getComponent(StarHuntComponent.class);
         if (hunt != null) {
             hunt.launch(shooter, from, aimed, target);
@@ -213,19 +212,10 @@ public class StarHuntComponent extends ESComponent {
 
     /** The nearest parts of the hunted body, as the arrows part: they keep to them however it turns. */
     private List<ColliderComponent> partsOf(@Nullable Entity body) {
-        if (body == null) {
-            return List.of();
-        }
-        List<ColliderComponent> found = new ArrayList<>();
-        for (ColliderComponent each : Body.liveVolumes(body)) {
-            if (each.isQueryCollisionEnabled()
-                    && each.owner() != null
-                    && (each.responses().anyMask() & CollisionChannels.bit(CollisionChannels.ATTACK_ID)) != 0) {
-                found.add(each);
-            }
-        }
-        found.sort(Comparator.comparingDouble(each -> placeOf(each).distanceToSqr(fork)));
-        return found.size() < 2 ? List.of() : List.copyOf(found.subList(0, Math.min(PARTS, found.size())));
+        return WeaponAim.partsOf(body).stream()
+                .sorted(Comparator.comparingDouble(each -> placeOf(each).distanceToSqr(fork)))
+                .limit(PARTS)
+                .toList();
     }
 
     private static Vec3 placeOf(ColliderComponent part) {
@@ -235,7 +225,7 @@ public class StarHuntComponent extends ESComponent {
     /** Where the {@code ray}th comes down: on the hunted body, or where it was last. */
     private Vec3 end(int ray) {
         Level level = level();
-        boolean there = level != null && StarArrowComponent.isIn(level, target);
+        boolean there = level != null && Projectiles.isIn(level, target);
         if (there && !parts.isEmpty()) {
             return placeOf(parts.get(ray % parts.size()));
         }
@@ -293,7 +283,7 @@ public class StarHuntComponent extends ESComponent {
 
     private void advance(float seconds) {
         Level level = level();
-        if (level == null || !StarArrowComponent.isIn(level, shooter)) {
+        if (level == null || !Projectiles.isIn(level, shooter)) {
             leave();
             return;
         }
@@ -309,8 +299,8 @@ public class StarHuntComponent extends ESComponent {
             if (seen) {
                 place(child(LEAD), fork, ahead);
                 stop(child(LEAD));
-                BowFx.play(owner(), BowMoves.fx("hunt/split"), fork, new Quaternionf());
-                BowFx.sound(level, fork, BowSounds.HUNT_SPLIT);
+                PlacedFx.play(owner(), BowMoves.fx("hunt/split"), fork, new Quaternionf());
+                PlacedFx.sound(level, fork, BowSounds.HUNT_SPLIT);
             }
         }
         float since = time - TO_THE_FORK;
@@ -351,7 +341,7 @@ public class StarHuntComponent extends ESComponent {
             }
             if (t >= 0.5f && !turned[index]) {
                 turned[index] = true;
-                BowFx.play(owner(), BowMoves.fx("hunt/turn"), now, new Quaternionf());
+                PlacedFx.play(owner(), BowMoves.fx("hunt/turn"), now, new Quaternionf());
             }
         }
         at[index] = now;
@@ -364,7 +354,7 @@ public class StarHuntComponent extends ESComponent {
             stop(object);
             // a body struck shows it by the hurt it takes, which the server says
             if (wall != null || target == null || !target.isAlive()) {
-                BowFx.play(owner(), shot.impact(), now, way);
+                PlacedFx.play(owner(), shot.impact(), now, way);
             }
         } else if (wall == null) {
             // from a little before on, so that it is the outside of a body that is struck
@@ -398,8 +388,8 @@ public class StarHuntComponent extends ESComponent {
     }
 
     private static void play(@Nullable ESObject object) {
-        each(object, BODY, BowFx::start);
-        each(object, WAKE, BowFx::start);
+        each(object, BODY, PlacedFx::start);
+        each(object, WAKE, PlacedFx::start);
     }
 
     /** The arrow is gone at once, its trail fades. */

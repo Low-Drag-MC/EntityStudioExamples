@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
-import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
@@ -17,16 +16,13 @@ import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.List;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -106,13 +102,6 @@ public class StarArrowComponent extends ESComponent {
         return TYPE;
     }
 
-    /** The turn that puts an arrow's +Z along {@code way}, its +Y as near up as that lets it. */
-    public static Quaternionf along(Vec3 way) {
-        double flat = Math.sqrt(way.x * way.x + way.z * way.z);
-        return new Quaternionf()
-                .rotationYXZ((float) Math.atan2(way.x, way.z), (float) -Math.atan2(way.y, flat), 0f);
-    }
-
     /**
      * The arrow that hurts, on the server.
      *
@@ -121,7 +110,7 @@ public class StarArrowComponent extends ESComponent {
      */
     public static void shoot(
             Entity shooter, Vec3 from, Vec3 way, float speed, BowMoves.Shot shot, Blow blow, float ahead) {
-        ESObject root = send(shooter, BowMoves.ARROW, from, along(way));
+        ESObject root = Projectiles.send(shooter, BowMoves.ARROW, from, Projectiles.along(way));
         StarArrowComponent arrow = root == null ? null : root.getComponent(StarArrowComponent.class);
         if (arrow != null) {
             arrow.launch(shooter, from, way, speed, shot, blow);
@@ -130,23 +119,9 @@ public class StarArrowComponent extends ESComponent {
         }
     }
 
-    /**
-     * One of the things the bow sends out, on the server, which no player is told of. It is no body to anything: a
-     * prefab's answers what an attack looks for even with no size of its own, and an arrow would strike itself.
-     */
-    @Nullable
-    static ESObject send(Entity shooter, ResourceLocation prefab, Vec3 from, Quaternionf turn) {
-        ESObject root = ESObject.spawnPrefab(shooter.level(), PrefabClass.of(prefab), from, turn, true, shooter);
-        Entity body = root == null ? null : root.hostEntity();
-        if (body != null) {
-            Body.of(body).setCollisionEnabled(false);
-        }
-        return root;
-    }
-
     /** The arrow that is seen, on a client. */
     public static void show(Entity shooter, Vec3 from, Vec3 way, float speed, BowMoves.Shot shot) {
-        LocalPrefabs.spawn(shooter.level(), BowMoves.ARROW, from, along(way), tree -> {
+        LocalPrefabs.spawn(shooter.level(), BowMoves.ARROW, from, Projectiles.along(way), tree -> {
             StarArrowComponent arrow = tree.root().getComponent(StarArrowComponent.class);
             if (arrow != null) {
                 arrow.launch(shooter, from, way, speed, shot, null);
@@ -187,7 +162,7 @@ public class StarArrowComponent extends ESComponent {
         }
         FxPlayer trail = trail();
         if (trail != null && there) {
-            BowFx.start(trail);
+            PlacedFx.start(trail);
         }
         AudioComponent rush = rush();
         if (rush != null && there) {
@@ -260,11 +235,11 @@ public class StarArrowComponent extends ESComponent {
         if (!launched || landed || seconds <= 0f) {
             return;
         }
-        double step = Math.min(speed * seconds, BowAim.RANGE - flown);
+        double step = Math.min(speed * seconds, WeaponAim.RANGE - flown);
         Vec3 start = from.add(way.scale(flown));
         Vec3 end = start.add(way.scale(step));
         Level level = level();
-        if (level == null || !isIn(level, shooter)) {
+        if (level == null || !Projectiles.isIn(level, shooter)) {
             land();
             return;
         }
@@ -293,15 +268,10 @@ public class StarArrowComponent extends ESComponent {
             land();
         } else {
             flown += step;
-            if (flown >= BowAim.RANGE) {
+            if (flown >= WeaponAim.RANGE) {
                 land();
             }
         }
-    }
-
-    /** Whether {@code body} is still there: a player who has gone to another dimension is the same one, elsewhere. */
-    static boolean isIn(Level level, @Nullable Entity body) {
-        return body != null && !body.isRemoved() && body.level() == level;
     }
 
     /** The first body an arrow's head meets between the two, and has {@code actions} done to it, if any; null for none. */
@@ -337,8 +307,8 @@ public class StarArrowComponent extends ESComponent {
 
     /** Against a wall: the shot's impact, a little out of the surface, its front the way the arrow came. */
     private void splash(HitResult wall) {
-        BowFx.play(owner(), shot.impact(), wall.impactPoint().subtract(way.scale(0.05)), way);
-        BowFx.sound(level(), wall.impactPoint(), BowSounds.HIT_STONE);
+        PlacedFx.play(owner(), shot.impact(), wall.impactPoint().subtract(way.scale(0.05)), way);
+        PlacedFx.sound(level(), wall.impactPoint(), BowSounds.HIT_STONE);
     }
 
     private void land() {

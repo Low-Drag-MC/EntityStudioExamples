@@ -237,6 +237,45 @@
       }
     ]
   },
+  "blade.eclipse_cast": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.eclipse_cast",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/eclipse_cast_1",
+        "attenuation_distance": 32
+      },
+      {
+        "name": "es_examples_cinderfall:blade/eclipse_cast_2",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "blade.eclipse_bites": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.eclipse_bites",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/eclipse_bites_1",
+        "attenuation_distance": 24
+      },
+      {
+        "name": "es_examples_cinderfall:blade/eclipse_bites_2",
+        "attenuation_distance": 24
+      }
+    ]
+  },
+  "blade.eclipse": {
+    "subtitle": "subtitles.es_examples_cinderfall.blade.eclipse",
+    "sounds": [
+      {
+        "name": "es_examples_cinderfall:blade/eclipse_1",
+        "attenuation_distance": 48
+      },
+      {
+        "name": "es_examples_cinderfall:blade/eclipse_2",
+        "attenuation_distance": 48
+      }
+    ]
+  },
   "blade.guard_up": {
     "subtitle": "subtitles.es_examples_cinderfall.blade.guard_up",
     "sounds": [

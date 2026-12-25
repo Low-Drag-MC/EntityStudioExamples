@@ -21,9 +21,9 @@ import org.joml.Quaternionf;
  * @param number which of a move's kinds it is: the quick shot in the string, or the way a dodge goes
  * @param target the body aimed at, or null
  */
-public record BowOrder(Vec3 from, Vec3 at, float held, int number, @Nullable Entity target) implements TargetData {
+public record AimedOrder(Vec3 from, Vec3 at, float held, int number, @Nullable Entity target) implements TargetData {
 
-    private static final String TYPE = CinderfallExample.NS + ":bow_order";
+    private static final String TYPE = CinderfallExample.NS + ":aimed_order";
 
     private static boolean registered;
 
@@ -32,9 +32,9 @@ public record BowOrder(Vec3 from, Vec3 at, float held, int number, @Nullable Ent
             return;
         }
         registered = true;
-        TargetDataTypes.register(TYPE, BowOrder.class, new TargetDataTypes.Codec<>() {
+        TargetDataTypes.register(TYPE, AimedOrder.class, new TargetDataTypes.Codec<>() {
             @Override
-            public void write(BowOrder order, CompoundTag out) {
+            public void write(AimedOrder order, CompoundTag out) {
                 put(out, "from", order.from());
                 put(out, "at", order.at());
                 out.putFloat("held", order.held());
@@ -45,8 +45,8 @@ public record BowOrder(Vec3 from, Vec3 at, float held, int number, @Nullable Ent
             }
 
             @Override
-            public BowOrder read(CompoundTag in, Level level) {
-                return new BowOrder(
+            public AimedOrder read(CompoundTag in, Level level) {
+                return new AimedOrder(
                         place(in, "from"),
                         place(in, "at"),
                         in.getFloat("held"),
@@ -98,7 +98,7 @@ public record BowOrder(Vec3 from, Vec3 at, float held, int number, @Nullable Ent
 
     @Override
     public Quaternionf originRotation() {
-        return StarArrowComponent.along(at.subtract(from));
+        return Projectiles.along(at.subtract(from));
     }
 
     @Override

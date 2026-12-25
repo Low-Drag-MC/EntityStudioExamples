@@ -215,8 +215,8 @@ public class StarBowComponent extends ESComponent {
     // ---- what is seen
 
     private transient float focus;
-    private transient double aimDistance = BowAim.RANGE;
-    private transient double aimWanted = BowAim.RANGE;
+    private transient double aimDistance = WeaponAim.RANGE;
+    private transient double aimWanted = WeaponAim.RANGE;
     private transient boolean onTarget;
     private transient boolean drawn;
 
@@ -406,7 +406,7 @@ public class StarBowComponent extends ESComponent {
         ESObject grip = child(GRIP);
         if (grip != null) {
             float partialTicks = FrameTime.partialTicks();
-            BowFx.play(grip, fx, grip.levelPosition(partialTicks), grip.levelRotation(partialTicks));
+            PlacedFx.play(grip, fx, grip.levelPosition(partialTicks), grip.levelRotation(partialTicks));
         }
     }
 
@@ -484,7 +484,7 @@ public class StarBowComponent extends ESComponent {
             return;
         }
         refusedAt = seconds();
-        BowFx.sound(level(), host.getEyePosition(), BowSounds.DENY);
+        PlacedFx.sound(level(), host.getEyePosition(), BowSounds.DENY);
     }
 
     private static boolean fromRight(Entity body, @Nullable Entity striker) {
@@ -504,7 +504,7 @@ public class StarBowComponent extends ESComponent {
         }
         hearsRefusals(AbilitySystems.of(host));
         PlayerViewPoints.ViewPoint view = PlayerViewPoints.of(host);
-        BowAim aim = BowAim.along(host, view);
+        WeaponAim aim = WeaponAim.along(host, view);
         double beside = host.getEyePosition().subtract(view.origin()).dot(view.direction());
         aimWanted = Math.max(aim.point().distanceTo(view.origin()), beside + LEAST_AHEAD);
         onTarget = aim.target() != null;

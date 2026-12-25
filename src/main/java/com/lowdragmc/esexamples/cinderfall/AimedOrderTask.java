@@ -11,14 +11,14 @@ import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The one order of a move ({@link BowOrder}), carried out on both sides: given where the body is steered ({@link
+ * The one order of a move ({@link AimedOrder}), carried out on both sides: given where the body is steered ({@link
  * #give}), it is carried out there at once, as a prediction, and on the server as it arrives. What it carries out (a
  * montage, a cue) is under the same prediction key on both, so the player's client does not play it twice.
  */
-final class BowOrderTask implements AbilityTask {
+final class AimedOrderTask implements AbilityTask {
 
     private final AbilityActivation run;
-    private final Consumer<BowOrder> carryOut;
+    private final Consumer<AimedOrder> carryOut;
 
     @Nullable
     private Subscription listening;
@@ -26,7 +26,7 @@ final class BowOrderTask implements AbilityTask {
     private boolean waitingOnPlayer;
     private boolean over;
 
-    BowOrderTask(AbilityActivation run, Consumer<BowOrder> carryOut) {
+    AimedOrderTask(AbilityActivation run, Consumer<AimedOrder> carryOut) {
         this.run = run;
         this.carryOut = carryOut;
     }
@@ -46,13 +46,13 @@ final class BowOrderTask implements AbilityTask {
 
     private void arrived(TargetDataHandle data, GameplayTag tag) {
         run.system().consumeClientReplicatedTargetData(run.spec().handle(), run.activationKey());
-        if (!data.isEmpty() && data.get(0) instanceof BowOrder order && order.isSound()) {
+        if (!data.isEmpty() && data.get(0) instanceof AimedOrder order && order.isSound()) {
             carryOut(order);
         }
     }
 
     /** Where the body is steered: carried out here, and sent to the server. Nothing the second time. */
-    void give(BowOrder order) {
+    void give(AimedOrder order) {
         if (over || !run.system().isLocallyControlled()) {
             return;
         }
@@ -75,7 +75,7 @@ final class BowOrderTask implements AbilityTask {
         return over;
     }
 
-    private void carryOut(BowOrder order) {
+    private void carryOut(AimedOrder order) {
         if (over || !run.shouldBroadcastTaskDelegates()) {
             return;
         }

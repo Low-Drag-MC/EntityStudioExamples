@@ -8,9 +8,9 @@ import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.preload.PreloadContext;
-import com.lowdragmc.esexamples.cinderfall.BowFx;
 import com.lowdragmc.esexamples.cinderfall.BowMoves;
 import com.lowdragmc.esexamples.cinderfall.BowSounds;
+import com.lowdragmc.esexamples.cinderfall.PlacedFx;
 import com.lowdragmc.esexamples.cinderfall.StarArrowComponent;
 import com.lowdragmc.esexamples.cinderfall.StarBowComponent;
 import com.lowdragmc.esexamples.cinderfall.StarEchoComponent;
@@ -84,7 +84,7 @@ final class BowCues {
             StarBowComponent bow = StarBowComponent.of(shooter);
             StarArrowComponent.show(shooter, from, way, parameters.rawMagnitude(), shot);
             float strength = parameters.normalizedMagnitude();
-            BowFx.sound(shooter.level(), from, shot.loosed());
+            PlacedFx.sound(shooter.level(), from, shot.loosed());
             if (shot == BowMoves.Shot.ECHO) {
                 // the echo's own: it is what flashes, not the bow
                 if (bow != null) {
@@ -122,7 +122,7 @@ final class BowCues {
             if (bow != null) {
                 bow.leaves(echo, at);
             }
-            BowFx.sound(wielder.level(), at, BowSounds.PERFECT_DODGE);
+            PlacedFx.sound(wielder.level(), at, BowSounds.PERFECT_DODGE);
             if (isOwn(wielder)) {
                 BowView.phased();
             }
@@ -156,7 +156,7 @@ final class BowCues {
                     from,
                     place(parameters.normal()),
                     hunted.isEmpty() ? null : shooter.level().getEntity(hunted.getFirst()));
-            BowFx.sound(shooter.level(), from, BowSounds.HUNT_LOOSE);
+            PlacedFx.sound(shooter.level(), from, BowSounds.HUNT_LOOSE);
             if (isOwn(shooter)) {
                 ViewOverlays.shake(KICK, 1f);
             }
@@ -175,7 +175,7 @@ final class BowCues {
         @Override
         public void handle(ESObject target, GameplayCueEvent event, GameplayCueParameters parameters) {
             if (event == GameplayCueEvent.EXECUTED) {
-                BowFx.play(
+                PlacedFx.play(
                         target.root(),
                         BowMoves.fx(CIRCLE),
                         place(parameters.location()).add(0, 0.05, 0),
@@ -205,7 +205,7 @@ final class BowCues {
                 bow.flash(BowMoves.fx("rain/loose"));
             }
             StarRainComponent.show(caster, place(parameters.location()), tip);
-            BowFx.sound(caster.level(), tip, BowSounds.RAIN_CAST);
+            PlacedFx.sound(caster.level(), tip, BowSounds.RAIN_CAST);
             if (isOwn(caster)) {
                 ViewOverlays.shake(KICK, 1f);
             }
@@ -236,8 +236,8 @@ final class BowCues {
                     : shooter == null
                             ? place(parameters.normal()).scale(-1)
                             : at.subtract(shooter.getEyePosition());
-            BowFx.play(target.root(), shot.impact(), at, way);
-            BowFx.sound(body.level(), at, shot.struck());
+            PlacedFx.play(target.root(), shot.impact(), at, way);
+            PlacedFx.sound(body.level(), at, shot.struck());
             if (isOwn(shooter)) {
                 Crosshair.struck(shot.isHeavy());
             }

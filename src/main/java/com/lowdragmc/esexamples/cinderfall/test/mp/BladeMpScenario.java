@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.esexamples.cinderfall.BladeEclipse;
 import com.lowdragmc.esexamples.cinderfall.BladeFinish;
 import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
@@ -31,6 +32,7 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPRoles;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -54,8 +56,8 @@ import org.joml.Quaternionf;
 
 /**
  * The blade over the network: a dedicated server, A who wields it and B who stands in front of A and is struck. A taps
- * the string through, dashes to the right, goes through the blows a press starts by what A is doing, and cuts a dragon
- * down, by their keys.
+ * the string through, dashes to the right, goes through the blows a press starts by what A is doing, sends the skill's
+ * crescents at B, and cuts a dragon down, by their keys.
  *
  * <p>What it holds the moves to: A's own client plays them at once and is never pulled back — each tick carries A on
  * along the way of the move, and A ends where the server has A; B sees A go through the same montages, with the same FX
@@ -86,6 +88,7 @@ public final class BladeMpScenario implements MPScenario {
     private static final KeySpec ATTACK = KeySpec.raw(BladeMoveAssets.ATTACK_KEY);
     private static final KeySpec DODGE = KeySpec.raw(BladeMoveAssets.DODGE_KEY);
     private static final KeySpec GUARD = KeySpec.raw(BladeMoveAssets.GUARD_KEY);
+    private static final KeySpec SKILL = KeySpec.raw(BladeEclipse.KEY);
     private static final int BLADE_SLOT = 0;
     private static final int EMPTY_SLOT = 1;
     /** Where in the dash its turn is over, seconds into its montage. */
@@ -180,6 +183,7 @@ public final class BladeMpScenario implements MPScenario {
         string(s);
         dash(s);
         choices(s);
+        skill(s);
         finish(s);
 
         s.client(WIELDER, "A puts the blade away", b -> b.step("an empty slot",
@@ -421,6 +425,55 @@ public final class BladeMpScenario implements MPScenario {
                 && !AbilitySystems.of(BladeMpClient.self(ctx)).isAbilityActive(BladeMoves.MOVES)));
         s.timeoutMs(3_000).serverWaitUntil("and there", sc -> !AbilitySystems.of(sc.player(WIELDER))
                 .isAbilityActive(BladeMoves.MOVES));
+    }
+
+    // ---- the skill
+
+    /**
+     * Two crescents at B, some way off: each flies once on either client, A's as A lets it go, and strikes once on the
+     * server, which has both after B, as A's client aimed them.
+     */
+    private void skill(MPScenarioBuilder s) {
+        s.server("B some way off, stamina full, no blows yet", sc -> {
+            placeBoth(sc);
+            place(sc.player(STRUCK), sc.server().overworld(), X, Z + 8, 180f);
+            AbilitySystems.of(sc.player(WIELDER)).attributes().setBase(AttributeSets.STAMINA, Stamina.MAX);
+            blows.clear();
+        });
+        s.serverSettle(20);
+        s.client(WIELDER, "full here", b -> b.timeoutMs(3_000)
+                .waitUntil("full", ctx -> stamina(BladeMpClient.self(ctx)) == Stamina.MAX));
+        s.allClients("watch A from here", b -> b.step("watch",
+                ctx -> BladeMpClient.watch(ctx, WATCH, WIELDER_NAME, STRUCK_NAME)));
+        s.client(WIELDER, "A's skill", b -> {
+            tap(b, SKILL);
+            b.timeoutMs(2_000).waitUntil("⭐ it plays here", ctx -> BladeEclipse.MONTAGE.equals(mine(ctx)));
+        });
+        s.timeoutMs(5_000).serverWaitUntil("⭐ the burst on B, on the server",
+                sc -> blows.contains(BladeEclipse.BURST_DAMAGE));
+        s.serverSettle(30);
+        s.server("⭐ gone into twice, bitten in between, one burst", sc -> {
+            int bites = Collections.frequency(blows, BladeEclipse.BITE_DAMAGE);
+            sc.check("the blows " + blows, bites >= 1
+                    && Collections.frequency(blows, BladeEclipse.PASS_DAMAGE) == 2
+                    && Collections.frequency(blows, BladeEclipse.BURST_DAMAGE) == 1
+                    && blows.size() == bites + 3);
+        });
+        s.fetch(A_ON_THE_SERVER, "where the server has A", String.class, sc -> at(sc.player(WIELDER)));
+        s.allClients("⭐ two crescents here, no more, and gone", b -> b.timeoutMs(5_000)
+                .waitUntil("gone", BladeMpClient::noCrescentsLeft)
+                .step("stop watching", ctx -> BladeMpClient.stopWatching(ctx, WATCH))
+                .check("two", ctx -> {
+                    ctx.log("seen " + BladeMpClient.crescents(ctx, WATCH));
+                    return BladeMpClient.crescents(ctx, WATCH) == BladeEclipse.CRESCENTS;
+                })
+                .check("the one montage", ctx -> BladeMpClient.montages(ctx, WATCH)
+                        .equals(List.of(BladeEclipse.MONTAGE)))
+                .check("carried on south, never back", ctx -> carriedOn(ctx, 0, 1, 0.5, 1.0)));
+        s.client(WIELDER, "⭐ A stands where the server has A", b -> b
+                .check("there", ctx -> atTheServers(ctx, BladeMpClient.self(ctx))));
+        s.server("both back", BladeMpScenario::placeBoth);
+        s.serverSettle(10);
     }
 
     // ---- the finish

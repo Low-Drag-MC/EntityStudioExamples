@@ -186,7 +186,7 @@ public final class XingqiStanceUpdate implements EventGraphRunner {
             float pitch = body.getViewXRot(partialTicks);
             if (at != null) {
                 Vec3 from = body.getPosition(partialTicks).add(0, SHOULDERS, 0);
-                Vec3 to = BowAim.way(from, at, body.getViewVector(partialTicks));
+                Vec3 to = WeaponAim.way(from, at, body.getViewVector(partialTicks));
                 yaw = (float) Math.toDegrees(Math.atan2(-to.x, to.z));
                 pitch = (float) -Math.toDegrees(Math.asin(to.y));
             }

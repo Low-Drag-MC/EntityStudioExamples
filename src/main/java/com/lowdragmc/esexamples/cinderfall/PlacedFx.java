@@ -18,15 +18,15 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-/** Effects and sounds of the bow played at a place, on this client alone. */
-public final class BowFx {
+/** Effects and sounds played at a place, on this client alone. */
+public final class PlacedFx {
 
-    private BowFx() {}
+    private PlacedFx() {}
 
     /** An FX at a place in {@code by}'s level, its front along {@code way}. */
     @Nullable
     public static FxHandle play(@Nullable ESObject by, String fx, Vec3 at, Vec3 way) {
-        return play(by, fx, at, StarArrowComponent.along(way));
+        return play(by, fx, at, Projectiles.along(way));
     }
 
     /** An FX at a place in {@code by}'s level, turned {@code turn} there. */

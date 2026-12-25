@@ -218,6 +218,38 @@ SOUNDS = {
         S(HEAVY_CRACKLE, at=0.3, gain=-15, hp=500, env=[(0, 0), (1.0, 0), (2.2, -40)]),
     ], variations=2, loud=-9.0, space=HALL, reach=40),
 
+    # a cut that goes on without the blade: loudest .12 s in, and away
+    'blade.eclipse_cast': Sound([
+        S(HEAVY_SWINGS, at=0.12, peak=True, gain=-1, pitch=0.72),
+        S(LARGE_SWORD, at=0.12, peak=True, gain=-4, pitch=0.62, hp=120),
+        S(each(JC + 'Single_Fantasy SFX Pack Vol 1_Fireball Launch_#.wav', ('03', '01')), at=0.13, peak=True, gain=-5,
+          pitch=0.72, env=[(0, 0), (0.7, -8), (1.3, -40)]),
+        S(RINGS, strike=True, at=0.12, gain=-12, pitch=0.8, hp=500, env=[(0, 0), (1.2, -40)]),
+        Air(1.1, [(0, 500), (0.12, 3200), (1.0, 260)], gain=-15, env=[(0, -26), (0.12, 0), (1.0, -30)]),
+        Sub(120, 48, 0.4, at=0.09, gain=-6),
+    ], variations=2, loud=-11.5, space=HALL, reach=32),
+
+    # it stays in what it cut and goes round: .45 s
+    'blade.eclipse_bites': Sound([
+        S(SCRAPES, gain=-2, pitch=1.15, hp=300, env=[(0, -8), (0.05, 0), (0.35, -2), (0.55, -40)]),
+        S(METAL_HITS, strike=True, gain=-8, pitch=1.2, env=[(0, 0), (0.2, -20), (0.4, -40)]),
+        S(METAL_HITS[1:], strike=True, at=0.10, gain=-9, pitch=1.3, env=[(0, 0), (0.2, -20), (0.4, -40)]),
+        S(METAL_HITS[2:], strike=True, at=0.20, gain=-9, pitch=1.25, env=[(0, 0), (0.2, -20), (0.4, -40)]),
+        S(CRACKLE, gain=-13, hp=1200, env=[(0, 0), (0.35, 0), (0.6, -40)]),
+        Air(0.5, [(0, 1800), (0.4, 3600)], gain=-16, env=[(0, -12), (0.1, 0), (0.45, -30)]),
+    ], variations=2, loud=-15.0, reach=24),
+
+    # the light goes out: struck, then hollow, and the embers of it
+    'blade.eclipse': Sound([
+        S(BIG_HITS, strike=True, gain=-1),
+        S(METAL_HITS, strike=True, gain=-6, pitch=0.6, lp=6000),
+        S(PUNCHY, strike=True, at=0.02, gain=-2, pitch=0.7, lp=2600, env=[(0, 0), (0.5, -4), (1.6, -40)]),
+        S(GONG, strike=True, at=0.02, gain=-7, pitch=0.42, env=[(0, 0), (1.0, -8), (2.4, -40)]),
+        S(FS + 'fire/244926_cc0_fire-whoosh.wav', reverse=True, at=0.62, peak=True, gain=-9, pitch=0.8, hp=90),
+        Sub(120, 28, 1.3, gain=-2),
+        S(HEAVY_CRACKLE, at=0.25, gain=-17, hp=900, env=[(0, 0), (0.8, -4), (1.8, -40)]),
+    ], variations=2, loud=-8.5, space=WIDE_HALL, reach=48),
+
     'blade.guard_up': Sound([
         S(CHAIN, gain=-6),
         S(cuts(RED + 'R27-01-Large Sword Stab and Slide.wav', (18.16, 18.72), (25.5, 26.05), (21.85, 22.42)), gain=0,

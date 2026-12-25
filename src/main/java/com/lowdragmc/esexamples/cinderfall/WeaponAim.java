@@ -3,6 +3,10 @@ package com.lowdragmc.esexamples.cinderfall;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.combat.AttackExclusion;
@@ -14,24 +18,20 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * What is under the crosshair: the first thing the middle of the wielder's view meets past the wielder itself, a wall
- * or a body. The view is the camera's, over the shoulder, so an arrow from the bow is sent to a point the view found
- * rather than along the view: along it, it would fly beside whatever the crosshair is on.
+ * or a body. The view is the camera's, over the shoulder, so an arrow, or a cut that flies, is sent to a point the view
+ * found rather than along the view: along it, it would fly beside whatever the crosshair is on.
  *
  * @param point  where the arrow is to go; as far as it flies when nothing is there
  * @param target the body under the crosshair, or null
  */
-public record BowAim(Vec3 point, @Nullable Entity target) {
+public record WeaponAim(Vec3 point, @Nullable Entity target) {
 
     /** As far as an arrow flies, blocks. */
     public static final double RANGE = 96;
 
-    /** Degrees off the crosshair somebody may be for the hunt to go after them, and how far away, blocks. */
-    private static final double HUNT_CONE = 14;
-
-    private static final double HUNT_REACH = 64;
     /**
-     * What a server allows a client beyond them, which aims by its camera, over the shoulder, and a moment ahead:
-     * degrees, and blocks to either side.
+     * What a server allows a client beyond the cone and the reach of what it sends after somebody: it aims by its
+     * camera, over the shoulder, and a moment ahead. Degrees, and blocks to either side.
      */
     private static final double CONE_SLACK = 12;
 
@@ -47,11 +47,11 @@ public record BowAim(Vec3 point, @Nullable Entity target) {
     private static final double AT_THE_TIP = 1.2;
 
     /** What {@code wielder} aims at now: on its own client by the camera as drawn, elsewhere by what is known of it. */
-    public static BowAim of(Entity wielder) {
+    public static WeaponAim of(Entity wielder) {
         return along(wielder, PlayerViewPoints.of(wielder));
     }
 
-    static BowAim along(Entity wielder, PlayerViewPoints.ViewPoint view) {
+    static WeaponAim along(Entity wielder, PlayerViewPoints.ViewPoint view) {
         Vec3 way = view.direction();
         // from beside the wielder on: what is between the camera and them is behind the bow
         double past = Math.max(0, wielder.getEyePosition().subtract(view.origin()).dot(way));
@@ -60,17 +60,17 @@ public record BowAim(Vec3 point, @Nullable Entity target) {
         AttackExclusion spared = spared(wielder);
         // the view goes past the shoulder: somebody pressed against the wielder is beside it
         Vec3 eyes = wielder.getEyePosition();
-        BowAim close = met(wielder, spared, eyes, eyes.add(way.scale(AT_THE_TIP)));
+        WeaponAim close = met(wielder, spared, eyes, eyes.add(way.scale(AT_THE_TIP)));
         if (close != null && close.target() != null) {
             return close;
         }
-        BowAim met = met(wielder, spared, from, to);
-        return met == null ? new BowAim(to, null) : met;
+        WeaponAim met = met(wielder, spared, from, to);
+        return met == null ? new WeaponAim(to, null) : met;
     }
 
     /** What an arrow would meet: a hurt part is passed through by the query, a wall ends it, a friend is not hit. */
     @Nullable
-    private static BowAim met(Entity wielder, AttackExclusion spared, Vec3 from, Vec3 to) {
+    private static WeaponAim met(Entity wielder, AttackExclusion spared, Vec3 from, Vec3 to) {
         for (HitResult met : Collision.trace(wielder.level(), from, to)
                 .byChannel(CollisionChannels.ATTACK_ID)
                 .ignore(wielder)
@@ -79,31 +79,32 @@ public record BowAim(Vec3 point, @Nullable Entity target) {
                 if (spared.excludes(body)) {
                     continue;
                 }
-                return new BowAim(met.impactPoint(), body);
+                return new WeaponAim(met.impactPoint(), body);
             }
             if (met.blocking()) {
-                return new BowAim(met.impactPoint(), null);
+                return new WeaponAim(met.impactPoint(), null);
             }
         }
         return null;
     }
 
     /**
-     * Who a hunting arrow goes after: whoever the crosshair is on, or is nearest to of those it can see, no further off
-     * it than {@link #HUNT_CONE}; the point is the target's middle then. Nobody, and it is the point aimed at.
+     * Who what is sent after somebody goes after: whoever the crosshair is on, or is nearest to of those within {@code
+     * reach} blocks it can see, no further off it than {@code cone} degrees; the point is the target's middle then, or of
+     * one in many parts the middle of the part nearest to it. Nobody, and it is the point aimed at.
      */
-    static BowAim hunted(Entity wielder) {
+    static WeaponAim near(Entity wielder, double reach, double cone) {
         PlayerViewPoints.ViewPoint view = PlayerViewPoints.of(wielder);
-        BowAim aim = along(wielder, view);
-        if (aim.target() != null) {
+        WeaponAim aim = along(wielder, view);
+        Vec3 eyes = wielder.getEyePosition();
+        if (aim.target() != null && aim.point().distanceToSqr(eyes) <= reach * reach) {
             return aim;
         }
         AttackExclusion spared = spared(wielder);
-        Vec3 eyes = wielder.getEyePosition();
         LivingEntity nearest = null;
-        double least = Math.toRadians(HUNT_CONE);
+        double least = Math.toRadians(cone);
         for (LivingEntity each : wielder.level().getEntitiesOfClass(
-                LivingEntity.class, wielder.getBoundingBox().inflate(HUNT_REACH), LivingEntity::isAlive)) {
+                LivingEntity.class, wielder.getBoundingBox().inflate(reach), LivingEntity::isAlive)) {
             if (Body.ownerOf(each) != each || spared.excludes(each) || each.isSpectator()) {
                 continue;
             }
@@ -117,29 +118,55 @@ public record BowAim(Vec3 point, @Nullable Entity target) {
                 nearest = each;
             }
         }
-        return nearest == null ? aim : new BowAim(nearest.getBoundingBox().getCenter(), nearest);
+        return nearest == null ? new WeaponAim(aim.point(), null) : new WeaponAim(middle(nearest, view), nearest);
+    }
+
+    private static Vec3 middle(Entity body, PlayerViewPoints.ViewPoint view) {
+        return partsOf(body).stream()
+                .map(part -> part.owner().levelPosition(1f))
+                .min(Comparator.comparingDouble(at -> angle(at.subtract(view.origin()), view.direction())))
+                .orElseGet(() -> body.getBoundingBox().getCenter());
+    }
+
+    /** The parts a blow meets of a body that is in several; none for one that is not. */
+    static List<ColliderComponent> partsOf(@Nullable Entity body) {
+        if (body == null) {
+            return List.of();
+        }
+        List<ColliderComponent> found = new ArrayList<>();
+        for (ColliderComponent each : Body.liveVolumes(body)) {
+            if (each.isQueryCollisionEnabled()
+                    && each.owner() != null
+                    && (each.responses().anyMask() & CollisionChannels.bit(CollisionChannels.ATTACK_ID)) != 0) {
+                found.add(each);
+            }
+        }
+        return found.size() < 2 ? List.of() : found;
     }
 
     /**
-     * Whether {@code target}, as a client names it, is one an arrow of {@code wielder}'s may go after: about where they
-     * look, and with some of it to be seen from there, {@code at} which the client aimed or elsewhere.
+     * Whether {@code target}, as a client names it, is one {@code wielder} may send something after, of such a {@code
+     * reach} and {@code cone}: about where they look, and with some of it to be seen from there, {@code at} which the
+     * client aimed or elsewhere.
      */
-    public static boolean mayHunt(Entity wielder, @Nullable Entity target, Vec3 at) {
-        double reach = HUNT_REACH + REACH_SLACK;
+    public static boolean mayAim(Entity wielder, @Nullable Entity target, Vec3 at, double reach, double cone) {
+        double most = reach + REACH_SLACK;
         if (!(target instanceof LivingEntity)
-                || !StarArrowComponent.isIn(wielder.level(), target)
+                || !Projectiles.isIn(wielder.level(), target)
                 || !target.isAlive()
                 || target.isSpectator()
-                || spared(wielder).excludes(target)
-                || target.distanceToSqr(wielder) > reach * reach) {
+                || spared(wielder).excludes(target)) {
             return false;
         }
         Vec3 eyes = wielder.getEyePosition();
         Vec3 look = wielder.getLookAngle();
         AABB box = target.getBoundingBox();
+        if (clamped(box, eyes).distanceToSqr(eyes) > most * most) {
+            return false;
+        }
         AABB about = box.inflate(ASIDE_SLACK);
         Vec3 closest = clamped(about, eyes.add(look.scale(Math.max(0, box.getCenter().subtract(eyes).dot(look)))));
-        if (!about.contains(eyes) && angle(closest.subtract(eyes), look) > Math.toRadians(HUNT_CONE + CONE_SLACK)) {
+        if (!about.contains(eyes) && angle(closest.subtract(eyes), look) > Math.toRadians(cone + CONE_SLACK)) {
             return false;
         }
         Vec3 middle = box.getCenter();
@@ -148,7 +175,6 @@ public record BowAim(Vec3 point, @Nullable Entity target) {
                 || sees(wielder, eyes, new Vec3(middle.x, box.maxY - 0.1, middle.z))
                 || sees(wielder, eyes, new Vec3(middle.x, box.minY + 0.1, middle.z));
     }
-
 
     /** The ground at or under {@code at}, or {@code at} itself over nothing. */
     static Vec3 settled(Entity wielder, Vec3 at) {
@@ -172,7 +198,7 @@ public record BowAim(Vec3 point, @Nullable Entity target) {
                 == null;
     }
 
-    private static Vec3 clamped(AABB box, Vec3 to) {
+    static Vec3 clamped(AABB box, Vec3 to) {
         return new Vec3(
                 Math.clamp(to.x, box.minX, box.maxX),
                 Math.clamp(to.y, box.minY, box.maxY),

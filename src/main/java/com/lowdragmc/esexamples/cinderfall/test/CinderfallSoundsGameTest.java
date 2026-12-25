@@ -154,7 +154,10 @@ public final class CinderfallSoundsGameTest {
             });
         });
         assertEq(helper, "⭐ all there, the dragon's, the arena's and the blade's all the example's own", List.of(), wrong);
-        // the bow's and the player's are played by code, which names them by constant
+        // the bow's and the player's are played by code, which names them by constant, as are the crescents'
+        for (String each : List.of(CinderfallSounds.BLADE_ECLIPSE_BITES, CinderfallSounds.BLADE_ECLIPSE)) {
+            played.add(ResourceLocation.parse(each).getPath());
+        }
         Set<String> unheard = events.stream()
                 .filter(name -> Stream.of("dragon.", "arena.", "music.", "blade.").anyMatch(name::startsWith))
                 .filter(name -> !played.contains(name))
