@@ -7,12 +7,14 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.esexamples.colossus.giant.Ground;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
@@ -28,6 +30,9 @@ public final class Door {
     static final String MOUNT = "es_examples_colossus_kit";
 
     private static final String BEFORE = "es_examples_colossus:before";
+
+    /** Kept from the kit's coming off until they have landed: they may have been up on the giant, and that fall is spared them. */
+    private static final String FALLS = "es_examples_colossus:falls";
 
     /** How far outside its edge one is let go: further than one is taken in, so that nobody flickers. */
     private static final double MARGIN = 3;
@@ -48,6 +53,10 @@ public final class Door {
     static void register(IEventBus bus) {
         bus.addListener(PlayerTickEvent.Post.class, event -> {
             if (event.getEntity() instanceof ServerPlayer player && player.tickCount % 5 == 0) {
+                // the server lets them fall a tick ahead of their client: on the ground with a fall to reckon, it is yet to come
+                if (player.onGround() && player.fallDistance == 0f) {
+                    player.getPersistentData().remove(FALLS);
+                }
                 leaveIfGone(player);
             }
         });
@@ -55,12 +64,25 @@ public final class Door {
         bus.addListener(PlayerEvent.PlayerChangedDimensionEvent.class, event -> leave((ServerPlayer) event.getEntity()));
         // what was not given back then
         bus.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> leave((ServerPlayer) event.getEntity()));
+        // who dies wakes in a new body, which knows nothing of what they were
+        bus.addListener(PlayerEvent.Clone.class, event -> {
+            CompoundTag old = event.getOriginal().getPersistentData();
+            if (old.contains(BEFORE, Tag.TAG_COMPOUND)) {
+                event.getEntity().getPersistentData().put(BEFORE, old.getCompound(BEFORE).copy());
+            }
+        });
         bus.addListener(PlayerEvent.PlayerRespawnEvent.class, event -> leave((ServerPlayer) event.getEntity()));
         // the giant hurts them in its own way, and Minecraft's falls are none of it
         bus.addListener(LivingIncomingDamageEvent.class, event -> {
             if (event.getEntity() instanceof ServerPlayer player
                     && kit(player) != null
                     && !event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+                event.setCanceled(true);
+            }
+        });
+        bus.addListener(LivingFallEvent.class, event -> {
+            if (event.getEntity() instanceof ServerPlayer player && player.getPersistentData().contains(FALLS)) {
+                player.getPersistentData().remove(FALLS);
                 event.setCanceled(true);
             }
         });
@@ -141,7 +163,9 @@ public final class Door {
                 player.setGameMode(GameType.byId(before.getInt("mode")));
             }
             player.getInventory().selected = before.getInt("slot");
+            player.connection.send(new ClientboundSetCarriedItemPacket(before.getInt("slot")));
             player.fallDistance = 0f;
+            player.getPersistentData().putBoolean(FALLS, true);
         }
     }
 }

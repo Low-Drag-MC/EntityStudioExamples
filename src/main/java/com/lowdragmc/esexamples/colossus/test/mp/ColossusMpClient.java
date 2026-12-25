@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.esexamples.colossus.ArenaComponent;
+import com.lowdragmc.esexamples.colossus.Parts;
 import com.lowdragmc.esexamples.colossus.body.Climb;
 import com.lowdragmc.esexamples.colossus.climb.ClimberMovement;
 import com.lowdragmc.esexamples.colossus.dev.Meter;
@@ -12,6 +13,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
@@ -60,6 +62,17 @@ final class ColossusMpClient {
         ctx.mc().options.hideGui = false;
         ctx.mc().options.renderDistance().set(10);
         ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK);
+    }
+
+    /** Whether the other one's arms are held up with the sword. */
+    static boolean otherRaises() {
+        return other() != null && Meter.holds(other(), Parts.RAISE);
+    }
+
+    /** Through one's own eyes at the other one. */
+    static void watch() {
+        Minecraft.getInstance().options.setCameraType(CameraType.FIRST_PERSON);
+        self().lookAt(EntityAnchorArgument.Anchor.EYES, other().getEyePosition());
     }
 
     static void slow(int trip, int jitter) {

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.esexamples.colossus.giant.Mind.Someone;
 import com.lowdragmc.esexamples.colossus.giant.Mind.Where;
+import com.lowdragmc.esexamples.colossus.rules.Seals;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -14,7 +15,8 @@ import org.junit.jupiter.api.Test;
 class MindTest {
 
     private final Puppet giant = new Puppet();
-    private final Mind mind = new Mind(giant.body, giant.poser, giant.aim, new Random(7));
+    private final Seals seals = new Seals(giant.body.seals.size());
+    private final Mind mind = new Mind(giant.body, giant.poser, giant.aim, seals, new Random(7));
     private final List<Act> done = new ArrayList<>();
     private int now;
 
@@ -30,6 +32,11 @@ class MindTest {
 
     private static Someone at(float x, float z, Where where) {
         return new Someone(1, x, where == Where.GROUND ? 0f : 15f, z, 0f, 0f, where, false);
+    }
+
+    private void breaks(int seal) {
+        seals.left(seal, 0f);
+        mind.broke(now, seal == 0);
     }
 
     private long count(String clip) {
@@ -54,7 +61,7 @@ class MindTest {
         assertTrue(count("shake") == 0);
 
         Puppet near = new Puppet();
-        Mind other = new Mind(near.body, near.poser, near.aim, new Random(1));
+        Mind other = new Mind(near.body, near.poser, near.aim, new Seals(3), new Random(1));
         List<String> clips = new ArrayList<>();
         for (int i = 1; i < 3000; i++) {
             // always just before its right foot
@@ -114,18 +121,37 @@ class MindTest {
     void itKneelsAndRisesAndInTheEndLiesDown() {
         run(300, tick -> List.of(at(0f, 1f, Where.LEGS)));
         done.clear();
-        mind.broke(now, true);
+        breaks(0);
         run(320, tick -> List.of(at(0f, 1f, Where.LEGS)));
         assertEquals(List.of("kneel", "kneeling", "rise"), done.stream().map(Act::clip).limit(3).toList());
-        mind.broke(now, false);
+        breaks(1);
         done.clear();
         run(10, tick -> List.of(at(0f, 1f, Where.BODY)));
         assertEquals("hurt", done.getFirst().clip());
         run(200, tick -> List.of(at(0f, 1f, Where.HEAD)));
-        mind.broke(now, false);
+        breaks(2);
         done.clear();
         run(3000, tick -> List.of(at(0f, 1f, Where.HEAD)));
         assertEquals(List.of("fall", "dead"), done.stream().map(Act::clip).toList());
+        assertEquals(Mind.Stage.DEAD, mind.stage());
+        mind.struck(now); // one blow late
+        assertEquals(Mind.Stage.DEAD, mind.stage());
+    }
+
+    @Test
+    void aSealMadeWholeAgainCountsNoMore() {
+        run(40, tick -> List.of(at(0f, 1f, Where.BODY)));
+        breaks(1);
+        run(1000, tick -> List.of());
+        assertEquals(Mind.Stage.ASLEEP, mind.stage());
+        seals.left(1, Seals.WHOLE);
+        run(40, tick -> List.of(at(0f, 1f, Where.BODY)));
+        breaks(0);
+        breaks(1);
+        assertEquals(Mind.Stage.DOWN, mind.stage());
+        mind.struck(now);
+        run(600, tick -> List.of(at(0f, 1f, Where.HEAD)));
+        breaks(2);
         assertEquals(Mind.Stage.DEAD, mind.stage());
     }
 

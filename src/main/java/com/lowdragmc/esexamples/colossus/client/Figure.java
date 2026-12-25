@@ -69,6 +69,11 @@ final class Figure {
         return new Vector3f((float) at.x, (float) at.y + Tuning.CHEST, (float) at.z);
     }
 
+    /** They are out of the arena or in another kit: what their arms were held up for is over. */
+    void rest() {
+        play(null, "", 0);
+    }
+
     void tick(ClimberMovement mover) {
         Climb c = mover.climb();
         if (c.phase != phase) {

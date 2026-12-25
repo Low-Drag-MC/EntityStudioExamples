@@ -1,6 +1,7 @@
 package com.lowdragmc.esexamples.colossus.giant;
 
 import com.lowdragmc.esexamples.colossus.body.Body;
+import com.lowdragmc.esexamples.colossus.rules.Seals;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
@@ -109,10 +110,10 @@ public final class Mind {
     private final Timeline timeline;
     private final Poser poser;
     private final Aim aim;
+    private final Seals seals;
     private final RandomGenerator random;
 
     private Stage stage = Stage.ASLEEP;
-    private int broken;
     /** When the act on ends, unless it is cut. */
     private int until;
 
@@ -124,11 +125,12 @@ public final class Mind {
     private int stirred;
     private int alone;
 
-    public Mind(Body body, Poser poser, Aim aim, RandomGenerator random) {
+    public Mind(Body body, Poser poser, Aim aim, Seals seals, RandomGenerator random) {
         this.body = body;
         this.poser = poser;
         this.timeline = poser.timeline();
         this.aim = aim;
+        this.seals = seals;
         this.random = random;
     }
 
@@ -190,11 +192,16 @@ public final class Mind {
         return new Step(act, body.clip(act.clip()).ticks() - act.from());
     }
 
+    /** What a table has for as many seals as are broken; its last once they all are. */
+    private int byBroken(int[] table) {
+        return table[Math.min(seals.broken(), table.length - 1)];
+    }
+
     // ---- what it feels ----
 
     /** A seal is struck and holds: it shakes before long. */
     public void struck(int now) {
-        nextShake = Math.min(nextShake, Math.max(now + ANSWERS, shaken + QUIET[broken]));
+        nextShake = Math.min(nextShake, Math.max(now + ANSWERS, shaken + byBroken(QUIET)));
         String does = timeline.last().clip();
         boolean waits = does.equals("walk") || does.equals("idle") || does.startsWith("turn");
         if (stage == Stage.DOWN && does.equals("kneeling")) {
@@ -205,13 +212,12 @@ public final class Mind {
         }
     }
 
-    /** A seal breaks, and it drops what it does. */
+    /** A seal has broken, and it drops what it does. */
     public void broke(int now, boolean kneels) {
-        broken++;
         plan.clear();
         until = now + LEAD;
         nextShake = now + 150;
-        if (broken == BREATH.length) {
+        if (seals.broken() == seals.count()) {
             stage = Stage.DEAD;
             plan.add((at, people) -> whole(act("fall").blending(12)));
             plan.add((at, people) -> new Step(act("dead").blending(12), 0));
@@ -281,7 +287,7 @@ public final class Mind {
             step = whole(act("shake"));
         }
         shaken = at + step.ticks;
-        nextShake = shaken + CALM[broken] + random.nextInt(CALM_MORE);
+        nextShake = shaken + byBroken(CALM) + random.nextInt(CALM_MORE);
         return step;
     }
 
@@ -397,7 +403,7 @@ public final class Mind {
                 target = each.id == looksAt ? each : target;
             }
             Act act = act("idle");
-            return new Step(target == null ? act : gazing(act, poser.place(at), target), BREATH[broken]);
+            return new Step(target == null ? act : gazing(act, poser.place(at), target), byBroken(BREATH));
         });
     }
 

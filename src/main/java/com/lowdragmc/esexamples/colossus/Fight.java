@@ -32,7 +32,11 @@ public final class Fight {
 
     private Mind mind() {
         return new Mind(
-                arena.model().body(), arena.poser(), arena.aim(), arena.hostEntity().level().random::nextLong);
+                arena.model().body(),
+                arena.poser(),
+                arena.aim(),
+                arena.health(),
+                arena.hostEntity().level().random::nextLong);
     }
 
     public Mind.Stage stage() {
@@ -51,6 +55,9 @@ public final class Fight {
             }
             if (next != null) {
                 arena.perform(next);
+            }
+            if (!slept && mind.stage() == Mind.Stage.ASLEEP) {
+                begins(); // whoever wakes it again meets a whole giant
             }
         }
         empty = kits.isEmpty() ? empty + 1 : 0;

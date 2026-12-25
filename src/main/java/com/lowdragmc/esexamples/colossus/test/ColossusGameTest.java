@@ -4,10 +4,12 @@ import static com.lowdragmc.esexamples.test.ExampleTests.assertTrue;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.esexamples.ESExamples;
 import com.lowdragmc.esexamples.colossus.ArenaComponent;
 import com.lowdragmc.esexamples.colossus.ColossusExample;
+import com.lowdragmc.esexamples.colossus.KitComponent;
 import com.lowdragmc.esexamples.colossus.body.Climb;
 import com.lowdragmc.esexamples.colossus.body.Frame;
 import com.lowdragmc.esexamples.colossus.body.Hull;
@@ -16,6 +18,8 @@ import com.lowdragmc.esexamples.colossus.giant.Blows;
 import com.lowdragmc.esexamples.colossus.giant.Mind;
 import com.lowdragmc.esexamples.colossus.giant.Poser;
 import com.lowdragmc.esexamples.colossus.giant.Timeline;
+import com.lowdragmc.esexamples.colossus.rules.Seals;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -23,11 +27,21 @@ import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.ConnectionProtocol;
+import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
+import net.neoforged.neoforge.network.registration.ChannelAttributes;
 import org.joml.Vector3f;
 
 /** The arena on a server: its giant's model and what it does. */
@@ -128,7 +142,7 @@ public final class ColossusGameTest {
         timeline.add(Act.of("idle", 0));
         Poser poser = new Poser(model.rig(), model.body(), model.takes(), timeline);
         Blows blows = new Blows(model.body(), poser);
-        Mind mind = new Mind(model.body(), poser, arena.aim(), new SplittableRandom(seed));
+        Mind mind = new Mind(model.body(), poser, arena.aim(), new Seals(model.body().seals.size()), new SplittableRandom(seed));
         List<Mind.Someone> people = List.of(new Mind.Someone(1, at.x, at.y, at.z, 0f, 0f, Mind.Where.GROUND, false));
         int id = 0;
         Set<Integer> found = new HashSet<>();
@@ -435,6 +449,171 @@ public final class ColossusGameTest {
                 helper.succeed();
             }
         });
+    }
+
+    /** Left half freed it is whole as soon as it sleeps, and takes as much as the first time. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void aFightLeftHalfWayBeginsFromTheStart(GameTestHelper helper) {
+        StudioEntity entity = arena(helper, 50);
+        int[] stage = {0};
+        helper.onEachTick(() -> {
+            ArenaComponent arena = ESEntityRuntime.find(entity, ArenaComponent.class);
+            if (arena == null || arena.fight() == null || stage[0] > 1) {
+                return;
+            }
+            if (stage[0] == 0) {
+                stage[0] = 1;
+                breaks(arena, 0);
+                assertEquals(helper, "one is broken", 1, arena.health().broken());
+            } else if (arena.fight().stage() == Mind.Stage.ASLEEP) {
+                stage[0] = 2;
+                assertEquals(helper, "whole while it sleeps", 0, arena.health().broken());
+                breaks(arena, 1);
+                breaks(arena, 0);
+                assertTrue(helper, "two broken do not end it", arena.fight().stage() != Mind.Stage.DEAD && !arena.isWon());
+                breaks(arena, 2);
+                assertTrue(helper, "the third does", arena.fight().stage() == Mind.Stage.DEAD && arena.isWon());
+                entity.discard();
+                helper.succeed();
+            }
+        });
+    }
+
+    private static void breaks(ArenaComponent arena, int seal) {
+        while (!arena.health().isBroken(seal)) {
+            arena.fight().strike(seal, 1f);
+        }
+    }
+
+    // ---- who comes and goes ----
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void whoDiesInTheArenaWakesAsTheyWere(GameTestHelper helper) {
+        StudioEntity entity = arena(helper, 51);
+        ServerPlayer player = player(helper, entity, 2);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "they are in it", isIn(player)))
+                .thenExecute(() -> {
+                    assertEquals(helper, "in the arena", GameType.ADVENTURE, player.gameMode.getGameModeForPlayer());
+                    ServerPlayer woken = player.getServer().getPlayerList().respawn(player, false, Entity.RemovalReason.KILLED);
+                    assertEquals(helper, "as they were", GameType.SURVIVAL, woken.gameMode.getGameModeForPlayer());
+                    assertTrue(helper, "without the kit", !wears(woken));
+                    done(helper, entity, woken);
+                });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void whoLeavesHasTheSameThingInHand(GameTestHelper helper) {
+        StudioEntity entity = arena(helper, 52);
+        ServerPlayer player = player(helper, entity, 2);
+        player.getInventory().selected = 3;
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "they are in it", isIn(player)))
+                .thenExecute(() -> {
+                    player.getInventory().selected = 6;
+                    player.setPos(player.position().subtract(0, 20, 0));
+                })
+                .thenWaitUntil(() -> {
+                    player.doTick(); // a mock connection does not
+                    assertTrue(helper, "they are out of it", !wears(player));
+                })
+                .thenExecute(() -> {
+                    assertEquals(helper, "on the server", 3, player.getInventory().selected);
+                    EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
+                    // what is sent in the course of a tick waits for its end
+                    channel.flushOutbound();
+                    assertTrue(helper, "and their client is told", channel.outboundMessages().stream()
+                            .anyMatch(sent -> sent instanceof ClientboundSetCarriedItemPacket packet && packet.getSlot() == 3));
+                    done(helper, entity, player);
+                });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void whoIsHighUpAsTheArenaGoesFallsOnceUnharmed(GameTestHelper helper) {
+        StudioEntity entity = arena(helper, 53);
+        ServerPlayer player = player(helper, entity, 24);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "they are in it", isIn(player)))
+                .thenExecute(entity::discard)
+                .thenWaitUntil(() -> {
+                    player.doTick();
+                    assertTrue(helper, "they are out of it", !wears(player));
+                })
+                .thenExecuteFor(12, () -> {
+                    // as the server has it a tick before their client lands
+                    player.fallDistance = 20f;
+                    player.setOnGround(true);
+                    EventHooks.firePlayerTickPost(player);
+                })
+                .thenExecute(() -> {
+                    assertTrue(helper, "that fall harms nobody", !falls(player));
+                    assertTrue(helper, "the next one does", falls(player));
+                    done(helper, entity, player);
+                });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void whoWalksOutFallsAsEverybodyDoes(GameTestHelper helper) {
+        StudioEntity entity = arena(helper, 54);
+        ServerPlayer player = player(helper, entity, 2);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "they are in it", isIn(player)))
+                .thenExecute(() -> {
+                    helper.setBlock(new BlockPos(1, 1, 1), Blocks.STONE);
+                    player.setNoGravity(false);
+                    player.setPos(helper.absoluteVec(new Vec3(1.5, 2, 1.5)));
+                })
+                .thenWaitUntil(() -> {
+                    player.doTick();
+                    assertTrue(helper, "they are out of it", !wears(player));
+                })
+                .thenExecuteFor(12, player::doTick)
+                .thenExecute(() -> {
+                    assertTrue(helper, "they stand", player.onGround());
+                    assertTrue(helper, "a fall harms them again", falls(player));
+                    done(helper, entity, player);
+                });
+    }
+
+    private static boolean wears(ServerPlayer player) {
+        return IESEntity.of(player).esMounts().stream().anyMatch(mount -> mount.prefab().equals(ColossusExample.KIT));
+    }
+
+    /** Whether they have the kit on and it knows its arena. */
+    private static boolean isIn(ServerPlayer player) {
+        KitComponent kit = ESEntityRuntime.find(player, KitComponent.class);
+        return kit != null && kit.isJoined();
+    }
+
+    /** Whether they are hurt as they come down from ten blocks up. */
+    private static boolean falls(ServerPlayer player) {
+        return player.causeFallDamage(10f, 1f, player.damageSources().fall());
+    }
+
+    /** Somebody in an arena, away from the giant and so high over the ground. */
+    private static ServerPlayer player(GameTestHelper helper, StudioEntity arena, double up) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        // what one wears is sent to every player near, whose mock connections take no attachments until told they do
+        for (ServerPlayer each : helper.getLevel().getServer().getPlayerList().getPlayers()) {
+            ChannelAttributes.getOrCreateCommonChannels(each.connection.getConnection(), ConnectionProtocol.PLAY)
+                    .add(SyncAttachmentsPayload.TYPE.id());
+        }
+        player.setGameMode(GameType.SURVIVAL);
+        player.setNoGravity(true);
+        player.setPos(arena.position().add(0, up, 22));
+        player.serverLevel().getChunkSource().move(player); // or nothing may tick where they are
+        return player;
+    }
+
+    private static void done(GameTestHelper helper, StudioEntity arena, ServerPlayer player) {
+        player.getServer().getPlayerList().remove(player);
+        arena.discard();
+        helper.succeed();
     }
 
     private static void assertEquals(GameTestHelper helper, String what, Object wanted, Object is) {

@@ -1,8 +1,10 @@
 package com.lowdragmc.esexamples.colossus.dev;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.esexamples.colossus.ArenaComponent;
+import com.lowdragmc.esexamples.colossus.Parts;
 import com.lowdragmc.esexamples.colossus.body.Climb;
 import com.lowdragmc.esexamples.colossus.climb.ClimberMovement;
 import java.io.File;
@@ -46,6 +48,14 @@ public final class Meter {
         this.player = player;
         this.arena = arena;
         seen = player != Minecraft.getInstance().player;
+    }
+
+    /** Whether one of the game's clips holds somebody's arms, as this client has them; one that fades out does not. */
+    public static boolean holds(Player player, String clip) {
+        AnimationBlueprintComponent body = ESEntityRuntime.find(player, AnimationBlueprintComponent.class);
+        return body != null
+                && body.montages().instances().stream()
+                        .anyMatch(each -> each.isActive() && each.assetRef().contains(Parts.clip(clip)));
     }
 
     public static void start(String name, Player player) {

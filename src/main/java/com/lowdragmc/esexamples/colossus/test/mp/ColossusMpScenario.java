@@ -22,7 +22,7 @@ import org.joml.Vector3f;
 
 /**
  * Two at one giant of a dedicated server. A stands on its back, climbs, hangs on and strikes while it walks and shakes; B
- * sees A do so from the ground, on a fast line and on a slow one; then both are on it.
+ * sees A do so from the ground, on a fast line and on a slow one; A walks out with the sword up; then both are on it.
  */
 @LDLRegister(
         name = "es_examples_mp_colossus",
@@ -71,6 +71,7 @@ public final class ColossusMpScenario implements MPScenario {
         ride(s, "fast");
         s.allClients("a slow line for both", b -> b.step("slow", ctx -> ColossusMpClient.slow(100, 15)).waitMs(1200));
         ride(s, "slow");
+        leaves(s);
         together(s);
         s.teardownAllClients("hands off", b -> b.step("off", ctx -> ColossusMpClient.letGo()));
     }
@@ -125,6 +126,36 @@ public final class ColossusMpScenario implements MPScenario {
                 }));
         s.client(WATCHER, "sees A fall", b -> b.waitUntil("off", ctx -> !ColossusMpClient.on(ColossusMpClient.other())));
         s.serverSettle(40);
+    }
+
+    /** A walks out with the sword up: on B's screen too the arms come down. */
+    private void leaves(MPScenarioBuilder s) {
+        s.server("A at the edge, B beside", sc -> {
+            arena().thinkWith(Drill.doing(0f, "idle"));
+            sc.player(CLIMBER).connection.teleport(MIDDLE.x, MIDDLE.y, MIDDLE.z + 41, 0f, 0f);
+            sc.player(WATCHER).connection.teleport(MIDDLE.x - 4, MIDDLE.y, MIDDLE.z + 39, 0f, 0f);
+        });
+        s.serverSettle(30);
+        s.client(CLIMBER, "sword up", b -> b.step("up", ctx -> ColossusMpClient.hold("key.attack", true)));
+        s.client(WATCHER, "sees the arms up", b -> b.waitUntil("up", ctx -> ColossusMpClient.otherRaises())
+                .step("look", ctx -> ColossusMpClient.watch())
+                .waitMs(500)
+                .screenshot("before_a_leaves"));
+        s.client(CLIMBER, "walks out", b -> b.step("on", ctx -> ColossusMpClient.hold("key.forward", true))
+                .waitUntil("out", ctx -> ColossusMpClient.mover(ColossusMpClient.self()) == null));
+        s.client(WATCHER, "sees the arms down", b -> b.waitUntil("out", ctx -> ColossusMpClient.mover(ColossusMpClient.other()) == null)
+                .step("look", ctx -> ColossusMpClient.watch())
+                .ticks(10)
+                .check("down", ctx -> !ColossusMpClient.otherRaises())
+                .screenshot("a_has_left")
+                .step("as before", ColossusMpClient::ready));
+        s.client(CLIMBER, "hands off", b -> b.step("off", ctx -> {
+            ColossusMpClient.hold("key.attack", false);
+            ColossusMpClient.hold("key.forward", false);
+        }));
+        s.server("A comes back", sc -> sc.player(CLIMBER).connection.teleport(MIDDLE.x, MIDDLE.y, MIDDLE.z + 30, 180f, 0f));
+        s.serverWaitUntil("with the kit", sc ->
+                ESEntityRuntime.drivingMover(sc.player(CLIMBER)) instanceof ClimberMovement mover && mover.arena() == arena());
     }
 
     /** Both on it at once, and it goes down under them. */

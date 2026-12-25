@@ -66,16 +66,20 @@ final class ColossusStagehand {
             ClientKeys.clearOverrides();
             ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
         });
-        s.teardownServer("take the arena away", sc -> arena(sc).hostEntity().discard());
+        s.teardownServer("take the arena away", sc -> arenas(sc).forEach(Entity::discard));
     }
 
     static ArenaComponent arena(ServerContext sc) {
+        return ESEntityRuntime.find(arenas(sc).getFirst(), ArenaComponent.class);
+    }
+
+    /** The one put there, or none once a scenario has taken it away itself. */
+    private static List<StudioEntity> arenas(ServerContext sc) {
         Vec3 at = sc.get(MIDDLE);
-        List<StudioEntity> found = sc.level().getEntities(
+        return sc.level().getEntities(
                 ESEntities.STUDIO_ENTITY.get(),
                 new AABB(at, at).inflate(8),
                 entity -> ESEntityRuntime.find(entity, ArenaComponent.class) != null);
-        return ESEntityRuntime.find(found.getFirst(), ArenaComponent.class);
     }
 
     @Nullable

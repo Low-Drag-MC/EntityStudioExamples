@@ -176,13 +176,23 @@ final class Looks implements Shown {
         shapes(now);
         seals(now);
         airs(now);
-        figures.keySet().removeIf(Player::isRemoved);
+        figures.entrySet().removeIf(each -> {
+            ClimberMovement mover = ColossusClient.mover(each.getKey());
+            boolean gone = each.getKey().isRemoved() || mover == null || mover.arena() != arena;
+            if (gone) {
+                each.getValue().rest();
+            }
+            return gone;
+        });
         people.clear();
         for (Player player : level().players()) {
             ClimberMovement mover = ColossusClient.mover(player);
             if (mover != null && mover.arena() == arena) {
                 Figure figure = figures.get(player);
                 if (figure == null || figure.kit() != mover.owner().getComponent(KitComponent.class)) {
+                    if (figure != null) {
+                        figure.rest();
+                    }
                     figure = new Figure(this, arena, player, mover);
                     figures.put(player, figure);
                     valley.show(mover.owner().root());
@@ -225,6 +235,8 @@ final class Looks implements Shown {
     @Override
     public void close() {
         sounds.end();
+        figures.values().forEach(Figure::rest);
+        figures.clear();
         List.of(sweeps, flies, day, night, petals).forEach(each -> each.run(false));
         valley.gone();
     }

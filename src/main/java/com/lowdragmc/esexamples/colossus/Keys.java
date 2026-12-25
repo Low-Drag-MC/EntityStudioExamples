@@ -41,7 +41,8 @@ public final class Keys {
                         VanillaInteraction.USE_BLOCK,
                         VanillaInteraction.INTERACT_ENTITY,
                         VanillaInteraction.USE_ITEM,
-                        VanillaInteraction.PICK_BLOCK);
+                        VanillaInteraction.PICK_BLOCK,
+                        VanillaInteraction.SCROLL_HOTBAR);
         keys.bind(new InputBinding(KeySpec.vanilla("key.forward"), new InputMappingDef(BuiltinInputs.MOVE)));
         keys.bind(new InputBinding(KeySpec.vanilla("key.back"), new InputMappingDef(BuiltinInputs.MOVE).modifier(back())));
         keys.bind(new InputBinding(
