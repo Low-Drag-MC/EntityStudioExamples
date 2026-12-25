@@ -1,7 +1,6 @@
 package com.lowdragmc.esexamples.vehicle;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
-import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
@@ -10,7 +9,6 @@ import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
-import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
@@ -101,9 +99,8 @@ public class BodySparksComponent extends ESComponent {
     private transient int sinceCrash = TICKS_BETWEEN_CRASHES;
     private transient int sinceTouch;
     private transient boolean grinding;
-    /** Half its width, how far it goes to the front and to the back, and how high its middle is; the model's frame. */
     @Nullable
-    private transient float[] outside;
+    private transient BodyBox outside;
 
     private final transient List<Contact> contacts = new ArrayList<>();
     private final transient Matrix4f toLevel = new Matrix4f();
@@ -149,15 +146,15 @@ public class BodySparksComponent extends ESComponent {
 
     /** Looks out of the body's sides, and of the end it goes towards. */
     private void touch(ESObject root, Entity host, Vec3 before) {
-        if (outside == null && (outside = outside(host)) == null) {
+        if (outside == null && (outside = BodyBox.of(host)) == null) {
             return;
         }
         root.levelMatrix(toLevel, 1f, host.getX(), host.getY(), host.getZ());
         toLevel.invert(toCar);
-        float side = outside[0];
-        float front = outside[1];
-        float back = outside[2];
-        float up = outside[3];
+        float side = outside.max().x;
+        float front = outside.min().z;
+        float back = outside.max().z;
+        float up = outside.middle();
         for (int i = 0; i < 4; i++) {
             float along = Mth.lerp(i / 3f, front + 0.3f, back - 0.3f);
             look(host, -side, up, along, -1, 0);
@@ -195,42 +192,6 @@ public class BodySparksComponent extends ESComponent {
     private Vec3 inLevel(Entity host, float x, float y, float z) {
         Vector3f at = toLevel.transformPosition(new Vector3f(x, y, z));
         return new Vec3(host.getX() + at.x, host.getY() + at.y, host.getZ() + at.z);
-    }
-
-    /** The outside of the car's rigid body; null while it has none. */
-    @Nullable
-    private static float[] outside(Entity host) {
-        if (!(ESEntityRuntime.mover(host) instanceof VehicleMovementComponent car)) {
-            return null;
-        }
-        RigidBodyComponent body = RigidBodyComponent.rootOf(car);
-        List<RigidBodyComponent.PlacedShape> shapes = body == null ? List.of() : body.shapes();
-        if (shapes.isEmpty()) {
-            return null;
-        }
-        float[] out = new float[4];
-        float largest = 0;
-        for (RigidBodyComponent.PlacedShape placed : shapes) {
-            Vector3f half = halfExtents(placed.shape());
-            Vector3f at = placed.centre();
-            out[0] = Math.max(out[0], Math.abs(at.x) + half.x);
-            out[1] = Math.min(out[1], at.z - half.z);
-            out[2] = Math.max(out[2], at.z + half.z);
-            float volume = half.x * half.y * half.z;
-            if (volume > largest) {
-                largest = volume;
-                out[3] = at.y;
-            }
-        }
-        return out;
-    }
-
-    private static Vector3f halfExtents(EsShape shape) {
-        return switch (shape.kind) {
-            case BOX -> new Vector3f(shape.halfExtents);
-            case CAPSULE -> new Vector3f(shape.radius, shape.radius + shape.halfHeight, shape.radius);
-            default -> new Vector3f(shape.boundingRadius());
-        };
     }
 
     // ---- running into it

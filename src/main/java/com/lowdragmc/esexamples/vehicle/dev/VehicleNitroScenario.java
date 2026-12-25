@@ -6,6 +6,7 @@ import static com.lowdragmc.esexamples.vehicle.dev.VehicleAssetsScenario.command
 import static com.lowdragmc.esexamples.vehicle.dev.VehicleAssetsScenario.hud;
 import static com.lowdragmc.esexamples.vehicle.dev.VehicleAssetsScenario.object;
 
+import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -29,6 +30,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture;
 import com.lowdragmc.photon.client.fx.FXHelper;
 import java.io.IOException;
 import java.util.List;
@@ -71,6 +73,9 @@ public class VehicleNitroScenario implements UIScenario {
 
     private static final String FOV_BEFORE = "nitro.fov_before";
     private static final String SPEED_BEFORE = "nitro.speed_before";
+    /** How much there is to see in the walls and in the car, standing. */
+    private static final String SHARP = "nitro.sharp";
+
     /** The wall on the right of a car going +Z: its near face, blocks from the middle of the road. */
     private static final int WALL = 7;
     /** The wall across the end. */
@@ -136,6 +141,7 @@ public class VehicleNitroScenario implements UIScenario {
         atTheWheel(s, 0, 0);
         s.check("a full bottle on the dashboard, nothing burning", ctx -> {
             ctx.put(FOV_BEFORE, fov);
+            ctx.put(SHARP, new double[] {detail(0f, 0.12f), detail(0.44f, 0.56f)});
             return Math.abs(bar(ctx) - 1f) < 0.02f && !burning(ctx, "exhaust_left") && !burning(ctx, "exhaust_right");
         });
         s.step("the nitro alone", ctx -> ClientKeys.hold(NITRO, 1f));
@@ -151,6 +157,13 @@ public class VehicleNitroScenario implements UIScenario {
         s.check("the view is wider", ctx -> {
             ctx.log("field of view " + fov + ", before " + ctx.<Double>get(FOV_BEFORE));
             return fov > ctx.<Double>get(FOV_BEFORE) + 8;
+        });
+        s.check("the walls going by are drawn out, the car is not", ctx -> {
+            double[] before = ctx.get(SHARP);
+            double walls = detail(0f, 0.12f) / before[0];
+            double body = detail(0.44f, 0.56f) / before[1];
+            ctx.log("of the detail before it, the walls have " + walls + ", the car " + body);
+            return walls < 0.5 && body > 0.75;
         });
         s.check("the bar goes down with the bottle", ctx -> {
             float charge = car(ctx).getNitroCharge();
@@ -227,6 +240,16 @@ public class VehicleNitroScenario implements UIScenario {
         s.screenshot("crashed");
         s.ticks(20).check("the nitro out against the wall", ctx -> car(ctx).getForwardSpeed() < 2f
                 && out(ctx, "exhaust_left") && out(ctx, "exhaust_right"));
+
+        atTheWheel(s, 0, 0);
+        s.step("off with the nitro", ctx -> {
+            ClientKeys.hold(FORWARD, 1f);
+            ClientKeys.hold(NITRO, 1f);
+        });
+        s.ticks(16).check("the view wide again", ctx -> ViewOverlays.last().fov > 5f);
+        s.server("out of it, the nitro lit", sc -> SeatLibrary.getOut(sc.player()));
+        s.timeoutMs(3_000).waitUntil("nothing of the ride is left on the view", ctx ->
+                ctx.player().getVehicle() == null && ViewOverlays.last().fov == 0f);
 
         s.teardown("the keys, the view and the GUI", ctx -> {
             ClientKeys.clearOverrides();
@@ -309,6 +332,30 @@ public class VehicleNitroScenario implements UIScenario {
         return at.getComponent(NitroJetComponent.class).getFlameLevel() == 0f
                 && !at.findByPath("tail_lamp_trail").getComponent(FxPlayer.class).isPlaying()
                 && !at.findByPath("light").getComponent(LightComponent.class).isEnabled();
+    }
+
+    /**
+     * How much there is to see in a strip of the screen a little under its middle, {@code from} and {@code to} shares of
+     * its width: the mean step of brightness from a pixel to the one beside it.
+     */
+    private static double detail(float from, float to) {
+        try (var frame = FrameCapture.grab()) {
+            int top = Math.round(frame.getHeight() * 0.46f);
+            int bottom = Math.round(frame.getHeight() * 0.66f);
+            int left = Math.round(frame.getWidth() * from);
+            int right = Math.round(frame.getWidth() * to) - 1;
+            double sum = 0;
+            for (int y = top; y < bottom; y++) {
+                for (int x = left; x < right; x++) {
+                    sum += Math.abs(brightness(frame.getPixelRGBA(x + 1, y)) - brightness(frame.getPixelRGBA(x, y)));
+                }
+            }
+            return sum / ((double) (bottom - top) * (right - left));
+        }
+    }
+
+    private static double brightness(int abgr) {
+        return 0.2126 * (abgr & 0xFF) + 0.7152 * (abgr >> 8 & 0xFF) + 0.0722 * (abgr >> 16 & 0xFF);
     }
 
     /** How much of the dashboard's row the nitro's bar fills. */

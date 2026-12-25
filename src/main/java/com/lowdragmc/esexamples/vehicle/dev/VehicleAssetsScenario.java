@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples.vehicle.dev;
 
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -22,8 +23,10 @@ import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimLayerOverlayComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.FirstPersonRender;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
@@ -51,11 +54,14 @@ import com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture;
 import com.lowdragmc.photon.client.fx.FXHelper;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -479,7 +485,7 @@ public class VehicleAssetsScenario implements UIScenario {
             DriverComponent driver = driver(ctx);
             float holding = handsVariable(ctx, DriverComponent.HANDS_ON_WHEEL);
             ctx.log("dashboard " + driver.isDashboardShown() + ", HandsOnWheel " + holding);
-            return !driver.isDashboardShown() && holding == 0f;
+            return !driver.isDashboardShown() && holding == 0f && seenFromInside(ctx).isEmpty();
         });
         // the key gets in by the door the player stands at, whose prompt says what it would do
         s.server("stand at the left door", sc -> standAt(sc, LEFT_DOOR));
@@ -596,6 +602,9 @@ public class VehicleAssetsScenario implements UIScenario {
                     && DriverComponent.gearName(mover.getCurrentGear()).equals(gear)
                     && Math.abs(Integer.parseInt(rpm) - mover.getEngineRotationSpeed()) < 300f;
         });
+        s.check("from inside the driver sees their arms, nothing else of them, the hands on the wheel in view", ctx ->
+                seenFromInside(ctx).equals(ARMS) && FirstPersonBody.drawsInLevel()
+                        && handsReach(ctx, 0.03) && handsInView(ctx));
         s.screenshot("dashboard");
         s.step("steer while it rolls, watched from the front", ctx -> {
             ClientKeys.clearOverrides();
@@ -671,7 +680,7 @@ public class VehicleAssetsScenario implements UIScenario {
         s.settleMs(200).check("the dashboard is down and the hands let go", ctx -> {
             float holding = handsVariable(ctx, DriverComponent.HANDS_ON_WHEEL);
             ctx.log("dashboard " + driver(ctx).isDashboardShown() + ", HandsOnWheel " + holding);
-            return !driver(ctx).isDashboardShown() && holding == 0f;
+            return !driver(ctx).isDashboardShown() && holding == 0f && seenFromInside(ctx).isEmpty();
         });
         s.timeoutMs(3_000).waitUntil("out where they got in, the left door's prompt is up again", ctx ->
                 promptSays(ctx, LEFT_DOOR, VehicleAssets.DRIVE_PROMPT));
@@ -748,7 +757,8 @@ public class VehicleAssetsScenario implements UIScenario {
             SeatComponent seat = SeatLibrary.getSeat(ctx.player());
             return seat != null && seat.owner().name().equals("right_seat");
         });
-        s.settleMs(200).check("a passenger: no dashboard", ctx -> !driver(ctx).isDashboardShown());
+        s.settleMs(200).check("a passenger: no dashboard, no arms from inside", ctx ->
+                !driver(ctx).isDashboardShown() && seenFromInside(ctx).isEmpty());
         s.step("press G to get out", ctx -> ClientKeys.hold(DriverAssets.GET_IN_KEY, 1f));
         s.ticks(3).step("let go of G once out", ctx -> ClientKeys.clearOverrides());
         s.timeoutMs(5_000).waitUntil("out of the car again", ctx -> ctx.player().getVehicle() == null);
@@ -822,6 +832,45 @@ public class VehicleAssetsScenario implements UIScenario {
         AnimGraphInstance layer = handsLayer(ctx);
         int slot = layer == null ? -1 : layer.paramIndex(name);
         return slot < 0 ? Float.NaN : layer.getParam(slot);
+    }
+
+    /** The built-in player's arms and their sleeves, of both skins. */
+    private static final Set<String> ARMS = Set.of(
+            "arms_wide",
+            "layer_sleeve_l_wide",
+            "layer_sleeve_r_wide",
+            "arms_slim",
+            "layer_sleeve_l_slim",
+            "layer_sleeve_r_slim");
+
+    /** The parts of the player's body they see looking out of it. */
+    private static Set<String> seenFromInside(TestContext ctx) {
+        Set<String> seen = new HashSet<>();
+        for (MeshRendererBase each : ESEntityRuntime.instance(ctx.player(), DefaultPlayerBody.MOUNT)
+                .root()
+                .getComponentsInChildren(MeshRendererBase.class, new ArrayList<>())) {
+            if (each.firstPersonRender() != FirstPersonRender.HIDE) {
+                seen.add(each.owner().name());
+            }
+        }
+        ctx.log("seen from inside: " + seen);
+        return seen;
+    }
+
+    /** Whether both of the wheel's grips are on the screen, looking ahead: within its height, clear of its edge. */
+    private static boolean handsInView(TestContext ctx) {
+        SeatComponent seat = SeatLibrary.getSeat(ctx.player());
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        double half = Math.tan(Math.toRadians(Minecraft.getInstance().options.fov().get() / 2.0));
+        boolean both = true;
+        for (ESObject hand : List.of(seat.getLeftHand(), seat.getRightHand())) {
+            Vec3 to = hand.levelPosition(FrameTime.partialTicks()).subtract(camera.getPosition());
+            Vector3f seen = camera.rotation().conjugate(new Quaternionf()).transform(to.toVector3f());
+            double down = -seen.y / -seen.z / half;
+            ctx.log(hand.name() + " " + down + " of the way from the middle of the screen to its bottom");
+            both &= seen.z < 0 && Math.abs(down) < 0.95;
+        }
+        return both;
     }
 
     /**
@@ -971,12 +1020,12 @@ public class VehicleAssetsScenario implements UIScenario {
 
     /**
      * The mean brightness, 0–255, of the band of the screen between the horizon and the bonnet as the driver sees it:
-     * all the road in sight from the seat, from about 18 blocks ahead of the lamps.
+     * the road in sight from the seat, from about 18 blocks ahead of the lamps.
      */
     static double roadAhead() {
         try (var frame = FrameCapture.grab()) {
-            int top = Math.round(frame.getHeight() * 0.535f);
-            int bottom = Math.round(frame.getHeight() * 0.59f);
+            int top = Math.round(frame.getHeight() * 0.53f);
+            int bottom = Math.round(frame.getHeight() * 0.57f);
             double sum = 0;
             for (int y = top; y < bottom; y++) {
                 for (int x = 0; x < frame.getWidth(); x++) {

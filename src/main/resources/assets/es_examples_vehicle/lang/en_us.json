@@ -542,13 +542,13 @@
 
   "es_examples_vehicle:ride_view": "Ride View",
   "es.component.es_examples_vehicle:ride_view.tooltip": "What those who ride in the car see of its speed and its crashes.",
-  "es.component.es_examples_vehicle:ride_view.desc.1": "While the nitro burns the view opens up and trembles, and what goes by at its edges is drawn out towards where the car goes; a crash the car's Body Sparks finds shakes it.",
+  "es.component.es_examples_vehicle:ride_view.desc.1": "While the nitro burns the view opens up and trembles, and what goes by is drawn out from the point the car goes to, more towards the edges, while the car itself stays sharp; a crash the car's Body Sparks finds shakes it.",
   "es.component.es_examples_vehicle:ride_view.desc.2": "Only for whoever rides in the car, each on their own machine.",
   "es.component.es_examples_vehicle:ride_view.tags": "Client, Needs Vehicle Movement",
   "es_examples_vehicle.ride_view.wider": "Wider View",
   "es_examples_vehicle.ride_view.wider.tips": "How many degrees the field of view opens by at full boost.",
-  "es_examples_vehicle.ride_view.blur": "Edge Blur",
-  "es_examples_vehicle.ride_view.blur.tips": "How strongly the edges of the picture are drawn out, 0 to 1. 0 leaves the picture alone.",
+  "es_examples_vehicle.ride_view.blur": "Speed Blur",
+  "es_examples_vehicle.ride_view.blur.tips": "How far what goes by is drawn out with the nitro. 1 is the full look, 0 leaves the picture alone.",
   "es_examples_vehicle.ride_view.shake": "Shaking",
   "es_examples_vehicle.ride_view.shake.tips": "Scales both the trembling and the crashes. 0 for none.",
 

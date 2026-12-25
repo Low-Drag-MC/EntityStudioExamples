@@ -1,15 +1,13 @@
 package com.lowdragmc.esexamples.vehicle.dev;
 
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.require;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.esexamples.vehicle.VehicleExample;
+import com.lowdragmc.esexamples.vehicle.client.RideView;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
-import com.lowdragmc.kilagraph.rendertype.nodes.logic.ExpressionNode;
-import com.lowdragmc.kilagraph.rendertype.nodes.texture.SamplerTexture2DNode;
 import com.lowdragmc.lowdraglib2.math.GradientColor;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
@@ -41,8 +39,13 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.shape.MeshData;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleConfig;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleRendererSetting;
-import com.lowdragmc.photon.client.postfx.shadergraph.FullscreenShaderGraph;
-import com.lowdragmc.photon.gui.editor.resource.FullscreenShaderGraphResource;
+import com.lowdragmc.photon.client.postfx.graph.PassSource;
+import com.lowdragmc.photon.client.postfx.graph.RenderGraph;
+import com.lowdragmc.photon.client.postfx.graph.nodes.OutputNode;
+import com.lowdragmc.photon.client.postfx.graph.nodes.PassNode;
+import com.lowdragmc.photon.client.postfx.graph.nodes.SceneColorInputNode;
+import com.lowdragmc.photon.client.postfx.graph.nodes.SceneDepthInputNode;
+import com.lowdragmc.photon.gui.editor.resource.RenderGraphResource;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.File;
 import java.io.IOException;
@@ -349,71 +352,41 @@ final class NitroFx {
 
     // ---- the speed over the screen
 
-    /** Its exposed variables: Strength, 0 to 1, and Focus, the place on the screen all of it runs from. */
-    static final String SPEED_BLUR = "post/nitro_speed.fullscreen_graph.nbt";
+    static final String SPEED_BLUR = "post/speed_blur.render_graph.nbt";
 
-    /**
-     * The picture drawn out from where the car goes, more towards the edges, and a little darker there. All of it is
-     * one sum along the way out that starts at the pixel itself, so nothing is seen twice.
-     */
+    /** The scene and its depth through {@link RideView#BLUR_SHADER}; what the ride sets each frame are its variables. */
     private static void writeSpeedBlur() {
-        String body = String.join(
-                "\n",
-                "vec2 texel = 1.0 / vec2(textureSize(scene, 0));",
-                "vec2 uv = gl_FragCoord.xy * texel;",
-                "vec2 out_ = uv - focus;",
-                "float far = length(out_ * vec2(texel.y / texel.x, 1.0));",
-                "float edge = strength * smoothstep(0.24, 0.95, far);",
-                "vec4 here = texture(scene, uv);",
-                "color = here;",
-                "if (edge > 0.002) {",
-                "    float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));",
-                "    vec3 sum = vec3(0.0);",
-                "    vec3 all = vec3(0.0);",
-                "    for (int i = 0; i < 14; i++) {",
-                "        float q = (float(i) + jitter) / 14.0;",
-                // red from the near end, blue from the far one: the colours part a little on the way out
-                "        vec3 w = vec3(1.3 - q, 1.0 - abs(q - 0.4), 0.3 + q);",
-                "        sum += w * texture(scene, clamp(uv - out_ * edge * 0.17 * q, texel, 1.0 - texel)).rgb;",
-                "        all += w;",
-                "    }",
-                "    color = vec4(sum / all * (1.0 - 0.22 * edge), here.a);",
-                "}");
-        FullscreenShaderGraph graph = new FullscreenShaderGraph() {
-            @Override
-            protected void wireDefaultOutput(NodeModel textureSample, NodeModel output) {
-                CustomGraphModelImpl model = graphModel;
-                NodeModel blur = addNode(model, ExpressionNode.class, new Vector2f(288, -128));
-                setOption(
-                        blur,
-                        ExpressionNode.OPTION,
-                        ExpressionNode.toJson(new ExpressionNode.ExpressionSpec(
-                                List.of(
-                                        new ExpressionNode.PortSpec("scene", "SAMPLER2D"),
-                                        new ExpressionNode.PortSpec("strength", "FLOAT"),
-                                        new ExpressionNode.PortSpec("focus", "VEC2")),
-                                List.of(new ExpressionNode.PortSpec("color", "VEC4")),
-                                body)));
-                model.createWire(
-                        blur.getInputsById().get("scene"),
-                        textureSample.getInputsById().get("sampler").getConnectedPorts().getFirst());
-                model.deleteElements(List.of(textureSample));
-                read(model, blur, "strength", "Strength", TypeHandles.FLOAT, 1f, 0);
-                read(model, blur, "focus", "Focus", RenderTypeGraphTypes.VEC2, new Vector2f(0.5f, 0.5f), 96);
-                model.createWire(output.getInputsById().get("color"), blur.getOutputsById().get("color"));
-            }
-        };
-        VehicleAssets.write(SPEED_BLUR, FullscreenShaderGraphResource.INSTANCE.getName(),
-                FullscreenShaderGraphResource.INSTANCE.serializeGraph(graph));
+        RenderGraph graph = new RenderGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel output = graph.getOutputNodeModel();
+        NodeModel scene = require(model, SceneColorInputNode.class);
+        NodeModel depth = graph.addNode(SceneDepthInputNode.class, -160, 40);
+        NodeModel blur = graph.addNode(PassNode.class, 140, -80);
+        setOption(blur, PassNode.OPTION_SOURCE, PassSource.ofShader(RideView.BLUR_SHADER));
+        // an effect starts out as the scene put straight through
+        model.deleteWires(output.getInputsById().get(OutputNode.COLOR_PORT).getConnectedWires());
+        wire(model, scene, SceneColorInputNode.OUTPUT_PORT, blur, "DiffuseSampler");
+        wire(model, depth, SceneDepthInputNode.OUTPUT_PORT, blur, "DepthSampler");
+        wire(model, blur, PassNode.OUTPUT_PORT, output, OutputNode.COLOR_PORT);
+        read(model, blur, RideView.STRENGTH, TypeHandles.FLOAT, 1f, 120);
+        read(model, blur, RideView.FOCUS, RenderTypeGraphTypes.VEC2, new Vector2f(0.5f, 0.5f), 164);
+        for (int row = 0; row < 4; row++) {
+            // until it is told where the car is, a box nothing is in
+            Vector4f none = new Vector4f(0f, 0f, 0f, row == 3 ? 1f : 9f);
+            read(model, blur, RideView.CAR.get(row), RenderTypeGraphTypes.VEC4, none, 208 + row * 44);
+        }
+        VehicleAssets.write(SPEED_BLUR, RenderGraphResource.INSTANCE.getName(),
+                RenderGraphResource.INSTANCE.serializeGraph(graph));
     }
 
-    private static void read(CustomGraphModelImpl model, NodeModel to, String input, String name, TypeHandle type,
-            Object value, float y) {
+    /** An exposed variable of the effect, read by the pass's input of its name. */
+    private static void read(CustomGraphModelImpl model, NodeModel pass, String name, TypeHandle type, Object value,
+            float y) {
         var variable = (VariableDeclarationModelBase) model.createVariable(name, type, value, VariableKind.INPUT);
         variable.setScope(VariableScope.EXPOSED);
         model.createWire(
-                to.getInputsById().get(input),
-                model.createVariableNode(variable, new Vector2f(48, y), null, null).getOutputPort());
+                pass.getInputsById().get(name),
+                model.createVariableNode(variable, new Vector2f(-160, y), null, null).getOutputPort());
     }
 
     // ---- emitters

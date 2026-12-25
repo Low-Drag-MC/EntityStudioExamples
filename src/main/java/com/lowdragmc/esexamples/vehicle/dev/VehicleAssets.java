@@ -190,10 +190,15 @@ public final class VehicleAssets {
     /**
      * How far above the driver's seat the view inside the car is. Not a seated player's eyes (1.02): the car is
      * {@link #MODEL_SCALE} times a real one and the player is not, so from there the dashboard hides the road for 86
-     * blocks ahead. From 1.2 the road shows from 12.4 ahead, a real sports car's view as much larger as the car; the
-     * glass roof is 0.16 above it.
+     * blocks ahead. From 1.2 the road shows from about 15 ahead, a real sports car's view as much larger as the car;
+     * the glass roof is 0.16 above it.
      */
     private static final float DRIVER_VIEW_HEIGHT = 1.2f;
+    /**
+     * And how far behind the driver, blocks: from over them the wheel, and their hands on it, are 50 degrees down,
+     * under the bottom of the screen.
+     */
+    private static final float DRIVER_VIEW_BACK = 0.45f;
     /**
      * How much nearer the wheel the driver sits than the model's seat, blocks: the player does not grow with the car,
      * so at 1.75 the wheel was out of a seated player's reach, and the driver's seat is moved up as a driver moves it.
@@ -903,7 +908,7 @@ public final class VehicleAssets {
     /**
      * Behind and above in third person, the template's boom: 6.5 long from 1.5 up on the real car, following where the
      * driver looks, up and down too, a little late. In first person, {@link #DRIVER_VIEW_HEIGHT} above the driver's
-     * seat, over the dashboard.
+     * seat, over the dashboard, and far enough back to have the hands on the wheel in view.
      *
      * <p>The template's boom keeps level whatever the pitch: its camera does not follow the view. This one does, and a
      * level arm left the driver's head turned to a pitch the camera never showed.
@@ -925,10 +930,10 @@ public final class VehicleAssets {
         boom.addChild(follow);
         root.addChild(boom);
 
-        // above the driver, who sits nearer the wheel than the model's seat; on the seat bone, whose Y is the car's up
-        // (see seat)
+        // above the driver, who sits nearer the wheel than the model's seat, and behind; on the seat bone, whose Y is
+        // the car's up and Z its front (see seat)
         ESObject eyes = new ESObject("driver_camera");
-        eyes.transform().localPosition(new Vector3f(0f, DRIVER_VIEW_HEIGHT, DRIVER_NEARER_WHEEL));
+        eyes.transform().localPosition(new Vector3f(0f, DRIVER_VIEW_HEIGHT, DRIVER_NEARER_WHEEL - DRIVER_VIEW_BACK));
         CameraComponent inside = new CameraComponent();
         inside.perspective = PerspectiveFilter.FIRST_PERSON;
         inside.anchor = CameraAnchor.OBJECT;

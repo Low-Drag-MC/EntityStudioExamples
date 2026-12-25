@@ -53,7 +53,7 @@ this mod, and EntityStudio is used only through what any mod can reach.
 | H | Headlights |
 | R | Back on its wheels, facing the same way; a car left on its roof or side is put back by itself after a few seconds |
 | G | Get in (the driver's seat if it is free, else the next free one) or out; sneaking gets out too |
-| F5 | Behind the car or inside it |
+| F5 | Behind the car, or inside it with your hands on the wheel |
 
 Things to try: drive up half a block (a whole block is a wall); run into a pig fast, and at a crawl; drive at night
 with the lights on; burn the nitro down a long straight; scrape along a stone wall and along a wooden one; sit a second
@@ -84,7 +84,7 @@ The code is in `com.lowdragmc.esexamples.vehicle`, the files in `assets/es_examp
 | `VehiclePhysicsTarget`, `VehicleBody`, `VehicleSweep` | The physics backend's hold on the car's rigid body, how the car is weighed by it, and the other car's sweep of its boxes |
 | `anim/WheelControllerNode` | An animation node of the mod's own: each wheel turned, steered and dropped as the movement has it |
 | `riding/` | Seats (who sits where, who drives, where they get out), the doors, and the driver the player wears |
-| `*Component` | Input, lights, engine sound, tyre smoke and marks, the nitro's flames, sound and wider view, sparks along walls, hitting creatures, getting back on its wheels |
+| `*Component` | Input, lights, engine sound, tyre smoke and marks, the nitro's flames, sound and speed blur, sparks along walls, hitting creatures, getting back on its wheels |
 | `client/` | The walk up to a door, and the wheel node's look in the editor |
 | `dev/` | The code that made the car's files: the import, the blueprints, the effects, the prefabs. Not in the jar |
 | `test/` | Its GameTests, and the tests with a server and two clients |

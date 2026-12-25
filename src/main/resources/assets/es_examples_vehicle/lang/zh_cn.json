@@ -719,13 +719,13 @@
 
   "es_examples_vehicle:ride_view": "乘坐视角",
   "es.component.es_examples_vehicle:ride_view.tooltip": "坐在车里的人能看到的速度感和撞击感。",
-  "es.component.es_examples_vehicle:ride_view.desc.1": "氮气喷射时视野变宽、轻微抖动，画面边缘朝着车开去的方向拉长；车身火花组件发现撞击时，镜头震一下。",
+  "es.component.es_examples_vehicle:ride_view.desc.1": "氮气喷射时视野变宽、轻微抖动，周围的景物以车开去的方向为中心向外拉长，越靠边缘越明显，车本身保持清晰；车身火花组件发现撞击时，镜头震一下。",
   "es.component.es_examples_vehicle:ride_view.desc.2": "只对坐在车里的人生效，各自在自己的机器上算。",
   "es.component.es_examples_vehicle:ride_view.tags": "客户端, 需要载具移动",
   "es_examples_vehicle.ride_view.wider": "视野加宽",
   "es_examples_vehicle.ride_view.wider.tips": "推力最大时视野加宽多少度。",
-  "es_examples_vehicle.ride_view.blur": "边缘拉伸",
-  "es_examples_vehicle.ride_view.blur.tips": "画面边缘拉长得有多强，0 到 1。0 表示不动画面。",
+  "es_examples_vehicle.ride_view.blur": "速度模糊",
+  "es_examples_vehicle.ride_view.blur.tips": "喷氮气时周围景物向外拉长多少。1 是完整效果，0 表示不动画面。",
   "es_examples_vehicle.ride_view.shake": "抖动",
   "es_examples_vehicle.ride_view.shake.tips": "同时缩放喷射时的抖动和撞击时的震动。0 表示都没有。",
 

@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ActionSource;
 import com.lowdragmc.entitystudio.runtime.input.MappingContexts;
+import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimLayerOverlayComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -16,8 +17,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
+import com.lowdragmc.entitystudio.runtime.prefab.FirstPersonRender;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleNitroSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -26,7 +30,9 @@ import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -55,6 +61,9 @@ import org.joml.Vector3f;
  * {@link #HANDS_ON_WHEEL} 1 while there are targets to reach. The points are written in the rig's own frame, not the
  * level's: the wheel hardly moves against the driver, so a point written after the blueprint has already run this
  * frame is still in the right place, where a level position would be a frame behind a car going fast.
+ *
+ * <p>While they hold the wheel the wearer sees those arms in first person too, and nothing else of their body: the
+ * meshes the body's {@link PlayerSkinComponent} lists as its arms.
  *
  * <p>The dashboard is the HUD beside it: its labels {@link #SPEED}, {@link #GEAR} and {@link #RPM} and its bar
  * {@link #NITRO} written each frame, shown only while driving.
@@ -121,6 +130,12 @@ public class DriverComponent extends ESComponent {
     private transient boolean dashboardShown;
     /** The nitro bar's colour as last set. */
     private transient int nitroShown = NITRO_READY;
+
+    /** The arms' meshes this has their wearer see in first person, and the body they are of. */
+    private final transient List<MeshRendererBase> armsSeen = new ArrayList<>();
+
+    @Nullable
+    private transient PlayerSkinComponent armsOf;
 
     private final transient Matrix4f rigToLevel = new Matrix4f();
     private final transient Vector3f inRig = new Vector3f();
@@ -530,6 +545,10 @@ public class DriverComponent extends ESComponent {
     }
 
     private void hands(Entity host, @Nullable SeatComponent seat) {
+        ESObject left = seat == null ? null : seat.getLeftHand();
+        ESObject right = seat == null ? null : seat.getRightHand();
+        boolean holding = left != null && right != null;
+        seeArms(holding ? ESEntityRuntime.find(host, PlayerSkinComponent.class) : null);
         ESObject self = owner();
         AnimLayerOverlayComponent overlay = self == null ? null : self.getComponent(AnimLayerOverlayComponent.class);
         AnimationBlueprintComponent blueprint = ESEntityRuntime.find(host, AnimationBlueprintComponent.class);
@@ -541,9 +560,6 @@ public class DriverComponent extends ESComponent {
         if (instance == null || rig == null) {
             return;
         }
-        ESObject left = seat == null ? null : seat.getLeftHand();
-        ESObject right = seat == null ? null : seat.getRightHand();
-        boolean holding = left != null && right != null;
         setFloat(instance, HANDS_ON_WHEEL, holding ? 1f : 0f);
         if (!holding) {
             return;
@@ -553,6 +569,35 @@ public class DriverComponent extends ESComponent {
         rig.levelMatrix(rigToLevel, partialTicks, origin.x, origin.y, origin.z).invert();
         setPoint(instance, LEFT_HAND, left.levelPosition(partialTicks), origin);
         setPoint(instance, RIGHT_HAND, right.levelPosition(partialTicks), origin);
+    }
+
+    /**
+     * Has the arms of {@code body} seen by whoever looks out of it, in the level, where the wheel is; those of the
+     * body before it no more. Arms the body shows from inside by itself are left as they are.
+     */
+    private void seeArms(@Nullable PlayerSkinComponent body) {
+        if (body == armsOf) {
+            return;
+        }
+        for (MeshRendererBase arm : armsSeen) {
+            arm.perspectiveSettings().firstPerson = FirstPersonRender.HIDE;
+        }
+        armsSeen.clear();
+        armsOf = body;
+        ESObject on = body == null ? null : body.owner();
+        if (on == null) {
+            return;
+        }
+        for (List<ESObjectRef> arms : List.of(body.wideArms(), body.slimArms())) {
+            for (ESObjectRef each : arms) {
+                ESObject object = each.resolve(on.root());
+                MeshRendererBase arm = object == null ? null : object.getComponent(MeshRendererBase.class);
+                if (arm != null && arm.firstPersonRender() == FirstPersonRender.HIDE) {
+                    arm.perspectiveSettings().firstPerson = FirstPersonRender.WORLD;
+                    armsSeen.add(arm);
+                }
+            }
+        }
     }
 
     private static void setFloat(AnimGraphInstance instance, String name, float value) {

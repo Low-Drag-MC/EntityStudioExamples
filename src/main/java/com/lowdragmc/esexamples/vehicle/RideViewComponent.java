@@ -9,8 +9,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.entity.Entity;
 
 /**
- * What those who ride in a car see of its speed: while the nitro burns the view opens up and shakes, and what goes by
- * at its edges is drawn out; a crash shakes it. Each on their own machine, nobody else's.
+ * What those who ride in a car see of its speed: while the nitro burns the view opens up and shakes, and all that goes
+ * by is drawn out from where the car goes to; a crash shakes it. Each on their own machine, nobody else's.
  */
 @ScriptClass(category = "es_examples_vehicle.vehicle")
 public class RideViewComponent extends ESComponent {
@@ -22,7 +22,7 @@ public class RideViewComponent extends ESComponent {
     public float wider = 11f;
 
     @Configurable(name = "es_examples_vehicle.ride_view.blur", tips = "es_examples_vehicle.ride_view.blur.tips")
-    @ConfigNumber(range = {0f, 1f})
+    @ConfigNumber(range = {0f, 2f})
     public float blur = 1f;
 
     @Configurable(name = "es_examples_vehicle.ride_view.shake", tips = "es_examples_vehicle.ride_view.shake.tips")
