@@ -66,6 +66,12 @@ final class StageScreen extends ModularUIScreen {
         }
     }
 
+    static void close(BandStage stage) {
+        if (isOpenAt(stage)) {
+            Minecraft.getInstance().setScreen(null);
+        }
+    }
+
     static boolean isOpenAt(BandStage stage) {
         return Minecraft.getInstance().screen instanceof StageScreen screen && screen.stage == stage;
     }

@@ -3,6 +3,7 @@ package com.lowdragmc.esexamples.band;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.esexamples.band.rules.Bests;
 import com.lowdragmc.esexamples.band.rules.Grade;
 import com.lowdragmc.esexamples.band.rules.Level;
 import com.lowdragmc.esexamples.band.rules.Mood;
@@ -11,8 +12,6 @@ import com.lowdragmc.esexamples.band.rules.Song;
 import com.lowdragmc.esexamples.band.rules.Tally;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import net.minecraft.server.level.ServerPlayer;
@@ -72,6 +71,11 @@ public final class StageComponent extends ESComponent {
     private static final int AGAIN = 50;
     /** How long the shell stays open for a next show. */
     private static final int WAITS = 20 * 30;
+    /** By how many seconds a player's song may be ahead of the level's time. */
+    private static final float AHEAD = 1f;
+    /** How many keys a second fingers can press for nothing, and how many of them count in one report. */
+    private static final int STRAYS = 20;
+    private static final int MOST_STRAYS = 40;
 
     private Phase phase = Phase.CLOSED;
     /** Since when, and the time at which the song's first second is: both in the level's time. */
@@ -80,11 +84,17 @@ public final class StageComponent extends ESComponent {
     private int song;
     private float mood = Mood.BEGINS;
     private final List<Player> players = new ArrayList<>();
-    /** The most points of each player for each song and level: {@code <player>/<song>/<level>}. */
-    private final Map<String, Integer> bests = new TreeMap<>();
+    private final Bests bests = new Bests();
 
     @Nullable
     private transient View view;
+    /** Client: whether the server has said what goes on here. */
+    private transient boolean told;
+    /** Client: where the view shows the stage, and where the stage was a tick ago. */
+    @Nullable
+    private transient Place shown;
+    @Nullable
+    private transient Place rested;
 
     @Override
     public String type() {
@@ -102,7 +112,12 @@ public final class StageComponent extends ESComponent {
                 .varInt("song", net, s -> s.song, (s, v) -> s.song = v)
                 .f32("mood", net, s -> s.mood, (s, v) -> s.mood = v)
                 .utf("players", net, StageComponent::savePlayers, StageComponent::loadPlayers)
-                .utf("bests", net | ESStateField.SAVE, StageComponent::saveBests, StageComponent::loadBests);
+                .utf("bests", net | ESStateField.SAVE, s -> s.bests.save(), (s, v) -> s.bests.load(v));
+    }
+
+    @Override
+    protected void onStateReceived(long frame) {
+        told = true;
     }
 
     private String savePlayers() {
@@ -114,20 +129,6 @@ public final class StageComponent extends ESComponent {
         if (!text.isEmpty()) {
             for (String each : text.split(";")) {
                 players.add(Player.load(each));
-            }
-        }
-    }
-
-    private String saveBests() {
-        return String.join(";", bests.entrySet().stream().map(each -> each.getKey() + "=" + each.getValue()).toList());
-    }
-
-    private void loadBests(String text) {
-        bests.clear();
-        for (String each : text.split(";")) {
-            int at = each.indexOf('=');
-            if (at > 0) {
-                bests.put(each.substring(0, at), Integer.parseInt(each.substring(at + 1)));
             }
         }
     }
@@ -177,7 +178,7 @@ public final class StageComponent extends ESComponent {
 
     /** The most points {@code player} has had for a song, or 0. */
     public int best(UUID player, int song, Level level) {
-        return bests.getOrDefault(key(player, song, level), 0);
+        return bests.of(key(player, song, level));
     }
 
     private static String key(UUID player, int song, Level level) {
@@ -199,7 +200,18 @@ public final class StageComponent extends ESComponent {
 
     /** Whether who does not play yet may still do. */
     public boolean canJoin() {
-        return phase == Phase.OPENING && time() < songAt - JOINS && players.size() < MOST_PLAYERS;
+        return phase == Phase.OPENING && time() < songAt - JOINS && here() < MOST_PLAYERS;
+    }
+
+    /** How many play and have not left. */
+    private int here() {
+        return (int) players.stream().filter(each -> !each.left).count();
+    }
+
+    /** Whether {@code who} is where one can play from, and as somebody who can. */
+    public boolean reaches(net.minecraft.world.entity.player.Player who) {
+        Entity host = hostEntity();
+        return host != null && host.level() == who.level() && host.distanceToSqr(who) <= REACH * REACH && !who.isSpectator();
     }
 
     private int time() {
@@ -210,8 +222,8 @@ public final class StageComponent extends ESComponent {
 
     /** Does what {@code who} asks for, if they may. What the numbers are is the action's: see {@link BandAct}. */
     public void act(ServerPlayer who, BandAct.Action action, List<Integer> numbers) {
-        Entity host = hostEntity();
-        if (host == null || host.level() != who.level() || host.distanceToSqr(who) > REACH * REACH || who.isSpectator()) {
+        // one can leave from anywhere
+        if (!reaches(who) && action != BandAct.Action.LEAVE) {
             return;
         }
         Player player = player(who.getUUID());
@@ -226,7 +238,7 @@ public final class StageComponent extends ESComponent {
             }
             case JOIN -> {
                 if (canJoin() && (player == null || player.left) && first >= 0 && first < Level.values().length) {
-                    players.remove(player);
+                    players.removeIf(each -> each.left);
                     enter(who, Level.values()[first]);
                 }
             }
@@ -272,17 +284,24 @@ public final class StageComponent extends ESComponent {
 
     private void report(Player player, List<Integer> numbers) {
         List<Note> chart = song().chart(player.level);
+        // nobody has hit or missed what has not come yet, nor the same note twice
+        int due = Tally.due(chart, (time() - songAt) / 20f + AHEAD);
+        int untold = Math.max(0, due - player.told);
         int[] now = new int[5];
-        for (int i = 0; i < now.length; i++) {
-            now[i] = Math.clamp(BandAct.number(numbers, i), 0, 40);
+        for (int i = 0; i < 4; i++) {
+            now[i] = Math.clamp(BandAct.number(numbers, i), 0, untold);
+            untold -= now[i];
+            player.told += now[i];
         }
+        int ticks = time() - Math.max(player.toldAt, songAt);
+        now[4] = Math.clamp(BandAct.number(numbers, 4), 0, Math.min(MOST_STRAYS, STRAYS * ticks / 20));
+        player.toldAt = time();
         // double for every note is as much as there can be
-        player.score = Math.clamp(BandAct.number(numbers, 5), player.score, 2 * Tally.most(chart));
-        player.row = Math.clamp(BandAct.number(numbers, 6), 0, chart.size());
-        player.longest = Math.clamp(BandAct.number(numbers, 7), player.longest, chart.size());
-        int here = (int) players.stream().filter(each -> !each.left).count();
+        player.score = Math.max(player.score, Math.min(BandAct.number(numbers, 5), 2 * Tally.most(chart.subList(0, due))));
+        player.row = Math.clamp(BandAct.number(numbers, 6), 0, due);
+        player.longest = Math.max(player.longest, Math.min(BandAct.number(numbers, 7), due));
         mood = Mood.after(
-                mood, player.level, now[Grade.PERFECT.ordinal()], now[Grade.GOOD.ordinal()], now[Grade.OK.ordinal()], now[3], now[4], here);
+                mood, player.level, now[Grade.PERFECT.ordinal()], now[Grade.GOOD.ordinal()], now[Grade.OK.ordinal()], now[3], now[4], here());
         if (Mood.isOver(mood, player.level)) {
             keep();
             go(Phase.BOOED);
@@ -293,7 +312,7 @@ public final class StageComponent extends ESComponent {
     private void keep() {
         for (Player player : players) {
             if (!player.left && player.score > 0) {
-                bests.merge(key(player.id, song, player.level), player.score, Math::max);
+                bests.add(key(player.id, song, player.level), player.score);
             }
         }
     }
@@ -312,8 +331,11 @@ public final class StageComponent extends ESComponent {
             return;
         }
         if (level().isClientSide()) {
-            if (view == null && views != null) {
+            moved();
+            // not before one knows what goes on: a view begins in the middle of it
+            if (view == null && told && views != null) {
                 view = views.apply(this);
+                shown = place();
             }
             if (view != null) {
                 view.tick();
@@ -322,7 +344,7 @@ public final class StageComponent extends ESComponent {
         }
         for (Player player : players) {
             net.minecraft.world.entity.player.Player body = level().getPlayerByUUID(player.id);
-            if (!player.left && (body == null || !body.isAlive() || body.distanceToSqr(hostEntity()) > REACH * REACH)) {
+            if (!player.left && (body == null || !body.isAlive() || !reaches(body))) {
                 leave(player);
                 markStateDirty();
             }
@@ -356,6 +378,16 @@ public final class StageComponent extends ESComponent {
                 }
             }
         }
+    }
+
+    /** Client: between two shows, a stage that was moved and has come to rest is shown anew where it is. */
+    private void moved() {
+        Place now = place();
+        if (view != null && (phase == Phase.CLOSED || phase == Phase.OPEN) && !now.isLike(shown) && now.isLike(rested)) {
+            view.close();
+            view = null;
+        }
+        rested = now;
     }
 
     @Override

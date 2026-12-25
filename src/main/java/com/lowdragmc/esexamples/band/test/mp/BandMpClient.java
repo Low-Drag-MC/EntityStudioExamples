@@ -45,6 +45,17 @@ final class BandMpClient {
         return Math.abs(time() - (ctx.requirePlayer().level().getGameTime() - stage().songAt()) / 20.0);
     }
 
+    /** Whether a song goes on here, wherever it is. */
+    static boolean plays() {
+        return stage() != null && time() > 0;
+    }
+
+    /** Whether the shell is wide open and the night has fallen, as in the middle of a show. */
+    static boolean isInFullSwing(TestContext ctx) {
+        BandStage view = BandStage.shown().getFirst();
+        return ctx.<Float>getField(view, "open") > 0.99f && ctx.<Float>getField(view, "night") > 0.99f;
+    }
+
     static Player me(TestContext ctx) {
         return stage().player(ctx.requirePlayer().getUUID());
     }

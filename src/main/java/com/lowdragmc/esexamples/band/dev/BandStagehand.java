@@ -61,6 +61,11 @@ final class BandStagehand {
         s.step("and who plays", ctx -> Bot.leave());
     }
 
+    /** Where the stage was put. */
+    static Vec3 middle(ServerContext sc) {
+        return sc.get(MIDDLE);
+    }
+
     static StageComponent stage(ServerContext sc) {
         Vec3 at = sc.get(MIDDLE);
         List<StudioEntity> stages = sc.level().getEntities(

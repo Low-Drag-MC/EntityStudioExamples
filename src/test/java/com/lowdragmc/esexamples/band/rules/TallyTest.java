@@ -62,6 +62,16 @@ class TallyTest {
     }
 
     @Test
+    void aNoteIsDueOnceItHasCome() {
+        List<Note> notes = List.of(new Note(1f, 0, 0f, Part.DRUMS), new Note(2f, 1, 3f, Part.BASS), new Note(2f, 2, 0f, Part.BASS));
+        assertEquals(0, Tally.due(notes, 0.9f));
+        assertEquals(1, Tally.due(notes, 1f));
+        assertEquals(3, Tally.due(notes, 2f));
+        assertEquals(3, Tally.due(notes, 100f));
+        assertEquals(0, Tally.due(List.of(), 100f));
+    }
+
+    @Test
     void aRunWithoutAFaultGivesTheMost() {
         List<Note> notes = new ArrayList<>();
         for (int i = 0; i < 60; i++) {

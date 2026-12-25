@@ -16,17 +16,26 @@ import com.lowdragmc.esexamples.band.StageComponent;
 import com.lowdragmc.esexamples.band.StageComponent.Phase;
 import com.lowdragmc.esexamples.band.StageRoom;
 import com.lowdragmc.esexamples.band.rules.Level;
+import com.lowdragmc.esexamples.band.rules.Mood;
 import com.lowdragmc.esexamples.band.rules.Note;
 import com.lowdragmc.esexamples.band.rules.Song;
 import com.lowdragmc.esexamples.band.rules.Tally;
+import com.mojang.authlib.GameProfile;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -101,7 +110,7 @@ public final class BandGameTest {
                 });
     }
 
-    @GameTest(template = "empty", timeoutTicks = 600)
+    @GameTest(template = "empty", timeoutTicks = 1700)
     @PrefixGameTestTemplate(false)
     public static void aShowForLearnersIsNeverBooed(GameTestHelper helper) {
         StageComponent stage = stage(helper, 2);
@@ -109,6 +118,8 @@ public final class BandGameTest {
         stage.act(player, Action.START, List.of(1, Level.EASY.ordinal()));
         helper.startSequence()
                 .thenWaitUntil(() -> assertEq(helper, "it plays", Phase.PLAYING, stage.phase()))
+                // as many notes have gone by then as would be too many for any other crowd
+                .thenWaitUntil(() -> assertTrue(helper, "a minute of it", stage.elapsed() >= 20 * 60))
                 .thenExecute(() -> {
                     for (int i = 0; i < 40; i++) {
                         stage.act(player, Action.REPORT, List.of(0, 0, 0, 40, 40, 0, 0, 0));
@@ -177,12 +188,24 @@ public final class BandGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> assertEq(helper, "it plays", Phase.PLAYING, stage.phase()))
                 .thenExecute(() -> {
-                    List<Note> chart = stage.song().chart(Level.EASY);
+                    float mood = stage.mood();
                     stage.act(player, Action.REPORT, List.of(9999, -5, 0, 0, 0, Integer.MAX_VALUE, 9999, 9999));
                     Player me = stage.players().getFirst();
-                    assertTrue(helper, "no more points than there are", me.score() <= 2 * Tally.most(chart));
-                    assertTrue(helper, "nor notes", me.longest() <= chart.size() && me.row() <= chart.size());
-                    assertTrue(helper, "nor a mood over the top", stage.mood() <= 1f);
+                    assertTrue(helper, "nothing for notes that are still to come", me.score() == 0 && me.longest() == 0 && me.row() == 0);
+                    assertEq(helper, "and no cheers", mood, stage.mood());
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "some notes have come", stage.elapsed() >= 100))
+                .thenExecute(() -> {
+                    List<Note> chart = stage.song().chart(Level.EASY);
+                    List<Note> come = chart.subList(0, Tally.due(chart, stage.elapsed() / 20f + 1.5f));
+                    stage.act(player, Action.REPORT, List.of(9999, -5, 0, 0, 0, Integer.MAX_VALUE, 9999, 9999));
+                    Player me = stage.players().getFirst();
+                    assertTrue(helper, "no more points than there are", me.score() <= 2 * Tally.most(come));
+                    assertTrue(helper, "nor notes", me.longest() <= come.size() && me.row() <= come.size());
+                    float mood = stage.mood();
+                    assertTrue(helper, "nor a mood over the top", mood > Mood.BEGINS && mood <= 1f);
+                    stage.act(player, Action.REPORT, List.of(0, 0, 0, 40, 0, 0, 0, 0));
+                    assertEq(helper, "each note is hit or missed once", mood, stage.mood());
                     stage.act(player, Action.REPORT, List.of(0, 0, 0, 0, 0, -50, -3, 0));
                     assertTrue(helper, "and none are taken back", me.score() > 0 && me.row() == 0);
                     stage.act(far, Action.REPORT, List.of(0, 0, 0, 40, 40, 0, 0, 0));
@@ -203,11 +226,9 @@ public final class BandGameTest {
         stage.act(player, Action.START, List.of(0, Level.HARD.ordinal()));
         helper.startSequence()
                 .thenWaitUntil(() -> assertEq(helper, "it plays", Phase.PLAYING, stage.phase()))
+                .thenWaitUntil(() -> assertTrue(helper, "enough of it to be booed for", stage.elapsed() >= 240))
                 .thenExecute(() -> {
-                    stage.act(player, Action.REPORT, List.of(0, 0, 0, 0, 0, 1234, 0, 3));
-                    for (int i = 0; i < 40 && stage.phase() == Phase.PLAYING; i++) {
-                        stage.act(player, Action.REPORT, List.of(0, 0, 0, 40, 40, 0, 0, 0));
-                    }
+                    stage.act(player, Action.REPORT, List.of(0, 0, 0, 40, 40, 1234, 0, 3));
                     assertEq(helper, "booed, but with some points", Phase.BOOED, stage.phase());
                     CompoundTag saved = new CompoundTag();
                     assertTrue(helper, "it is saved", stage.hostEntity().save(saved));
@@ -220,6 +241,81 @@ public final class BandGameTest {
                     assertEq(helper, "the best is known", 1234, loaded.best(player.getUUID(), 0, Level.HARD));
                     assertEq(helper, "and the shell is shut", Phase.CLOSED, loaded.phase());
                     done(helper, loaded, player);
+                });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void nobodyEndsAShowWithAWord(GameTestHelper helper) {
+        StageComponent stage = stage(helper, 6);
+        ServerPlayer player = player(helper, stage, StageRoom.RAFT);
+        stage.act(player, Action.START, List.of(0, Level.HARD.ordinal()));
+        helper.startSequence()
+                .thenWaitUntil(() -> assertEq(helper, "it plays", Phase.PLAYING, stage.phase()))
+                .thenWaitUntil(() -> assertTrue(helper, "a second of it", stage.elapsed() >= 20))
+                .thenExecute(() -> {
+                    stage.act(player, Action.REPORT, List.of(0, 0, 0, 40, 40, 0, 0, 0));
+                    float mood = stage.mood();
+                    assertTrue(helper, "they mind: " + mood, mood < Mood.BEGINS && mood > 0f);
+                    for (int i = 0; i < 40; i++) {
+                        stage.act(player, Action.REPORT, List.of(0, 0, 0, 40, 40, 0, 0, 0));
+                    }
+                    assertEq(helper, "but once", mood, stage.mood());
+                    assertEq(helper, "and it goes on", Phase.PLAYING, stage.phase());
+                    done(helper, stage, player);
+                });
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whoLeavesBeforeItBeginsMakesRoom(GameTestHelper helper) {
+        StageComponent stage = stage(helper, 7);
+        List<ServerPlayer> all = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            all.add(player(helper, stage, StageRoom.RAFT));
+            stage.act(all.get(i), i == 0 ? Action.START : Action.JOIN, i == 0 ? List.of(0, 1) : List.of(1));
+        }
+        assertTrue(helper, "there is no place for a fifth", !stage.canJoin() && stage.player(all.get(4).getUUID()) == null);
+        stage.act(all.get(2), Action.LEAVE, List.of());
+        assertTrue(helper, "now there is", stage.canJoin());
+        stage.act(all.get(4), Action.JOIN, List.of(1));
+        assertTrue(helper, "and it is taken", stage.player(all.get(4).getUUID()) != null && !stage.canJoin());
+        stage.act(all.get(2), Action.JOIN, List.of(1));
+        assertTrue(helper, "who left is not let in over the others", stage.player(all.get(2).getUUID()) == null);
+        stage.act(all.get(3), Action.LEAVE, List.of());
+        stage.act(all.get(3), Action.JOIN, List.of(2));
+        assertEq(helper, "who comes back is there once", 4, stage.players().size());
+        assertTrue(helper, "and plays", !stage.player(all.get(3).getUUID()).hasLeft());
+        assertEq(helper, "at the level of now", Level.HARD, stage.player(all.get(3).getUUID()).level());
+        done(helper, stage, all.toArray(ServerPlayer[]::new));
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whoOnlyLooksOnHasLeft(GameTestHelper helper) {
+        StageComponent stage = stage(helper, 8);
+        ServerPlayer first = onlooker(helper, stage);
+        ServerPlayer second = onlooker(helper, stage);
+        ServerPlayer third = player(helper, stage, StageRoom.RAFT);
+        stage.act(first, Action.START, List.of(0, 1));
+        stage.act(second, Action.JOIN, List.of(1));
+        stage.act(third, Action.JOIN, List.of(1));
+        assertEq(helper, "three of them", 3, stage.players().size());
+        first.setGameMode(GameType.SPECTATOR);
+        stage.act(first, Action.LEAVE, List.of());
+        assertTrue(helper, "a spectator may leave", stage.player(first.getUUID()).hasLeft());
+        put(stage, third, AWAY);
+        stage.act(third, Action.LEAVE, List.of());
+        assertTrue(helper, "and so may who is far off", stage.player(third.getUUID()).hasLeft());
+        second.setGameMode(GameType.SPECTATOR);
+        assertEq(helper, "one is left", Phase.OPENING, stage.phase());
+        helper.startSequence()
+                .thenExecuteAfter(3, () -> {
+                    assertTrue(helper, "who flies about unseen does not play", stage.player(second.getUUID()).hasLeft());
+                    assertEq(helper, "and without anybody it ends", Phase.OPEN, stage.phase());
+                    stage.act(second, Action.START, List.of(0, 1));
+                    assertEq(helper, "nor do they ask for another", Phase.OPEN, stage.phase());
+                    done(helper, stage, first, second, third);
                 });
     }
 
@@ -273,6 +369,19 @@ public final class BandGameTest {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         player.setNoGravity(true);
         put(stage, player, at);
+        return player;
+    }
+
+    /** A player who can be made a spectator: the helper's own never is one, whatever their game mode. */
+    private static ServerPlayer onlooker(GameTestHelper helper, StageComponent stage) {
+        ServerLevel level = helper.getLevel();
+        CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), "band-onlooker"), false);
+        ServerPlayer player = new ServerPlayer(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.setNoGravity(true);
+        put(stage, player, StageRoom.RAFT);
         return player;
     }
 

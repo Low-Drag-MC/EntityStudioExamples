@@ -17,6 +17,9 @@ public final class Player {
     int croaks;
     /** Whether they have gone before the end. */
     boolean left;
+    /** On the server: of how many notes they have told what came of them, and when they last told anything. */
+    int told;
+    int toldAt;
 
     Player(UUID id, String name, int entity, Level level) {
         this.id = id;

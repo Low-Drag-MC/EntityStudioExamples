@@ -138,6 +138,15 @@ public final class Tally {
         return Math.round(sum);
     }
 
+    /** How many notes of a chart have come by {@code time}. */
+    public static int due(List<Note> notes, float time) {
+        int due = 0;
+        while (due < notes.size() && notes.get(due).at() <= time) {
+            due++;
+        }
+        return due;
+    }
+
     /** How many of five stars {@code score} is, of at best {@code most}. */
     public static int stars(int score, int most) {
         int stars = 0;

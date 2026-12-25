@@ -19,7 +19,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Two who play in one show of a dedicated server, each at a level of their own. A asks for it and plays well, B joins in and
- * misses every second note; both hear the song at the same time, see each other's points, and it goes on when B leaves.
+ * misses every second note; both hear the song at the same time, see each other's points, and it goes on when B leaves. B
+ * goes far away, comes back in the middle of the song and hears it where it is; and once more, to A being booed.
  */
 @LDLRegister(
         name = "es_examples_mp_band",
@@ -32,6 +33,9 @@ public final class BandMpScenario implements MPScenario {
     private static final String GUEST = "B";
     /** The stage's place, on the flat world's grass, which tops out at -61. */
     private static final Vec3 MIDDLE = new Vec3(60.5, -60, 60.5);
+
+    /** So far off that nothing is known of the stage. */
+    private static final double FAR = 400;
 
     @Nullable
     private volatile StudioEntity shell;
@@ -51,10 +55,9 @@ public final class BandMpScenario implements MPScenario {
             level.addFreshEntity(made);
             made.setPrefabRef(StageRoom.STAGE);
             shell = made;
-            Vec3 raft = new Place(MIDDLE, new org.joml.Quaternionf()).world(StageRoom.RAFT);
             for (ServerPlayer player : sc.players()) {
                 player.setGameMode(GameType.ADVENTURE);
-                player.teleportTo(level, raft.x, raft.y + 0.1, raft.z, 0f, 0f);
+                put(player, 0);
             }
         });
         s.allClients("the stage is shown", b -> b.timeoutMs(40_000).waitUntil("a stage", ctx -> BandMpClient.stage() != null));
@@ -79,9 +82,35 @@ public final class BandMpScenario implements MPScenario {
                 .screenshot("alone"));
         s.client(GUEST, "watches", b -> b.check("the show is still seen", ctx -> BandMpClient.stage().phase() == Phase.PLAYING && ctx.mc().screen == null)
                 .screenshot("watching"));
+        s.server("the guest goes far away", sc -> put(sc.player(GUEST), FAR));
+        s.client(GUEST, "sees no stage there", b -> b.timeoutMs(20_000).waitUntil("no stage", ctx -> BandMpClient.stage() == null));
+        s.server("and comes back", sc -> put(sc.player(GUEST), 0));
+        s.client(GUEST, "comes into the middle of the song", b -> b.timeoutMs(20_000).waitUntil("a song", ctx -> BandMpClient.plays())
+                .check("before an open shell by night", BandMpClient::isInFullSwing)
+                .waitMs(2500)
+                .check("where it is", ctx -> BandMpClient.stage().phase() == Phase.PLAYING && BandMpClient.off(ctx) < 0.25)
+                .screenshot("back"));
         s.client(LEAD, "goes too", b -> b.step("leave", BandMpClient::stops));
         s.allClients("the show is over", b -> b.waitUntil("over", ctx -> BandMpClient.stage().phase() == Phase.OPEN));
+        // the tomatoes come much sooner than the bows, and who comes to either is shown them the same way
+        s.server("the guest goes away again", sc -> put(sc.player(GUEST), FAR));
+        s.client(GUEST, "sees no stage again", b -> b.timeoutMs(20_000).waitUntil("no stage", ctx -> BandMpClient.stage() == null));
+        s.client(LEAD, "asks for another and plays nothing", b -> b.step("ask", ctx -> BandMpClient.begins(0, Level.HARD))
+                .timeoutMs(60_000).waitUntil("they have enough", ctx -> BandMpClient.stage().phase() == Phase.BOOED));
+        s.server("the guest comes to that", sc -> put(sc.player(GUEST), 0));
+        s.client(GUEST, "comes to the tomatoes", b -> b.timeoutMs(6_000).waitUntil("a stage", ctx -> BandMpClient.stage() != null)
+                .check("while they fly", ctx -> BandMpClient.stage().phase() == Phase.BOOED)
+                .check("before an open shell by night", BandMpClient::isInFullSwing)
+                .waitMs(600)
+                .screenshot("booed"));
+        s.allClients("that is over too", b -> b.timeoutMs(15_000).waitUntil("over", ctx -> BandMpClient.stage().phase() == Phase.OPEN));
         s.server("take the stage away", sc -> shell.discard());
         s.allClients("nothing of it is left", b -> b.waitUntil("no stage", ctx -> BandMpClient.stage() == null));
+    }
+
+    /** Before the stage, or {@code off} blocks beside that. */
+    private static void put(ServerPlayer player, double off) {
+        Vec3 raft = new Place(MIDDLE, new org.joml.Quaternionf()).world(StageRoom.RAFT);
+        player.teleportTo(player.serverLevel(), raft.x + off, raft.y + 0.1, raft.z, 0f, 0f);
     }
 }

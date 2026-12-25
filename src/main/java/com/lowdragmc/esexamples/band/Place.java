@@ -2,6 +2,7 @@ package com.lowdragmc.esexamples.band;
 
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -16,6 +17,11 @@ public record Place(Vec3 origin, Quaternionf turned) {
         Vec3 origin = stage.levelOrigin(1f);
         Matrix4f matrix = stage.hostToWorld(new Matrix4f(), 1f, origin.x, origin.y, origin.z);
         return new Place(origin, matrix.getNormalizedRotation(new Quaternionf()));
+    }
+
+    /** Whether {@code other} is where this is, as far as one can see. */
+    public boolean isLike(@Nullable Place other) {
+        return other != null && origin.distanceToSqr(other.origin) < 1e-4 && Math.abs(turned.dot(other.turned)) > 0.99999f;
     }
 
     public Vec3 world(Vector3f local) {

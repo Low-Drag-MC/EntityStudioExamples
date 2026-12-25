@@ -326,6 +326,7 @@ public final class BandStage implements StageComponent.View {
 
     @Override
     public void tick() {
+        boolean played = run != null;
         if (stage.phase() != phase) {
             Phase from = phase;
             phase = stage.phase();
@@ -346,6 +347,10 @@ public final class BandStage implements StageComponent.View {
             } else if (phase == Phase.PLAYING) {
                 run.tick();
             }
+        }
+        if (played && me == null && self() != null && !stage.reaches(self())) {
+            // the server took them out of the show, and no other can be asked for from there
+            StageScreen.close(this);
         }
         loud();
         // the crowd makes some noise of its own

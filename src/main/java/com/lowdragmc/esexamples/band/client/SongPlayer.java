@@ -12,6 +12,7 @@ import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.sounds.SoundSource;
 import net.neoforged.neoforge.client.event.sound.PlaySoundSourceEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.openal.AL;
 import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.AL11;
@@ -40,12 +41,14 @@ final class SongPlayer {
     private static final class Track extends AbstractTickableSoundInstance {
 
         private float wanted = 1f;
-        /** The card's own number of it, once it is ready to be played. */
-        private volatile int source;
+        /** What it is played on, once it is ready to be. */
+        @Nullable
+        private volatile Channel channel;
 
         Track(Song song, Part part) {
             super(BandSounds.of(BandSounds.track(song.id(), part)), SoundSource.RECORDS, SoundInstance.createUnseededRandom());
-            volume = 1f;
+            // who comes by far off in the middle of a song does not hear it start
+            volume = 0f;
             relative = true;
             attenuation = Attenuation.NONE;
         }
@@ -73,6 +76,7 @@ final class SongPlayer {
     private boolean heard;
     /** The sound went away in the middle of the song, and is not to be waited for. */
     private boolean lost;
+    private boolean closed;
     private double time;
     private long last = System.nanoTime();
 
@@ -86,17 +90,21 @@ final class SongPlayer {
     }
 
     /** On the sound's own thread. */
-    private void ready(PlaySoundSourceEvent event) {
+    private synchronized void ready(PlaySoundSourceEvent event) {
         for (Track track : tracks) {
-            if (event.getSound() == track) {
-                try {
-                    int source = SOURCE.getInt(event.getChannel());
-                    AL10.alSourceRewind(source);
-                    track.source = source;
-                } catch (IllegalAccessException e) {
-                    throw new IllegalStateException(e);
-                }
+            if (event.getSound() == track && !closed) {
+                AL10.alSourceRewind(source(event.getChannel()));
+                track.channel = event.getChannel();
             }
+        }
+    }
+
+    /** The card's own number of a sound. It is given to another one when that sound is gone. */
+    private static int source(Channel channel) {
+        try {
+            return SOURCE.getInt(channel);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
         }
     }
 
@@ -148,8 +156,7 @@ final class SongPlayer {
         if (!Double.isNaN(sounds)) {
             double off = sounds - time;
             time += Math.abs(off) > JUMPS ? off : off * Math.min(1, LEANS * gone);
-        } else if (time < song.length() - 1 && !Minecraft.getInstance().isPaused()
-                && !Minecraft.getInstance().getSoundManager().isActive(tracks[0])) {
+        } else if (time < song.length() - 1 && !Minecraft.getInstance().isPaused() && tracks[0].channel.stopped()) {
             // as when another device has been chosen
             heard = false;
             lost = true;
@@ -160,10 +167,11 @@ final class SongPlayer {
     private boolean begin(double at) {
         int[] sources = new int[tracks.length];
         for (int i = 0; i < tracks.length; i++) {
-            sources[i] = tracks[i].source;
-            if (sources[i] == 0) {
+            Channel channel = tracks[i].channel;
+            if (channel == null || channel.stopped()) {
                 return false;
             }
+            sources[i] = source(channel);
         }
         AL10.alGetError();
         for (int source : sources) {
@@ -175,11 +183,12 @@ final class SongPlayer {
 
     /** What is heard now, as the sound card tells it, or not a number. */
     private double sounds() {
-        int source = tracks[0].source;
-        if (!AL10.alIsSource(source) || AL10.alGetSourcei(source, AL10.AL_SOURCE_STATE) != AL10.AL_PLAYING) {
-            AL10.alGetError();
+        Channel channel = tracks[0].channel;
+        if (!channel.playing()) {
             return Double.NaN;
         }
+        int source = source(channel);
+        AL10.alGetError();
         double at;
         if (AL.getCapabilities().AL_SOFT_source_latency) {
             try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -195,8 +204,20 @@ final class SongPlayer {
 
     void close() {
         NeoForge.EVENT_BUS.unregister(ready);
+        synchronized (this) {
+            closed = true;
+        }
         for (Track track : tracks) {
             track.end();
+            Channel channel = track.channel;
+            if (channel != null) {
+                // what is laid back at its beginning cannot be stopped, and the game only lets go of what is
+                if (!channel.playing() && !channel.stopped()) {
+                    channel.setVolume(0f);
+                    channel.play();
+                }
+                channel.stop();
+            }
             Minecraft.getInstance().getSoundManager().stop(track);
         }
     }

@@ -56,7 +56,8 @@ public class BandPlayScenario implements UIScenario {
         s.checkServer("the server knows it too", sc -> BandStagehand.stage(sc).best(sc.player().getUUID(), DISCO, Level.NORMAL) > 0);
         s.waitUntil("one may go on", ctx -> BandStagehand.shown().stage().canStart());
         click(s, "#again");
-        s.waitUntil("an encore", ctx -> BandStagehand.shown().stage().phase() == Phase.OPENING);
+        // the stage knows of it a moment before the song that was played is put away
+        s.waitUntil("an encore", ctx -> BandStagehand.shown().stage().phase() == Phase.OPENING && BandStagehand.shown().time() < 1);
         BandStagehand.at(s, 2.5);
         s.key(Keys.ESCAPE).waitMs(300).screenshot("sure");
         s.check("asked once one stays", ctx -> ctx.mc().screen != null && BandStagehand.shown().stage().phase() == Phase.PLAYING);
