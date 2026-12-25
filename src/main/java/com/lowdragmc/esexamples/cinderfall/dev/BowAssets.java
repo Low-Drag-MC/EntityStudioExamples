@@ -36,6 +36,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
+import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
 
 import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.asset.AbilitySetCodec;
@@ -121,6 +122,8 @@ public final class BowAssets {
     private static final float[] LIMB_BENDS = {3f, 4f, 5f, 4f, 3f, 1f};
     /** An arrow's head ahead of the string, on the string. */
     static final float ARROW_LENGTH = 1.04f;
+    /** How high its wielder's shoulders are, blocks. */
+    private static final float SHOULDERS = 1.4f;
 
     /** What hangs off the bow and swings. */
     private static final List<BladeAssets.Dangling> DANGLING = List.of(
@@ -254,6 +257,9 @@ public final class BowAssets {
         wake.transform().setLocalPosition(new Vector3f(0f, 1f, 0f), false);
         root.addChild(wake);
 
+        ESObject aimsFrom = new ESObject(StarBowComponent.AIM_FROM);
+        aimsFrom.transform().setLocalPosition(new Vector3f(0f, SHOULDERS, 0f), false);
+        root.addChild(aimsFrom);
         ESObject boom = new ESObject(StarBowComponent.CAMERA_BOOM);
         SpringArmComponent arm = new SpringArmComponent();
         arm.targetArmLength = StarBowComponent.ARM;
@@ -449,6 +455,7 @@ public final class BowAssets {
     /** What the rain's place is chosen with. */
     private static ESObject circle() {
         ESObject root = new ESObject("xingqi_circle");
+        root.addComponent(new WorldReticleComponent());
         ESObject aim = fx("aim", "rain/aim", true, true);
         aim.transform().setLocalPosition(new Vector3f(0f, 0.05f, 0f), false);
         root.addChild(aim);

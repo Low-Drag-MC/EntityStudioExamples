@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -20,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
@@ -852,12 +854,13 @@ public final class BowMovesGameTest {
         int cast = 4;
         yard.everyTick(t -> {
             if (t == 0) {
-                yard.hold(BowMoves.RAIN_INPUT);
+                yard.tap(BowMoves.RAIN_INPUT);
             }
             if (t == cast) {
                 assertTrue(helper, "⭐ choosing costs nothing and holds nobody",
-                        !yard.system.hasTag(EsGameplayTags.STATE_MOVEMENT_STOPPED));
-                yard.letGo(BowMoves.RAIN_INPUT);
+                        yard.system.isAbilityActive(BowMoves.RAIN)
+                                && !yard.system.hasTag(EsGameplayTags.STATE_MOVEMENT_STOPPED));
+                yard.system.targetConfirm();
             }
             if (t == cast + 5) {
                 assertTrue(helper, "⭐ still while it is sent up",
@@ -884,6 +887,80 @@ public final class BowMovesGameTest {
         });
     }
 
+    /**
+     * A place is chosen until it is taken or let be: let be, or dodged away from, nothing is spent, and the two buttons
+     * are the bow's again.
+     */
+    @GameTest(template = "empty", batch = "xingqi_rain_let_be", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aPlaceNotTakenCostsNothing(GameTestHelper helper) {
+        Yard yard = new Yard(helper);
+        Pig target = yard.pig(AHEAD);
+        yard.everyTick(t -> {
+            if (t == 0 || t == 20) {
+                yard.tap(BowMoves.RAIN_INPUT);
+            }
+            if (t == 10 || t == 30) {
+                assertTrue(helper, "⭐ still choosing", yard.system.isAbilityActive(BowMoves.RAIN)
+                        && !yard.plays(BowMoves.RAIN_MONTAGE));
+                assertEq(helper, "⭐ by the bow's own buttons", List.of(BowMoves.SHOOT_INPUT, BowMoves.FOCUS_INPUT),
+                        List.of(yard.system.genericConfirmInputTag(), yard.system.genericCancelInputTag()));
+                if (t == 10) {
+                    yard.tap(BowMoves.FOCUS_INPUT);
+                } else {
+                    yard.tap(BowMoves.DODGE_INPUT);
+                }
+                assertTrue(helper, "⭐ over", !yard.system.isAbilityActive(BowMoves.RAIN));
+                assertEq(helper, "⭐ which are its own again",
+                        List.of(EsGameplayTags.INPUT_CONFIRM, EsGameplayTags.INPUT_CANCEL),
+                        List.of(yard.system.genericConfirmInputTag(), yard.system.genericCancelInputTag()));
+            }
+            if (t == 50) {
+                yard.tap(BowMoves.SHOOT_INPUT);
+            }
+            if (t < 90) {
+                return false;
+            }
+            assertEq(helper, "⭐ an arrow as ever", List.of(2.5f), yard.blowsOn(target));
+            assertTrue(helper, "⭐ nothing spent", yard.system
+                    .cooldownTimeRemaining(yard.system.abilityNamed(BowMoves.RAIN).handle()).remaining() <= 0f);
+            yard.atRest("after it");
+            return true;
+        });
+    }
+
+    /** What a client says of where it is to rain: too far off is brought back into reach, and what is no place is none. */
+    @GameTest(template = "empty", batch = "xingqi_rain_told", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aPlaceOutOfReachIsBroughtBack(GameTestHelper helper) {
+        Yard yard = new Yard(helper);
+        ServerPlayer player = player(helper);
+        yard.others.add(player);
+        AbilitySystemComponent system = AbilitySystems.of(player);
+        int rain = system.abilityNamed(BowMoves.RAIN).handle();
+        Vec3 stood = player.position();
+        yard.everyTick(t -> {
+            player.doTick();
+            if (t == 0 || t == 10) {
+                PredictionKey key = new PredictionKey(1_200 + t, 0, false);
+                system.serverTryActivateAbility(rain, true, key, null);
+                Vec3 said = t == 0 ? new Vec3(Double.NaN, stood.y, stood.z) : stood.add(500, 0, 0);
+                system.serverSetReplicatedTargetData(rain, key,
+                        TargetDataHandle.fromLocations(TargetingLocation.of(player), TargetingLocation.literal(said)),
+                        GameplayTag.NONE, new PredictionKey(1_201 + t, 0, false));
+                assertEq(helper, "⭐ " + said + " is a place", t == 10, system.isAbilityActive(BowMoves.RAIN));
+            }
+            if (t < 12 + ticks(BowMoves.RAIN_LOOSES) + 6) {
+                return false;
+            }
+            Vec3 falls = yard.where(StarRainComponent.class);
+            assertTrue(helper, "it falls", falls != null);
+            double off = falls.subtract(stood).horizontalDistance();
+            assertTrue(helper, "⭐ in reach, " + off, off > BowMoves.RAIN_REACH && off < BowMoves.RAIN_REACH + 4);
+            return true;
+        });
+    }
+
     /** A dodge while the rain's arrow is drawn breaks it off: nothing falls, nothing is spent, and it moves again. */
     @GameTest(template = "empty", batch = "xingqi_rain_off", timeoutTicks = 300)
     @PrefixGameTestTemplate(false)
@@ -893,6 +970,7 @@ public final class BowMovesGameTest {
         yard.everyTick(t -> {
             if (t == 0) {
                 yard.tap(BowMoves.RAIN_INPUT);
+                yard.system.targetConfirm();
             }
             if (t == 8) {
                 assertTrue(helper, "being drawn", yard.plays(BowMoves.RAIN_MONTAGE));
@@ -1057,17 +1135,20 @@ public final class BowMovesGameTest {
 
     private static final List<ChunkPos> KEPT = new ArrayList<>();
 
+    /** How far behind the test's corner the floor goes: past where two dodges back end. */
+    private static final int BEHIND = -20;
+
     /** A long floor ahead of the test's area with nothing over it, its chunks ticking what stands there. */
     private static void ground(GameTestHelper helper) {
         for (int x = -10; x <= 12; x++) {
-            for (int z = -10; z <= 24; z++) {
+            for (int z = BEHIND; z <= 24; z++) {
                 helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
                 for (int y = 2; y <= 9; y++) {
                     helper.setBlock(new BlockPos(x, y, z), Blocks.AIR);
                 }
             }
         }
-        BlockPos a = helper.absolutePos(new BlockPos(-10, 0, -10));
+        BlockPos a = helper.absolutePos(new BlockPos(-10, 0, BEHIND));
         BlockPos b = helper.absolutePos(new BlockPos(12, 0, 24));
         for (int cx = Math.min(a.getX(), b.getX()) >> 4; cx <= Math.max(a.getX(), b.getX()) >> 4; cx++) {
             for (int cz = Math.min(a.getZ(), b.getZ()) >> 4; cz <= Math.max(a.getZ(), b.getZ()) >> 4; cz++) {
@@ -1316,16 +1397,27 @@ public final class BowMovesGameTest {
         }
 
         /** How many of a kind of thing the bow sends out are still in the test's area. */
-        int flying(Class<? extends com.lowdragmc.entitystudio.runtime.prefab.ESComponent> kind) {
+        int flying(Class<? extends ESComponent> kind) {
+            return all(kind).size();
+        }
+
+        /** Where the only one of a kind is; null for none, or several. */
+        @Nullable
+        Vec3 where(Class<? extends ESComponent> kind) {
+            List<Entity> found = all(kind);
+            return found.size() == 1 ? found.getFirst().position() : null;
+        }
+
+        private List<Entity> all(Class<? extends ESComponent> kind) {
             AABB area = new AABB(body.position(), body.position()).inflate(40);
             return helper.getLevel()
-                    .getEntities((Entity) null, area, each -> ESEntityRuntime.findCached(each, kind) != null)
-                    .size();
+                    .getEntities((Entity) null, area, each -> ESEntityRuntime.findCached(each, kind) != null);
         }
 
         /** Runs {@code each} once a tick from when the level ticks what stands here, until it is done; then clears up. */
         void everyTick(IntPredicate each) {
             long[] first = {-1};
+            int[] ticked = {0};
             boolean[] done = {false};
             helper.onEachTick(() -> {
                 if (done[0]) {
@@ -1337,9 +1429,14 @@ public final class BowMovesGameTest {
                         return;
                     }
                     first[0] = helper.getTick();
+                    ticked[0] = body.tickCount;
                 }
                 try {
-                    if (each.test((int) (helper.getTick() - first[0]))) {
+                    int t = (int) (helper.getTick() - first[0]);
+                    if (!body.isRemoved() && body.tickCount - ticked[0] < t - 2) {
+                        helper.fail("the wielder is no longer ticked at " + helper.relativePos(body.blockPosition()));
+                    }
+                    if (each.test(t)) {
                         done[0] = true;
                         clear();
                         helper.succeed();

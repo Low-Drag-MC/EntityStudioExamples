@@ -131,7 +131,7 @@ otherwise `/es mount @s body es:player`.
 | Right button | Guard; raised just as a blow lands it is a parry, and the left button strikes back | The view closer, for as long as it is held |
 | Left Alt | Dash | Dodge any way, the string still drawn; just as a blow lands, the left button is a counter |
 | R | | Arrows that follow what you look at |
-| V, held | | A rain of arrows where you look |
+| V | | A circle where you look: the left button has it rain arrows there, the right button lets it be |
 
 Running, dashing and dodging cost stamina. Run out of it and you have to get your breath back.
 

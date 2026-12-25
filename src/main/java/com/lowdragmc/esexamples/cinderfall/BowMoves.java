@@ -72,7 +72,10 @@ public final class BowMoves {
     public static final GameplayTag HUNT_INPUT = GameplayTag.of("input.xingqi.hunt");
     public static final GameplayTag RAIN_INPUT = GameplayTag.of("input.xingqi.rain");
 
-    /** The skills' keys, as their slots on the screen name them. */
+    /** The keys, as the screen names them. */
+    public static final String SHOOT_KEY = "key.mouse.left";
+
+    public static final String FOCUS_KEY = "key.mouse.right";
     public static final String HUNT_KEY = "key.keyboard.r";
 
     public static final String RAIN_KEY = "key.keyboard.v";
@@ -135,6 +138,7 @@ public final class BowMoves {
     public static final ResourceLocation ECHO = ResourceLocation.fromNamespaceAndPath(NS, "xingqi_echo");
     public static final ResourceLocation HUNTING = ResourceLocation.fromNamespaceAndPath(NS, "xingqi_hunting");
     public static final ResourceLocation RAINING = ResourceLocation.fromNamespaceAndPath(NS, "xingqi_raining");
+    /** The circle the rain's place is chosen with. */
     public static final ResourceLocation CIRCLE = ResourceLocation.fromNamespaceAndPath(NS, "xingqi_circle");
     /** The crosshair's interface, made by the client. */
     public static final String CROSSHAIR = NS + ":xingqi_crosshair";
@@ -215,7 +219,7 @@ public final class BowMoves {
     public static final float HUNT_COST = 25f;
     public static final float HUNT_COOLDOWN = 9f;
     public static final float RAIN_COOLDOWN = 40f;
-    /** As far as the rain is called down, blocks over the ground, and how wide it falls. */
+    /** As far as the rain is called down, blocks from the wielder's shoulders, and how wide it falls. */
     public static final double RAIN_REACH = 28;
 
     public static final float RAIN_RADIUS = 6.3f;

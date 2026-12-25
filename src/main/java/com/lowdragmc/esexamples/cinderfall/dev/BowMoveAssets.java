@@ -202,8 +202,7 @@ public final class BowMoveAssets {
 
     // ---- the keys
 
-    public static final String SHOOT_KEY = "key.mouse.left";
-    public static final String FOCUS_KEY = "key.mouse.right";
+
     public static final String DODGE_KEY = "key.keyboard.left.alt";
 
     private BowMoveAssets() {}
@@ -755,8 +754,8 @@ public final class BowMoveAssets {
     private static String keys() {
         InputContextDef context = new InputContextDef()
                 .priority(BladeMoveAssets.KEYS_PRIORITY)
-                .bind(held(SHOOT_KEY, "xingqi_shoot", BowMoves.SHOOT_INPUT))
-                .bind(held(FOCUS_KEY, "xingqi_focus", BowMoves.FOCUS_INPUT))
+                .bind(held(BowMoves.SHOOT_KEY, "xingqi_shoot", BowMoves.SHOOT_INPUT))
+                .bind(held(BowMoves.FOCUS_KEY, "xingqi_focus", BowMoves.FOCUS_INPUT))
                 .bind(new InputBinding(
                         KeySpec.raw(DODGE_KEY),
                         new InputMappingDef(action("xingqi_dodge", BowMoves.DODGE_INPUT))

@@ -149,19 +149,6 @@ public record BowAim(Vec3 point, @Nullable Entity target) {
                 || sees(wielder, eyes, new Vec3(middle.x, box.minY + 0.1, middle.z));
     }
 
-    /**
-     * The ground under the crosshair, no further from {@code wielder} than {@code reach} over the ground: where the view
-     * meets it, or below where it would go past there.
-     */
-    static Vec3 ground(Entity wielder, double reach) {
-        Vec3 at = of(wielder).point();
-        Vec3 off = at.subtract(wielder.position());
-        double flat = off.horizontalDistance();
-        if (flat > reach) {
-            at = wielder.position().add(off.scale(reach / flat));
-        }
-        return settled(wielder, at);
-    }
 
     /** The ground at or under {@code at}, or {@code at} itself over nothing. */
     static Vec3 settled(Entity wielder, Vec3 at) {

@@ -20,7 +20,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
-import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
@@ -74,6 +74,9 @@ public class StarBowComponent extends ESComponent {
     public static final String HOLD = "hold";
     public static final String CAMERA_BOOM = "camera_boom";
 
+    /** At the wielder's shoulders, still whatever their arms do: where a place to shoot at is measured from. */
+    public static final String AIM_FROM = "aim_from";
+
     /** Heard while the bow is held drawn in full. */
     public static final String DRAW_SOUND = "draw_sound";
     public static final String HOLD_SOUND = "hold_sound";
@@ -100,8 +103,6 @@ public class StarBowComponent extends ESComponent {
     /** Seconds the view takes to come close, and to go back. */
     private static final float FOCUS_SECONDS = 0.2f;
 
-    /** Seconds the circle stays on once the rain is called: the cue's own shows a moment after. */
-    private static final double CIRCLE_STAYS = 0.2;
 
     /** The trunk turns to nothing nearer than this, blocks ahead: the view goes past the shoulder, far off to the side. */
     private static final double LEAST_AHEAD = 2.5;
@@ -206,13 +207,6 @@ public class StarBowComponent extends ESComponent {
     /** For the wielder's own client: when the string was taken, in the world's seconds; NaN for a slack one. */
     private transient double takenAt = Double.NaN;
 
-    /** For the wielder's own client: whether the rain's place is being chosen, and the circle there. */
-    private transient boolean choosing;
-
-    @Nullable
-    private transient PrefabInstance circle;
-
-    private transient double circleUntil;
 
     /** On a client, the echo a perfect dodge left. */
     @Nullable
@@ -391,6 +385,12 @@ public class StarBowComponent extends ESComponent {
         return view.origin().add(view.direction().scale(aimDistance));
     }
 
+    /** Where a place to shoot at is measured from. */
+    ESObject aimsFrom() {
+        ESObject from = child(AIM_FROM);
+        return from == null ? owner() : from;
+    }
+
     /** Where the nocked arrow's head is, in the level. */
     public Vec3 arrowTip() {
         ESObject tip = child(TIP);
@@ -424,33 +424,6 @@ public class StarBowComponent extends ESComponent {
         }
     }
 
-    /** The place for the rain is being chosen: a circle follows the crosshair on the wielder's own client. */
-    void choosesPlace(boolean on) {
-        if (choosing && !on) {
-            circleUntil = FrameTime.worldSeconds() + CIRCLE_STAYS;
-        }
-        choosing = on && isOwn(hostEntity());
-    }
-
-    private void circle(Entity host) {
-        if (!choosing) {
-            if (circle != null && FrameTime.worldSeconds() >= circleUntil) {
-                dropCircle();
-            }
-            return;
-        }
-        Vec3 at = BowAim.ground(host, BowMoves.RAIN_REACH);
-        if (circle == null || circle.isDestroyed()) {
-            circle = LocalPrefabs.spawn(host.level(), BowMoves.CIRCLE, at, new Quaternionf(), null);
-        } else {
-            circle.place(at, new Quaternionf());
-        }
-    }
-
-    private void dropCircle() {
-        LocalPrefabs.destroy(circle);
-        circle = null;
-    }
 
     // ---- every tick and frame
 
@@ -470,8 +443,6 @@ public class StarBowComponent extends ESComponent {
             blows = null;
         }
         hearsRefusals(null);
-        choosing = false;
-        dropCircle();
     }
 
     /**
@@ -572,7 +543,6 @@ public class StarBowComponent extends ESComponent {
         }
         if (isOwn(host)) {
             look(host, deltaSeconds);
-            circle(host);
         }
     }
 

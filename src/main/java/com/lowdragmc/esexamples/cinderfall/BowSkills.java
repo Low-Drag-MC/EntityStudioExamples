@@ -18,11 +18,18 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge;
+import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
+import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamageSource;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.preload.PreloadContext;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.List;
@@ -254,13 +261,27 @@ final class BowSkills {
     // ---- the rain
 
     /**
-     * A circle on the ground under the crosshair for as long as the key is held; let go, an arrow is sent straight up,
-     * and the sky comes down in the circle ({@link StarRainComponent}). The wielder stands where they are while the arrow
-     * is drawn, and a dodge breaks it off, nothing spent: it is paid for as the arrow goes.
+     * A circle on the ground under the crosshair until the button that shoots puts it down, or the one that focuses takes
+     * it away, nothing spent. Put down, an arrow is sent straight up, and the sky comes down in the circle ({@link
+     * StarRainComponent}). The wielder stands where they are while the arrow is drawn, and a dodge breaks it off, nothing
+     * spent: it is paid for as the arrow goes.
      */
     private static final class Rain implements GameplayAbility {
 
+        /** What has to fit where the circle is put, blocks: next to nothing, but over the void nothing does. */
+        private static final float FOOTPRINT = 0.1f;
+
+        /** Seconds the circle being aimed is left lying where it was taken: the one it becomes is not seen at once. */
+        private static final float CIRCLE_STAYS = 0.1f;
+
         private Vec3 middle = Vec3.ZERO;
+
+        /** The buttons that answered a targeting before this one, to be given back; null while this one asks nothing. */
+        @Nullable
+        private GameplayTag formerConfirm;
+
+        private GameplayTag formerCancel = GameplayTag.NONE;
+        private boolean chosen;
         private boolean loosed;
         private int rooted = -1;
 
@@ -268,6 +289,7 @@ final class BowSkills {
         public void preload(PreloadContext context) {
             context.asset(ESAssetKinds.MONTAGE, BowMoves.RAIN_MONTAGE);
             context.asset(ESAssetKinds.EFFECT, BowMoves.CASTING);
+            context.prefab(TargetActorClasses.GROUND_TRACE);
             context.prefab(BowMoves.CIRCLE);
             context.prefab(BowMoves.RAINING);
             context.cue(BowMoves.CIRCLE_CUE);
@@ -287,32 +309,61 @@ final class BowSkills {
                 run.end(true);
                 return;
             }
-            BowOrderTask order = new BowOrderTask(run, given -> cast(run, given));
-            run.beginTask(order);
-            bow.choosesPlace(true);
-            WaitInputReleaseTask letGo = WaitInputReleaseTask.waitInputRelease(run, true);
-            letGo.onRelease.add(held -> {
-                Entity body = run.getAvatarActorFromActorInfo();
-                if (body != null) {
-                    Vec3 place = BowAim.ground(body, BowMoves.RAIN_REACH);
-                    order.give(new BowOrder(tip(run, body), place, 0f, 0, null));
-                }
+            answerTo(run.system());
+            WaitTargetDataTask place = WaitTargetDataTask.waitTargetData(
+                    run,
+                    "",
+                    WaitTargetDataTask.ConfirmationType.CUSTOM_MULTI,
+                    PrefabClass.<GameplayAbilityTargetActor>of(TargetActorClasses.GROUND_TRACE)
+                            .with("startLocation", TargetingLocation.of(bow.aimsFrom()))
+                            .with("maxRange", BowMoves.RAIN_REACH)
+                            .with("collisionRadius", FOOTPRINT)
+                            .with("groundUnderBodies", true)
+                            .with("reticleClass", AssetRef.of(BowMoves.CIRCLE.toString())));
+            place.validData.add(target -> {
+                after(run, CIRCLE_STAYS, () -> run.endTask(place));
+                cast(run, target.data());
             });
-            run.beginTask(letGo);
+            place.cancelled.add(target -> run.end(true));
+            WaitConfirmCancelTask answer = WaitConfirmCancelTask.waitConfirmCancel(run);
+            answer.onConfirm.add(nothing -> place.externalConfirm());
+            answer.onCancel.add(nothing -> run.end(true));
+            run.beginTask(place);
+            run.beginTask(answer);
         }
 
-        private void cast(AbilityActivation run, BowOrder given) {
+        /** The two buttons the bow is used with are what a targeting is answered by for as long as this one asks. */
+        private void answerTo(AbilitySystemComponent system) {
+            formerConfirm = system.genericConfirmInputTag();
+            formerCancel = system.genericCancelInputTag();
+            system.setGenericConfirmInputTag(BowMoves.SHOOT_INPUT);
+            system.setGenericCancelInputTag(BowMoves.FOCUS_INPUT);
+        }
+
+        private void answered(AbilitySystemComponent system) {
+            if (formerConfirm != null) {
+                system.setGenericConfirmInputTag(formerConfirm);
+                system.setGenericCancelInputTag(formerCancel);
+                formerConfirm = null;
+            }
+        }
+
+        private void cast(AbilityActivation run, TargetDataHandle target) {
+            if (chosen) {
+                return;
+            }
+            chosen = true;
+            answered(run.system());
             Entity body = run.getAvatarActorFromActorInfo();
-            StarBowComponent bow = BowMoves.bowOf(run);
-            if (body == null || bow == null) {
+            Vec3 at = target.endPoint(0);
+            if (body == null || !target.hasEndPoint(0) || !Double.isFinite(at.lengthSqr())) {
                 run.end(true);
                 return;
             }
-            bow.choosesPlace(false);
             occupy(run, BowMoves.RAIN_LOOSES + NEXT_ARROW);
             middle = run.isForRemoteClient()
-                    ? BowAim.settled(body, within(body.position(), given.at(), BowMoves.RAIN_REACH + REACH_SLACK))
-                    : given.at();
+                    ? BowAim.settled(body, within(body.position(), at, BowMoves.RAIN_REACH + REACH_SLACK))
+                    : at;
             run.system()
                     .executeGameplayCue(
                             BowMoves.CIRCLE_CUE,
@@ -364,13 +415,11 @@ final class BowSkills {
 
         @Override
         public void onEnd(AbilityActivation run, boolean cancelled) {
+            answered(run.system());
             free(run);
             StarBowComponent bow = BowMoves.bowOf(run);
-            if (bow != null) {
-                bow.choosesPlace(false);
-                if (cancelled && !loosed) {
-                    bow.occupied(0f);
-                }
+            if (bow != null && cancelled && !loosed) {
+                bow.occupied(0f);
             }
         }
     }

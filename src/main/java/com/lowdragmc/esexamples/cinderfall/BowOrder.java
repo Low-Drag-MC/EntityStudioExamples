@@ -16,7 +16,7 @@ import org.joml.Quaternionf;
  * camera to the frame, nor the movement keys, nor how the bow is posed.
  *
  * @param from   where the arrow leaves from: its tip, in the wielder's hand
- * @param at     what the crosshair is on; for a skill called down on a place, that place
+ * @param at     what the crosshair is on
  * @param held   seconds the string was held
  * @param number which of a move's kinds it is: the quick shot in the string, or the way a dodge goes
  * @param target the body aimed at, or null

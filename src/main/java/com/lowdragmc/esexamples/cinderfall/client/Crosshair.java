@@ -1,6 +1,8 @@
 package com.lowdragmc.esexamples.cinderfall.client;
 
 import com.lowdragmc.entitystudio.client.prefab.UIProviders;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.esexamples.cinderfall.BowMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
@@ -10,10 +12,15 @@ import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.function.LongConsumer;
 import net.minecraft.Util;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
@@ -22,7 +29,7 @@ import org.jetbrains.annotations.Nullable;
  * The bow's crosshair: a dot, a ring round it that closes as the string is drawn and shines while a full arrow would be
  * a perfect one, and four ticks for a moment when an arrow hurts somebody. The dot is warm while it is on somebody. For
  * as long as a perfect dodge lets the next arrow be a counter the ring stays closed and shines; the edges of the screen
- * darken for a breath as it happens.
+ * darken for a breath as it happens. While a place is being chosen, the buttons that take it and leave it are named.
  */
 public final class Crosshair extends UIElement {
 
@@ -40,6 +47,11 @@ public final class Crosshair extends UIElement {
 
     /** Radians a second it shines on and off while the next arrow is a counter. */
     private static final float PULSES = 16f;
+
+    /** Off the bottom of the screen, over the bars. */
+    private static final float ANSWERS_UP = 62f;
+
+    private static final float ANSWERS_HEIGHT = 10f;
 
     private static final float MARK_SECONDS = 0.28f;
     private static final float MARK_LENGTH = 5f;
@@ -60,6 +72,7 @@ public final class Crosshair extends UIElement {
     private final UIElement ring = new UIElement();
     private final UIElement dot = new UIElement();
     private final UIElement[] marks = new UIElement[4];
+    private final TextElement answers = new TextElement();
     private final LongConsumer onFrame = nanos -> frame();
 
     @Nullable
@@ -92,6 +105,24 @@ public final class Crosshair extends UIElement {
             marks[i].transform(transform -> transform.rotation(turn));
             addChild(marks[i]);
         }
+        answers.setText(Component.translatable(
+                "es_examples_cinderfall.xingqi.place",
+                InputConstants.getKey(BowMoves.SHOOT_KEY).getDisplayName(),
+                InputConstants.getKey(BowMoves.FOCUS_KEY).getDisplayName()));
+        answers.textStyle(style -> style.textAlignHorizontal(Horizontal.CENTER)
+                .textAlignVertical(Vertical.CENTER)
+                .fontSize(8f)
+                .textShadow(true)
+                .textColor(COLD));
+        answers.layout(layout -> {
+            layout.positionType(TaffyPosition.ABSOLUTE);
+            layout.left(0);
+            layout.right(0);
+            layout.bottom(ANSWERS_UP);
+            layout.height(ANSWERS_HEIGHT);
+        });
+        answers.setDisplay(false);
+        addChild(answers);
         addEventListener(UIEvents.MUI_CHANGED, event -> follow(getModularUI()));
     }
 
@@ -153,6 +184,8 @@ public final class Crosshair extends UIElement {
             edges.style(style -> style.opacity(dark));
         }
         marks(now);
+        AbilitySystemComponent system = AbilitySystems.of(bow.hostEntity());
+        answers.setDisplay(system != null && system.isGenericConfirmBound());
     }
 
     /** The ring, closed by so much and shining by so much; laid out anew only when it has changed. */

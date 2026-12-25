@@ -79,7 +79,7 @@ public final class BowMpScenario implements MPScenario {
     /** How far south of A B stands, blocks, on the line of the crosshair, which is over A's right shoulder. */
     private static final double AHEAD = 9;
 
-    private static final KeySpec SHOOT = KeySpec.raw(BowMoveAssets.SHOOT_KEY);
+    private static final KeySpec SHOOT = KeySpec.raw(BowMoves.SHOOT_KEY);
     private static final KeySpec DODGE = KeySpec.raw(BowMoveAssets.DODGE_KEY);
     private static final KeySpec HUNT = KeySpec.raw(BowMoves.HUNT_KEY);
     private static final KeySpec RAIN = KeySpec.raw(BowMoves.RAIN_KEY);
@@ -286,9 +286,9 @@ public final class BowMpScenario implements MPScenario {
     private void rain(MPScenarioBuilder s) {
         fromTheStart(s);
         s.client(WIELDER, "A has it rain on B", b -> {
-            b.step("hold", ctx -> BladeMpClient.press(RAIN, true));
+            tap(b, RAIN);
             b.ticks(6);
-            b.step("let go", ctx -> BladeMpClient.press(RAIN, false));
+            tap(b, SHOOT);
         });
         s.timeoutMs(15_000).serverWaitUntil("⭐ B took each wave and the end on the server",
                 sc -> blows.size() >= StarRainComponent.WAVES + 1);

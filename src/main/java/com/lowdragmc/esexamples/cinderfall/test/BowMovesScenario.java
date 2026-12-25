@@ -103,8 +103,8 @@ public class BowMovesScenario implements UIScenario {
     private static final String FROM = "xingqi.from";
     private static final String CAMERA_WAS = "xingqi.camera_was";
 
-    private static final KeySpec SHOOT = KeySpec.raw(BowMoveAssets.SHOOT_KEY);
-    private static final KeySpec FOCUS = KeySpec.raw(BowMoveAssets.FOCUS_KEY);
+    private static final KeySpec SHOOT = KeySpec.raw(BowMoves.SHOOT_KEY);
+    private static final KeySpec FOCUS = KeySpec.raw(BowMoves.FOCUS_KEY);
     private static final KeySpec DODGE = KeySpec.raw(BowMoveAssets.DODGE_KEY);
     private static final KeySpec HUNT = KeySpec.raw(BowMoves.HUNT_KEY);
     private static final KeySpec RAIN = KeySpec.raw(BowMoves.RAIN_KEY);
@@ -435,25 +435,33 @@ public class BowMovesScenario implements UIScenario {
                 "hit_heavy", 1, "deny", 1));
     }
 
-    /** The rain: a circle where the crosshair is while the key is held, and what falls in it once let go. */
+    /**
+     * The rain: a circle under the crosshair, on the ground whoever stands in it; the right button takes it away, the
+     * left has it rain there.
+     */
     private static void rain(ScenarioBuilder s) {
         back(s, 9f);
-        s.step("hold", ctx -> {
-            watch(ctx).begin();
-            ClientKeys.hold(RAIN, 1f);
-        });
-        s.timeoutMs(1_000).waitUntil("⭐ a circle on the ground", ctx -> circle(ctx) != null);
-        s.ticks(4);
-        s.check("⭐ where the crosshair is", ctx -> {
+        choose(s);
+        s.check("⭐ under the crosshair, on the ground", ctx -> {
             Vec3 at = circle(ctx);
             Vec3 aimed = BowAim.of(me(ctx)).point();
-            ctx.log(String.format(Locale.ROOT, "%.2f blocks from it, %.1f ahead", at.distanceTo(aimed),
-                    at.z - me(ctx).getZ()));
-            return at.distanceTo(aimed) < 0.6;
+            ctx.log(String.format(Locale.ROOT, "%.2f blocks beside it, %.2f under it, %.1f ahead",
+                    at.subtract(aimed).horizontalDistance(), aimed.y - at.y, at.z - me(ctx).getZ()));
+            return at.subtract(aimed).horizontalDistance() < 0.6 && Math.abs(at.y - me(ctx).getY()) < 0.1;
         });
-        s.checkServer("⭐ nothing spent on choosing", sc -> AbilitySystems.of(sc.player()).cooldownTimeRemaining(
-                AbilitySystems.of(sc.player()).abilityNamed(BowMoves.RAIN).handle()).remaining() <= 0f);
-        s.step("let go", ctx -> ClientKeys.hold(RAIN, 0f));
+        s.screenshot("place");
+        press(s, FOCUS, 3);
+        s.check("⭐ taken away by the right button, which does nothing else", ctx -> circle(ctx) == null
+                && !system(ctx).isAbilityActive(BowMoves.RAIN) && !system(ctx).isAbilityActive(BowMoves.FOCUS));
+        s.checkServer("⭐ over there too, and nothing spent", sc -> !AbilitySystems.of(sc.player())
+                .isAbilityActive(BowMoves.RAIN)
+                && AbilitySystems.of(sc.player()).cooldownTimeRemaining(
+                        AbilitySystems.of(sc.player()).abilityNamed(BowMoves.RAIN).handle()).remaining() <= 0f);
+        press(s, FOCUS, 0);
+        s.ticks(4);
+        choose(s);
+        press(s, SHOOT, 2);
+        press(s, SHOOT, 0);
         s.timeoutMs(2_000).waitUntil("⭐ its take begins", ctx -> watch(ctx).began(BowMoves.RAIN_MONTAGE) >= 0);
         s.timeoutMs(3_000).waitUntil("⭐ its arrow goes up", ctx -> count(ctx, StarRainComponent.class) == 1);
         s.check("⭐ the circle chosen gone", ctx -> circle(ctx) == null);
@@ -465,6 +473,25 @@ public class BowMovesScenario implements UIScenario {
                 "draw", 1, "rain_cast", 1, "rain_open", 1, "rain_arrow", StarRainComponent.WAVES,
                 "rain_land", StarRainComponent.WAVES, "rain_spear", 1, "rain_verdict", 1,
                 "hit_flesh", StarRainComponent.WAVES, "hit_heavy", 1));
+    }
+
+    private static void choose(ScenarioBuilder s) {
+        s.step("the key, once", ctx -> {
+            watch(ctx).begin();
+            ClientKeys.hold(RAIN, 1f);
+        });
+        s.ticks(1);
+        s.step("up", ctx -> ClientKeys.hold(RAIN, 0f));
+        s.timeoutMs(1_000).waitUntil("⭐ a circle", ctx -> circle(ctx) != null);
+        s.ticks(4);
+    }
+
+    /** {@code key} down for so many ticks and on, or up for none. */
+    private static void press(ScenarioBuilder s, KeySpec key, int ticks) {
+        s.step(ticks > 0 ? "press" : "let go", ctx -> ClientKeys.hold(key, ticks > 0 ? 1f : 0f));
+        if (ticks > 0) {
+            s.ticks(ticks);
+        }
     }
 
     // ---- away

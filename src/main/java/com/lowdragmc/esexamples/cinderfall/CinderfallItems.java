@@ -46,7 +46,7 @@ public final class CinderfallItems {
     public static final DeferredHolder<Item, Item> ZUIJIN = ITEMS.register("zuijin", () -> new Weapon(NO_PUNCH, 5));
 
     /** The bow Xingqi. */
-    public static final DeferredHolder<Item, Item> XINGQI = ITEMS.register("xingqi", () -> new Weapon(NO_BOW_PUNCH, 6));
+    public static final DeferredHolder<Item, Item> XINGQI = ITEMS.register("xingqi", () -> new Weapon(NO_BOW_PUNCH, 7));
 
     private CinderfallItems() {}
 
