@@ -7,5 +7,57 @@
         "attenuation_distance": 24
       }
     ]
+  },
+  "nitro.light": {
+    "subtitle": "subtitles.es_examples_vehicle.nitro",
+    "sounds": [
+      {
+        "name": "es_examples_vehicle:nitro_light",
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "nitro.burn": {
+    "subtitle": "subtitles.es_examples_vehicle.nitro",
+    "sounds": [
+      {
+        "name": "es_examples_vehicle:nitro_burn",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "nitro.out": {
+    "sounds": [
+      {
+        "name": "es_examples_vehicle:nitro_out",
+        "attenuation_distance": 40
+      }
+    ]
+  },
+  "body.scrape": {
+    "subtitle": "subtitles.es_examples_vehicle.scrape",
+    "sounds": [
+      {
+        "name": "es_examples_vehicle:body_scrape",
+        "attenuation_distance": 32
+      }
+    ]
+  },
+  "body.crash": {
+    "subtitle": "subtitles.es_examples_vehicle.crash",
+    "sounds": [
+      {
+        "name": "es_examples_vehicle:body_crash_1",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_vehicle:body_crash_2",
+        "attenuation_distance": 40
+      },
+      {
+        "name": "es_examples_vehicle:body_crash_3",
+        "attenuation_distance": 40
+      }
+    ]
   }
 }

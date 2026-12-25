@@ -240,6 +240,48 @@ public final class SportsCarGameTest {
         });
     }
 
+    /** Its nitro pushes the car on top of its engine, empties as it burns and fills again let go of. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_nitro", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void theNitroPushesTheCar(GameTestHelper helper) {
+        nitroPushes(helper, CAR);
+    }
+
+    /** {@link #theNitroPushesTheCar}, the rigid body driven by the physics. */
+    @GameTest(template = "empty", batch = "es_examples_sports_car_physics_nitro", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void theNitroPushesThePhysicsCar(GameTestHelper helper) {
+        nitroPushes(helper, PHYSICS_CAR);
+    }
+
+    private static void nitroPushes(GameTestHelper helper, ResourceLocation prefab) {
+        StudioEntity car = sportsCar(helper, 0f, prefab);
+        VehicleMovementComponent mover = VehicleGameTest.mover(car);
+        float[] speed = new float[2];
+        helper.runAfterDelay(5, () -> drivenByHand(car).setThrottleInput(1f));
+        helper.runAfterDelay(10, () -> speed[0] = mover.getForwardSpeed());
+        helper.runAfterDelay(20, () -> {
+            speed[1] = mover.getForwardSpeed();
+            assertEq(helper, "full", 1.0, mover.getNitroCharge(), 1e-6);
+            input(car).setNitroInput(true);
+        });
+        helper.runAfterDelay(30, () -> {
+            float engine = speed[1] - speed[0];
+            float both = mover.getForwardSpeed() - speed[1];
+            assertTrue(helper, "it burns at full boost: " + mover.getNitroBoost(), mover.getNitroBoost() > 0.99f);
+            assertTrue(helper, "and empties: " + mover.getNitroCharge(),
+                    mover.getNitroCharge() < 0.85f && mover.getNitroCharge() > 0.7f);
+            assertTrue(helper, "half a second of it adds " + both + " m/s, of the engine alone " + engine,
+                    both > engine + 3f);
+            input(car).setNitroInput(false);
+        });
+        helper.runAfterDelay(36, () -> {
+            assertEq(helper, "out", 0.0, mover.getNitroBoost(), 1e-6);
+            assertTrue(helper, "filling again: " + mover.getNitroCharge(), mover.getNitroCharge() > 0.8f);
+            VehicleGameTest.finish(helper);
+        });
+    }
+
     /** Steered into a wall beside it, the car runs along it on its wheels: it does not drive up it. */
     @GameTest(template = "empty", batch = "es_examples_sports_car_along_wall", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)

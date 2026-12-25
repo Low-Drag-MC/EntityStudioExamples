@@ -49,13 +49,15 @@ this mod, and EntityStudio is used only through what any mod can reach.
 | W / S | Throttle / brake, and reverse from a stop |
 | A / D | Steer |
 | Space | Handbrake: pulled in a turn at speed, the rear slides, smokes and leaves marks |
+| Ctrl | Nitro while the throttle is down, for two and a half seconds; it fills up again by itself, the bar on the dashboard shows how far |
 | H | Headlights |
 | R | Back on its wheels, facing the same way; a car left on its roof or side is put back by itself after a few seconds |
 | G | Get in (the driver's seat if it is free, else the next free one) or out; sneaking gets out too |
 | F5 | Behind the car or inside it |
 
 Things to try: drive up half a block (a whole block is a wall); run into a pig fast, and at a crawl; drive at night
-with the lights on; sit a second player in the passenger seat.
+with the lights on; burn the nitro down a long straight; scrape along a stone wall and along a wooden one; sit a second
+player in the passenger seat.
 
 ### The two prefabs
 
@@ -82,11 +84,11 @@ The code is in `com.lowdragmc.esexamples.vehicle`, the files in `assets/es_examp
 | `VehiclePhysicsTarget`, `VehicleBody`, `VehicleSweep` | The physics backend's hold on the car's rigid body, how the car is weighed by it, and the other car's sweep of its boxes |
 | `anim/WheelControllerNode` | An animation node of the mod's own: each wheel turned, steered and dropped as the movement has it |
 | `riding/` | Seats (who sits where, who drives, where they get out), the doors, and the driver the player wears |
-| `*Component` | Input, lights, engine sound, tyre smoke and marks, hitting creatures, getting back on its wheels |
+| `*Component` | Input, lights, engine sound, tyre smoke and marks, the nitro's flames, sound and wider view, sparks along walls, hitting creatures, getting back on its wheels |
 | `client/` | The walk up to a door, and the wheel node's look in the editor |
 | `dev/` | The code that made the car's files: the import, the blueprints, the effects, the prefabs. Not in the jar |
 | `test/` | Its GameTests, and the tests with a server and two clients |
-| `tools/vehicle/` | The Blender script that made the model, and the script that made the engine sound |
+| `tools/vehicle/` | The Blender script that made the model, and the scripts that made the sounds |
 
 ### Credits
 
@@ -94,7 +96,7 @@ The car is made from [CarConcept](https://github.com/KhronosGroup/glTF-Sample-As
 by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: rigged, fewer triangles, logos removed, materials
 made plain PBR, door, hood and trunk animations added. The engine sound is synthesised by
-`tools/vehicle/engine_sound.sh`.
+`tools/vehicle/engine_sound.sh`, the nitro's sounds and the body's against a wall by `tools/vehicle/nitro_sounds.py`.
 
 ## The cinderfall fight
 

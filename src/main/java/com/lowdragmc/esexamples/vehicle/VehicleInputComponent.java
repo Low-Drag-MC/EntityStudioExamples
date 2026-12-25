@@ -55,6 +55,10 @@ public class VehicleInputComponent extends PlayerInputComponent {
     @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
     private AssetRef handbrakeAction = AssetRef.of(INPUT + "handbrake.es_input_action.nbt)");
 
+    @Configurable(name = "es_examples_vehicle.vehicle_input.nitro", tips = "es_examples_vehicle.vehicle_input.nitro.tips")
+    @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
+    private AssetRef nitroAction = AssetRef.of(INPUT + "nitro.es_input_action.nbt)");
+
     @Configurable(name = "es_examples_vehicle.vehicle_input.gear_up", tips = "es_examples_vehicle.vehicle_input.gear.tips")
     @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
     private AssetRef gearUpAction = AssetRef.EMPTY;
@@ -81,6 +85,7 @@ public class VehicleInputComponent extends PlayerInputComponent {
     private transient float roll;
     private transient float yaw;
     private transient boolean handbrake;
+    private transient boolean nitro;
     private transient boolean gearUp;
     private transient boolean gearDown;
     private transient boolean parked;
@@ -92,6 +97,7 @@ public class VehicleInputComponent extends PlayerInputComponent {
     private transient float brakeKey;
     private transient float steeringKey;
     private transient boolean handbrakeKey;
+    private transient boolean nitroKey;
     private transient boolean gearUpKey;
     private transient boolean gearDownKey;
 
@@ -108,6 +114,7 @@ public class VehicleInputComponent extends PlayerInputComponent {
         // base component does when a script listens
         out.look(controlYaw(), controlPitch());
         out.set(VehicleIntent.THROTTLE, throttle);
+        out.set(VehicleIntent.NITRO, nitro);
         out.set(VehicleIntent.BRAKE, brake);
         out.set(VehicleIntent.STEERING, steering);
         out.set(VehicleIntent.PITCH, pitch);
@@ -144,6 +151,11 @@ public class VehicleInputComponent extends PlayerInputComponent {
         if (held != handbrakeKey) {
             handbrakeKey = held;
             handbrake = held;
+        }
+        held = level(nitroAction) != 0f;
+        if (held != nitroKey) {
+            nitroKey = held;
+            nitro = held;
         }
         held = level(gearUpAction) != 0f;
         if (held != gearUpKey) {
@@ -202,6 +214,12 @@ public class VehicleInputComponent extends PlayerInputComponent {
     @ScriptCallable(keywords = {"handbrake", "drift"})
     public void setHandbrakeInput(boolean on) {
         handbrake = on;
+    }
+
+    /** Holds the nitro on or off until set again: it burns while the accelerator is down too and some of it is left. */
+    @ScriptCallable(keywords = {"nitro", "boost", "nos"})
+    public void setNitroInput(boolean on) {
+        nitro = on;
     }
 
     /** Nose up or down, −1 to 1, held. */

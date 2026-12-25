@@ -18,6 +18,7 @@ import com.lowdragmc.esexamples.vehicle.sim.VehicleChassisSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleDifferentialSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleEngineSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleInputSettings;
+import com.lowdragmc.esexamples.vehicle.sim.VehicleNitroSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleSimulation;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleState;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleSteeringSettings;
@@ -70,7 +71,8 @@ public class VehicleMovementComponent extends MovementComponent {
             VehicleSteeringSettings.TYPE,
             VehicleInputSettings.TYPE,
             VehicleArcadeSettings.TYPE,
-            VehicleAeroSettings.TYPE);
+            VehicleAeroSettings.TYPE,
+            VehicleNitroSettings.TYPE);
 
     private final transient VehicleRuntime runtime = new VehicleRuntime();
     private final transient WheelStatus status = new WheelStatus();
@@ -245,6 +247,27 @@ public class VehicleMovementComponent extends MovementComponent {
     public boolean isHandbrakeHeld() {
         VehicleMoveBlock block = state.peek(VehicleMoveBlock.TYPE);
         return block != null && block.handbrakeHeld;
+    }
+
+    /** How much nitro is left, 0 to 1. Every machine has it. */
+    @ScriptCallable(pure = true, keywords = {"nitro", "boost", "nos", "charge"})
+    public float getNitroCharge() {
+        VehicleState st = vehicleState();
+        return st == null ? 1f : (float) st.nitroCharge;
+    }
+
+    /** How much of the nitro's push there is now, 0 to 1: nothing while it does not burn. Every machine has it. */
+    @ScriptCallable(pure = true, keywords = {"nitro", "boost", "nos"})
+    public float getNitroBoost() {
+        VehicleState st = vehicleState();
+        return st == null ? 0f : (float) st.nitroBoost;
+    }
+
+    /** Whether the nitro ran dry and will not burn until it is let go and partly full again. */
+    @ScriptCallable(pure = true, keywords = {"nitro", "boost", "nos", "empty", "depleted"})
+    public boolean isNitroSpent() {
+        VehicleState st = vehicleState();
+        return st != null && st.nitroSpent;
     }
 
     /** Whether the car is still and asleep: nothing it does is simulated until something wakes it. */

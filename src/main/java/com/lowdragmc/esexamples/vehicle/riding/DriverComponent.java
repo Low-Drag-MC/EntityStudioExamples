@@ -19,8 +19,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
+import com.lowdragmc.esexamples.vehicle.sim.VehicleNitroSettings;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -54,8 +56,8 @@ import org.joml.Vector3f;
  * level's: the wheel hardly moves against the driver, so a point written after the blueprint has already run this
  * frame is still in the right place, where a level position would be a frame behind a car going fast.
  *
- * <p>The dashboard is the HUD beside it: its labels {@link #SPEED}, {@link #GEAR} and {@link #RPM} written each frame,
- * shown only while driving.
+ * <p>The dashboard is the HUD beside it: its labels {@link #SPEED}, {@link #GEAR} and {@link #RPM} and its bar
+ * {@link #NITRO} written each frame, shown only while driving.
  */
 @ScriptClass(category = "es_examples_vehicle.vehicle")
 public class DriverComponent extends ESComponent {
@@ -74,6 +76,14 @@ public class DriverComponent extends ESComponent {
     public static final String SPEED = "speed";
     public static final String GEAR = "gear";
     public static final String RPM = "rpm";
+    /** What fills the nitro's bar, as wide as there is nitro left; its colour says whether it can burn. */
+    public static final String NITRO = "nitro";
+    /** The whole row it is in, there only for a car that has nitro. */
+    public static final String NITRO_ROW = "nitro_row";
+
+    public static final int NITRO_READY = 0xFF3D8BFF;
+    private static final int NITRO_BURNING = 0xFFC8ECFF;
+    private static final int NITRO_SPENT = 0xFF9A5A2C;
 
     private static final String GET_IN_OR_OUT = "get_in_or_out";
 
@@ -109,6 +119,8 @@ public class DriverComponent extends ESComponent {
     private transient UIElement dashboardSet;
 
     private transient boolean dashboardShown;
+    /** The nitro bar's colour as last set. */
+    private transient int nitroShown = NITRO_READY;
 
     private final transient Matrix4f rigToLevel = new Matrix4f();
     private final transient Vector3f inRig = new Vector3f();
@@ -573,6 +585,9 @@ public class DriverComponent extends ESComponent {
         }
         boolean show = driving != null;
         if (root != dashboardSet || show != dashboardShown) {
+            if (root != dashboardSet) {
+                nitroShown = NITRO_READY;
+            }
             dashboardSet = root;
             dashboardShown = show;
             root.setDisplay(show);
@@ -583,6 +598,24 @@ public class DriverComponent extends ESComponent {
         text(ui, SPEED, String.valueOf(Math.round(Math.abs(driving.getForwardSpeedKmh()))));
         text(ui, GEAR, gearName(driving.getCurrentGear()));
         text(ui, RPM, String.valueOf(Math.round(driving.getEngineRotationSpeed())));
+        nitro(ui, driving);
+    }
+
+    private void nitro(ModularUI ui, VehicleMovementComponent driving) {
+        UIElement row = ui.getElementById(NITRO_ROW);
+        if (row != null) {
+            row.setDisplay(driving.settings().get(VehicleNitroSettings.TYPE).enabled);
+        }
+        UIElement bar = ui.getElementById(NITRO);
+        if (bar == null) {
+            return;
+        }
+        bar.layout(layout -> layout.widthPercent(100f * driving.getNitroCharge()));
+        int colour = driving.isNitroSpent() ? NITRO_SPENT : driving.getNitroBoost() > 0f ? NITRO_BURNING : NITRO_READY;
+        if (colour != nitroShown) {
+            nitroShown = colour;
+            bar.style(style -> style.backgroundTexture(new ColorRectTexture(colour)));
+        }
     }
 
     /** A gear as a gearstick shows it: R for reverse, N for none. */

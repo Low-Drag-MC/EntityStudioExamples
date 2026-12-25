@@ -37,6 +37,7 @@ public final class VehicleIntent implements MoveIntentBlock {
             .f32("roll", ESStateField.NET, b -> b.roll, (b, v) -> b.roll = v)
             .f32("yaw", ESStateField.NET, b -> b.yaw, (b, v) -> b.yaw = v)
             .bool("handbrake", ESStateField.NET, b -> b.handbrake, (b, v) -> b.handbrake = v)
+            .bool("nitro", ESStateField.NET, b -> b.nitro, (b, v) -> b.nitro = v)
             .bool("gearUp", ESStateField.NET, b -> b.gearUp, (b, v) -> b.gearUp = v)
             .bool("gearDown", ESStateField.NET, b -> b.gearDown, (b, v) -> b.gearDown = v)
             .bool("parked", ESStateField.NET, b -> b.parked, (b, v) -> b.parked = v)
@@ -67,6 +68,9 @@ public final class VehicleIntent implements MoveIntentBlock {
     /** The handbrake, held. */
     public static final MoveInputField HANDBRAKE =
             MoveInputField.button(TYPE, "handbrake", b -> b.handbrake, (b, v) -> b.handbrake = v);
+    /** The nitro, held. */
+    public static final MoveInputField NITRO =
+            MoveInputField.button(TYPE, "nitro", b -> b.nitro, (b, v) -> b.nitro = v);
     /** Up a gear, as it goes down. */
     public static final MoveInputField GEAR_UP =
             MoveInputField.button(TYPE, "gear_up", b -> b.gearUp, (b, v) -> b.gearUp = v);
@@ -84,6 +88,7 @@ public final class VehicleIntent implements MoveIntentBlock {
     public float roll;
     public float yaw;
     public boolean handbrake;
+    public boolean nitro;
     public boolean gearUp;
     public boolean gearDown;
     public boolean parked;
@@ -116,6 +121,7 @@ public final class VehicleIntent implements MoveIntentBlock {
         roll = from.roll;
         yaw = from.yaw;
         handbrake = from.handbrake;
+        nitro = from.nitro;
         gearUp = from.gearUp;
         gearDown = from.gearDown;
         parked = from.parked;
@@ -132,6 +138,7 @@ public final class VehicleIntent implements MoveIntentBlock {
                 && Float.compare(roll, b.roll) == 0
                 && Float.compare(yaw, b.yaw) == 0
                 && handbrake == b.handbrake
+                && nitro == b.nitro
                 && gearUp == b.gearUp
                 && gearDown == b.gearDown
                 && parked == b.parked
@@ -147,6 +154,7 @@ public final class VehicleIntent implements MoveIntentBlock {
         roll = 0f;
         yaw = 0f;
         handbrake = false;
+        nitro = false;
         gearUp = false;
         gearDown = false;
         parked = false;

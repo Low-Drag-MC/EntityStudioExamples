@@ -15,6 +15,7 @@ import com.lowdragmc.esexamples.vehicle.sim.VehicleDifferentialSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleEngineSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleInputSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleMassProperties;
+import com.lowdragmc.esexamples.vehicle.sim.VehicleNitroSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleSimulation;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleSteeringSettings;
 import com.lowdragmc.esexamples.vehicle.sim.VehicleTransmissionSettings;
@@ -113,7 +114,7 @@ public final class VehicleRuntime {
     @Nullable
     private VehicleSimulation simulation;
 
-    private final Object[] built = new Object[10];
+    private final Object[] built = new Object[11];
 
     // ---- scratch for the mode, one car's
     final RigidBody body = new RigidBody();
@@ -184,15 +185,16 @@ public final class VehicleRuntime {
         VehicleSteeringSettings steering = orDefault(settings.get(VehicleSteeringSettings.TYPE), Defaults.STEERING);
         VehicleArcadeSettings arcade = orDefault(settings.get(VehicleArcadeSettings.TYPE), Defaults.ARCADE);
         VehicleAeroSettings aero = orDefault(settings.get(VehicleAeroSettings.TYPE), Defaults.AERO);
+        VehicleNitroSettings nitro = orDefault(settings.get(VehicleNitroSettings.TYPE), Defaults.NITRO);
         VehicleInputSettings input = orDefault(settings.get(VehicleInputSettings.TYPE), Defaults.INPUT);
         VehicleWheelsSettings wheels = orDefault(settings.get(VehicleWheelsSettings.TYPE), Defaults.WHEELS);
         Object[] now = {
-            chassis, engine, transmission, differential, steering, arcade, aero, input, wheels, wheels.wheels
+            chassis, engine, transmission, differential, steering, arcade, aero, nitro, input, wheels, wheels.wheels
         };
         if (simulation == null || !sameObjects(now, built)) {
             System.arraycopy(now, 0, built, 0, built.length);
             simulation = new VehicleSimulation(new VehicleConfig(
-                    chassis, engine, transmission, differential, steering, arcade, aero, input, wheels.wheels));
+                    chassis, engine, transmission, differential, steering, arcade, aero, nitro, input, wheels.wheels));
         } else if (refresh) {
             simulation.refresh();
         }
@@ -244,6 +246,7 @@ public final class VehicleRuntime {
         static final VehicleSteeringSettings STEERING = new VehicleSteeringSettings();
         static final VehicleArcadeSettings ARCADE = new VehicleArcadeSettings();
         static final VehicleAeroSettings AERO = new VehicleAeroSettings();
+        static final VehicleNitroSettings NITRO = new VehicleNitroSettings();
         static final VehicleInputSettings INPUT = new VehicleInputSettings();
         static final VehicleWheelsSettings WHEELS = new VehicleWheelsSettings();
     }

@@ -99,7 +99,7 @@ public class VehicleAssetsScenario implements UIScenario {
     };
 
     private static final String BUILT = "vehicle.built";
-    private static final String CAR = "vehicle.car";
+    static final String CAR = "vehicle.car";
     private static final String START = "vehicle.start";
     private static final String ROAD_LIT = "vehicle.road_lit";
     /** How much brighter the road ahead of the driver is with the headlights on, of 255. */

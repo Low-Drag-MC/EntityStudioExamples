@@ -24,7 +24,8 @@ import org.joml.Vector3d;
  * car integrates a quaternion three times a tick, and its spin about three axes has no place in a yaw, pitch and roll.
  *
  * <p>In two parts on the wire. What a watching client draws or asks (the gears, the engine speed, whether the car is
- * airborne or asleep, each wheel's turn, steer, spring and slip) goes to every watcher; everything the next step reads
+ * airborne or asleep, each wheel's turn, steer, spring and slip, and in two bytes the nitro) goes to every watcher;
+ * everything the next step reads
  * goes only where a step is run from it — a correction, the state after each frame to the client driving it, a frame
  * relayed to a client running it too — and to disk, so the many numbers a replay needs do not travel to every watcher
  * every tick. Beside them, the brake and handbrake keys as held go to watchers and are not saved.
@@ -39,9 +40,14 @@ public final class VehicleMoveBlock implements MoveStateBlock {
     public static final ESStateSchema<VehicleMoveBlock> SCHEMA = ESStateSchema.<VehicleMoveBlock>builder()
             .custom("watched", ESStateField.NET | ESStateField.SAVE, VehicleMoveBlock::writeWatched,
                     VehicleMoveBlock::readWatched)
+            // before the nitro in full: where both are read, that one is to stand
+            .custom("nitroWatched", ESStateField.NET, VehicleMoveBlock::writeNitroWatched,
+                    VehicleMoveBlock::readNitroWatched)
             // named anew whenever its layout changes: a save is keyed by name, and one of another layout is then left
             // unread, the car from rest, rather than read wrong
             .custom("sim", ESStateField.SAVE, VehicleMoveBlock::writeSimulation, VehicleMoveBlock::readSimulation)
+            // a field of its own: a car saved before it had any still loads, with it full
+            .custom("nitro", ESStateField.SAVE, VehicleMoveBlock::writeNitro, VehicleMoveBlock::readNitro)
             .bool("brakeHeld", ESStateField.NET, b -> b.brakeHeld, (b, v) -> b.brakeHeld = v)
             .bool("handbrakeHeld", ESStateField.NET, b -> b.handbrakeHeld, (b, v) -> b.handbrakeHeld = v)
             .build();
@@ -298,6 +304,38 @@ public final class VehicleMoveBlock implements MoveStateBlock {
         w.averagingCount = Math.clamp(in.varInt(), 0, w.averaging.length - 1);
         w.hit.blockingHit = in.bool();
         w.hit.distance = in.f64();
+    }
+
+    private static final double NITRO_STEPS = 100;
+
+    private static void writeNitroWatched(VehicleMoveBlock b, ESStateOut out) {
+        out.i8((int) Math.ceil(b.sim.nitroBoost * NITRO_STEPS));
+        int charge = (int) Math.ceil(b.sim.nitroCharge * NITRO_STEPS);
+        // below nothing while it is run dry
+        out.i8(b.sim.nitroSpent ? -1 - charge : charge);
+    }
+
+    private static void readNitroWatched(VehicleMoveBlock b, ESStateIn in) {
+        b.sim.nitroBoost = share(in.i8() / NITRO_STEPS, 0);
+        int charge = in.i8();
+        b.sim.nitroSpent = charge < 0;
+        b.sim.nitroCharge = share((charge < 0 ? -1 - charge : charge) / NITRO_STEPS, 1);
+    }
+
+    private static void writeNitro(VehicleMoveBlock b, ESStateOut out) {
+        out.f64(b.sim.nitroCharge);
+        out.f64(b.sim.nitroBoost);
+        out.bool(b.sim.nitroSpent);
+    }
+
+    private static void readNitro(VehicleMoveBlock b, ESStateIn in) {
+        b.sim.nitroCharge = share(in.f64(), 1);
+        b.sim.nitroBoost = share(in.f64(), 0);
+        b.sim.nitroSpent = in.bool();
+    }
+
+    private static double share(double read, double otherwise) {
+        return Double.isFinite(read) ? Math.clamp(read, 0.0, 1.0) : otherwise;
     }
 
     /** A count read off the wire or a save, no more than the bytes left could hold. */

@@ -256,6 +256,7 @@ public final class VehicleSimulation {
         st.yawInput = in.yawRate.interp(dt, st.yawInput, clamp(raw.yaw, -1, 1));
         st.handbrakeInput = in.handbrakeRate.interp(dt, st.handbrakeInput, raw.handbrake ? 1 : 0);
 
+        NitroSim.update(config.nitro, st, raw, forwardSpeed, dt);
         processSleeping(st, body, gravity, brakePressed);
 
         out.throttle = in.throttleRate.apply(st.throttleInput);
@@ -420,6 +421,10 @@ public final class VehicleSimulation {
 
         // UpdateSimulation, base vehicle
         applyAerodynamics(st, in, body, forward, worldUp, dt, sink);
+        double nitro = NitroSim.thrust(config.nitro, st, massProperties.mass);
+        if (nitro > 0) {
+            sink.addForce(new Vector3d(forward).mul(nitro));
+        }
 
         // UpdateSimulation, wheeled
         if (mechanicalSim) {

@@ -2,8 +2,8 @@ package com.lowdragmc.esexamples.vehicle.sim;
 
 /**
  * Everything about a car that carries from one step to the next, apart from its rigid body: the engine, the gearbox,
- * the smoothed inputs, sleep, and each wheel. Copyable for snapshots, comparable for deciding whether a prediction
- * went wrong, and resettable.
+ * the smoothed inputs, the nitro, sleep, and each wheel. Copyable for snapshots, comparable for deciding whether a
+ * prediction went wrong, and resettable.
  *
  * @implNote The state of Unreal's {@code FSimpleEngineSim} (EngineSystem.cpp:13-27), {@code FSimpleTransmissionSim}
  *     (TransmissionSystem.cpp:11-19), the game-thread input values and {@code TargetGear} of
@@ -42,6 +42,14 @@ public final class VehicleState {
     public double rollInput;
     public double yawInput;
     public double prevSteeringInput;
+
+    // nitro
+    /** What is left of it, 0..1. */
+    public double nitroCharge = 1;
+    /** How much of its push there is, 0..1: up quickly as it lights, down as it goes out. */
+    public double nitroBoost;
+    /** Run dry, and not yet let go and partly full again. */
+    public boolean nitroSpent;
 
     // sleep
     /** While true {@link VehicleSimulation#step} does nothing and the caller keeps the body still. */
@@ -85,6 +93,9 @@ public final class VehicleState {
         rollInput = 0;
         yawInput = 0;
         prevSteeringInput = 0;
+        nitroCharge = 1;
+        nitroBoost = 0;
+        nitroSpent = false;
         sleeping = false;
         sleepCounter = 0;
         inAir = true;
@@ -127,6 +138,9 @@ public final class VehicleState {
         rollInput = o.rollInput;
         yawInput = o.yawInput;
         prevSteeringInput = o.prevSteeringInput;
+        nitroCharge = o.nitroCharge;
+        nitroBoost = o.nitroBoost;
+        nitroSpent = o.nitroSpent;
         sleeping = o.sleeping;
         sleepCounter = o.sleepCounter;
         inAir = o.inAir;
@@ -158,7 +172,8 @@ public final class VehicleState {
      */
     public boolean matches(VehicleState o, double tolerance) {
         if (wheels.length != o.wheels.length || currentGear != o.currentGear || targetGear != o.targetGear
-                || requestedGear != o.requestedGear || sleeping != o.sleeping || sleepCounter != o.sleepCounter) {
+                || requestedGear != o.requestedGear || nitroSpent != o.nitroSpent || sleeping != o.sleeping
+                || sleepCounter != o.sleepCounter) {
             return false;
         }
         if (!WheelState.near(engineOmega, o.engineOmega, tolerance)
@@ -171,7 +186,9 @@ public final class VehicleState {
                 || !WheelState.near(pitchInput, o.pitchInput, tolerance)
                 || !WheelState.near(rollInput, o.rollInput, tolerance)
                 || !WheelState.near(yawInput, o.yawInput, tolerance)
-                || !WheelState.near(prevSteeringInput, o.prevSteeringInput, tolerance)) {
+                || !WheelState.near(prevSteeringInput, o.prevSteeringInput, tolerance)
+                || !WheelState.near(nitroCharge, o.nitroCharge, tolerance)
+                || !WheelState.near(nitroBoost, o.nitroBoost, tolerance)) {
             return false;
         }
         for (int i = 0; i < wheels.length; i++) {

@@ -37,6 +37,10 @@ public final class VehicleTypes {
     public static ESComponentType engineSound;
     public static ESComponentType vehicleImpact;
     public static ESComponentType tyreEffects;
+    public static ESComponentType nitroJet;
+    public static ESComponentType nitroSound;
+    public static ESComponentType rideView;
+    public static ESComponentType bodySparks;
     public static ESComponentType driver;
 
     private VehicleTypes() {}
@@ -69,12 +73,17 @@ public final class VehicleTypes {
         Objects.requireNonNull(SeatDoorNotify.TYPE);
         flipReset = component(FlipResetComponent.TYPE, FlipResetComponent::new);
         vehicleImpact = component(VehicleImpactComponent.TYPE, VehicleImpactComponent::new);
-        // a frame's work is skipped for a body nobody draws, and these four must go on without being seen: a car's
-        // beams light the road in front of a car behind the camera, an engine is heard from behind, a mark laid in a
-        // slide must end with the slide, and the local player is not drawn in first person while their dashboard is
+        // a frame's work is skipped for a body nobody draws, and these must go on without being seen: a car's beams
+        // light the road in front of a car behind the camera, an engine and the nitro are heard from behind, a mark
+        // laid in a slide must end with the slide and a flame with the nitro, the view is a rider's own, and the local
+        // player is not drawn in first person while their dashboard is
         vehicleLights = component(VehicleLightsComponent.TYPE, VehicleLightsComponent::new, FrameVisibility.ALWAYS);
         engineSound = component(EngineSoundComponent.TYPE, EngineSoundComponent::new, FrameVisibility.ALWAYS);
         tyreEffects = component(TyreEffectsComponent.TYPE, TyreEffectsComponent::new, FrameVisibility.ALWAYS);
+        nitroJet = component(NitroJetComponent.TYPE, NitroJetComponent::new, FrameVisibility.ALWAYS);
+        nitroSound = component(NitroSoundComponent.TYPE, NitroSoundComponent::new, FrameVisibility.ALWAYS);
+        rideView = component(RideViewComponent.TYPE, RideViewComponent::new, FrameVisibility.ALWAYS);
+        bodySparks = component(BodySparksComponent.TYPE, BodySparksComponent::new);
         driver = component(DriverComponent.TYPE, DriverComponent::new, FrameVisibility.ALWAYS);
     }
 

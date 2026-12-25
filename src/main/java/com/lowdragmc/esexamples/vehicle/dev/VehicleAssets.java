@@ -83,8 +83,12 @@ import com.lowdragmc.esexamples.vehicle.riding.SeatComponent;
 import com.lowdragmc.esexamples.vehicle.riding.SeatEntryComponent;
 import com.lowdragmc.esexamples.vehicle.riding.SeatMontageComponent;
 import com.lowdragmc.esexamples.vehicle.riding.SeatTransitionComponent;
+import com.lowdragmc.esexamples.vehicle.BodySparksComponent;
 import com.lowdragmc.esexamples.vehicle.EngineSoundComponent;
 import com.lowdragmc.esexamples.vehicle.FlipResetComponent;
+import com.lowdragmc.esexamples.vehicle.NitroJetComponent;
+import com.lowdragmc.esexamples.vehicle.NitroSoundComponent;
+import com.lowdragmc.esexamples.vehicle.RideViewComponent;
 import com.lowdragmc.esexamples.vehicle.TyreEffectsComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleImpactComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleInputComponent;
@@ -119,6 +123,7 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
@@ -240,6 +245,7 @@ public final class VehicleAssets {
         String controls = writeControls();
         String prompt = DriverAssets.writePrompt();
         VehicleFx.build();
+        NitroFx.build();
 
         writePrefab(CAR, car(source, blueprint, controls, montages, prompt, false));
         writePrefab(PHYSICS_CAR, car(source, blueprint, controls, montages, prompt, true));
@@ -437,9 +443,9 @@ public final class VehicleAssets {
     // ---- the keys
 
     /**
-     * The vanilla movement keys drive, jump is the handbrake, H the headlights, R puts the car back on its wheels;
-     * above the driver's own keys. H and R are keys vanilla leaves free: a key vanilla uses does both (L would open the
-     * advancements as well).
+     * The vanilla movement keys drive, jump is the handbrake and sprint the nitro, H the headlights, R puts the car back
+     * on its wheels; above the driver's own keys. H and R are keys vanilla leaves free: a key vanilla uses does both (L
+     * would open the advancements as well).
      */
     static String writeControls() {
         String throttle = writeAction("throttle", new InputActionDef().valueType(InputValueType.AXIS1));
@@ -449,6 +455,7 @@ public final class VehicleAssets {
                 "steering",
                 new InputActionDef().valueType(InputValueType.AXIS1).accumulation(ActionAccumulation.CUMULATIVE));
         String handbrake = writeAction("handbrake", new InputActionDef().valueType(InputValueType.BOOL));
+        String nitro = writeAction("nitro", new InputActionDef().valueType(InputValueType.BOOL));
         String headlights = writeAction("headlights", new InputActionDef().valueType(InputValueType.BOOL));
         String reset = writeAction("reset", new InputActionDef().valueType(InputValueType.BOOL));
 
@@ -463,6 +470,7 @@ public final class VehicleAssets {
         context.bind(new InputBinding(KeySpec.vanilla("key.jump"), new InputMappingDef(handbrake)));
         context.bind(new InputBinding(KeySpec.raw("key.keyboard.h"), new InputMappingDef(headlights)));
         context.bind(new InputBinding(KeySpec.raw("key.keyboard.r"), new InputMappingDef(reset)));
+        context.bind(new InputBinding(KeySpec.vanilla("key.sprint"), new InputMappingDef(nitro)));
         return write(INPUT + "vehicle_controls.es_input_context.nbt", "es_input_context",
                 InputCodecs.writeContext(context));
     }
@@ -530,6 +538,9 @@ public final class VehicleAssets {
         bumper(root);
         flipReset(root);
         tyreEffects(root, mover.settings().get(VehicleWheelsSettings.TYPE).wheels);
+        nitro(root);
+        bodySparks(root);
+        root.addComponent(new RideViewComponent());
         // after the mover: a body that follows the car goes where this tick's move put it
         body(root);
         return root;
@@ -600,6 +611,95 @@ public final class VehicleAssets {
         player.setLoop(always);
         object.addComponent(player);
         return object;
+    }
+
+    /** Where the exhausts end, on the real car: out from its middle, up, and back. */
+    private static final Vector3f EXHAUST = new Vector3f(0.743f, 0.234f, 1.863f);
+
+    /** The outer ends of the tail lamps, on the real car. */
+    private static final Vector3f TAIL_LAMP = new Vector3f(0.86f, 0.62f, 1.87f);
+
+    /**
+     * What burns out of the two exhausts with the nitro, each its own object: the flame, the burst as it lights, its
+     * light on the road, and a line of light off the tail lamp over it. And what it sounds like, between them.
+     */
+    static void nitro(ESObject root) {
+        ESObject nitro = new ESObject("nitro");
+        for (int side : new int[] {-1, 1}) {
+            ESObject exhaust = new ESObject(side < 0 ? "exhaust_left" : "exhaust_right");
+            exhaust.transform().localPosition(onEitherSide(EXHAUST, side));
+            ESObject flame = effectPlayer("flame", NitroFx.FLAME, false);
+            ESObject burst = effectPlayer("burst", NitroFx.BURST, false);
+            ESObject trail = effectPlayer("tail_lamp_trail", NitroFx.TRAIL, false);
+            // the exhaust's own children, so where the lamp is from there
+            trail.transform().localPosition(onEitherSide(TAIL_LAMP, side).sub(onEitherSide(EXHAUST, side)));
+            ESObject light = new ESObject("light");
+            light.transform().localPosition(new Vector3f(0f, 0.3f, 1.5f));
+            LightComponent glow = new LightComponent();
+            glow.type = LightComponent.Type.POINT;
+            glow.color = 0xFFA9BEFF;
+            glow.range = 8f;
+            // the car's own shadow is all there would be, for the price of a cube of shadow maps
+            glow.castShadows = false;
+            glow.setEnabled(false);
+            light.addComponent(glow);
+            for (ESObject part : List.of(flame, burst, trail, light)) {
+                exhaust.addChild(part);
+            }
+            NitroJetComponent jet = new NitroJetComponent();
+            jet.setFlame(flame);
+            jet.setBurst(burst);
+            jet.setTrail(trail);
+            jet.setLight(light);
+            exhaust.addComponent(jet);
+            nitro.addChild(exhaust);
+        }
+        ESObject sound = new ESObject("sound");
+        sound.transform().localPosition(new Vector3f(0f, EXHAUST.y, EXHAUST.z).mul(MODEL_SCALE));
+        sound.addComponent(sound(VehicleSounds.NITRO_BURN.get(), true));
+        ESObject lights = new ESObject("lights");
+        lights.addComponent(sound(VehicleSounds.NITRO_LIGHT.get(), false));
+        ESObject goesOut = new ESObject("goes_out");
+        goesOut.addComponent(sound(VehicleSounds.NITRO_OUT.get(), false));
+        sound.addChild(lights);
+        sound.addChild(goesOut);
+        NitroSoundComponent burning = new NitroSoundComponent();
+        burning.setLights(lights);
+        burning.setGoesOut(goesOut);
+        sound.addComponent(burning);
+        nitro.addChild(sound);
+        root.addChild(nitro);
+    }
+
+    private static Vector3f onEitherSide(Vector3f place, int side) {
+        return new Vector3f(side * place.x, place.y, place.z).mul(MODEL_SCALE);
+    }
+
+    /** A sound its object plays when told to. */
+    private static AudioComponent sound(SoundEvent event, boolean loops) {
+        AudioComponent audio = new AudioComponent();
+        audio.sound = event.getLocation().toString();
+        audio.looping = loops;
+        audio.autoPlay = false;
+        return audio;
+    }
+
+    /** Sparks and noise of the body against a wall: two objects the component moves to where they touch. */
+    static void bodySparks(ESObject root) {
+        ESObject sparks = new ESObject("body_sparks");
+        ESObject scrape = effectPlayer("scrape", NitroFx.SCRAPE, false);
+        scrape.addComponent(sound(VehicleSounds.SCRAPE.get(), true));
+        ESObject crash = effectPlayer("crash", NitroFx.IMPACT, false);
+        // what flies off stays where the car hit
+        crash.getComponent(PhotonFxPlayerComponent.class).setAttached(false);
+        crash.addComponent(sound(VehicleSounds.CRASH.get(), false));
+        sparks.addChild(scrape);
+        sparks.addChild(crash);
+        BodySparksComponent component = new BodySparksComponent();
+        component.setScrape(scrape);
+        component.setCrash(crash);
+        sparks.addComponent(component);
+        root.addChild(sparks);
     }
 
     /**
@@ -775,7 +875,7 @@ public final class VehicleAssets {
         ESObject engine = new ESObject("engine");
         engine.transform().localPosition(new Vector3f(0f, 0.6f, 1.3f).mul(MODEL_SCALE));
         AudioComponent audio = new AudioComponent();
-        audio.sound = VehicleSounds.ENGINE_ID;
+        audio.sound = VehicleSounds.ENGINE.get().getLocation().toString();
         audio.looping = true;
         audio.autoPlay = true;
         engine.addComponent(audio);

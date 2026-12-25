@@ -19,6 +19,8 @@ public final class RawInputs {
     public double roll;
     public double yaw;
     public boolean handbrake;
+    /** The nitro, held. */
+    public boolean nitro;
     /** Held: one gear up per physics step while true. */
     public boolean gearUp;
     /** Held: one gear down per physics step while true. */
@@ -34,6 +36,7 @@ public final class RawInputs {
         roll = 0;
         yaw = 0;
         handbrake = false;
+        nitro = false;
         gearUp = false;
         gearDown = false;
         parked = false;
@@ -47,6 +50,7 @@ public final class RawInputs {
         roll = o.roll;
         yaw = o.yaw;
         handbrake = o.handbrake;
+        nitro = o.nitro;
         gearUp = o.gearUp;
         gearDown = o.gearDown;
         parked = o.parked;

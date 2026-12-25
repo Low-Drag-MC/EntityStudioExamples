@@ -20,6 +20,7 @@ import com.lowdragmc.esexamples.vehicle.riding.SeatEntryComponent;
 import com.lowdragmc.esexamples.vehicle.riding.SeatLibrary;
 import com.lowdragmc.esexamples.vehicle.riding.SeatWayAbility;
 import com.lowdragmc.esexamples.vehicle.riding.Seats;
+import com.lowdragmc.esexamples.vehicle.NitroJetComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleInputComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleLightsComponent;
 import com.lowdragmc.esexamples.vehicle.VehicleMovementComponent;
@@ -52,8 +53,8 @@ import org.joml.Vector3f;
  * <p>What it holds the car to: the driver's client predicts it and the server never corrects a drive (getting in may
  * cost one, a known gap: the new driver starts from the state a watcher had); the watcher sees the car where the server
  * has it with the driver in it, and does not predict it; on the physics, a player standing on its roof is carried where
- * it stood; a passenger is carried and steers nothing; out again, nobody steers it. The driver's dashboard reads the
- * car it predicts.
+ * it stood; a passenger is carried and steers nothing, and sees the nitro the driver burns; out again, nobody steers
+ * it. The driver's dashboard reads the car it predicts.
  *
  * <p>Nothing here names a client class: a scenario class is loaded by the dedicated server too ({@link CarMpClient}).
  * Nor the builders of the car's files, which are editor code; the prefabs are named by their ids.
@@ -78,6 +79,7 @@ public abstract class SportsCarMpScenario implements MPScenario {
     static final KeySpec RIGHT = KeySpec.vanilla("key.right");
     static final KeySpec HANDBRAKE = KeySpec.vanilla("key.jump");
     static final KeySpec BACK = KeySpec.vanilla("key.back");
+    static final KeySpec NITRO = KeySpec.vanilla("key.sprint");
 
     private static final String CAR = "car.id";
     private static final String CORRECTIONS = "car.corrections";
@@ -335,6 +337,31 @@ public abstract class SportsCarMpScenario implements MPScenario {
                         "the car here where the server has it",
                         ctx -> distance(ctx.get(SERVER_CAR), at(carHere(ctx))) < 0.1)
                 .check("and the passenger in it", ctx -> CarMpClient.self(ctx).getVehicle() == carHere(ctx)));
+
+        // the car is not predicted for the passenger: its flames there are what the server tells of the boost
+        s.client(DRIVER, "burn the nitro", b -> b.step(
+                        "note the car's corrections", ctx -> ctx.put(CORRECTIONS, carMover(ctx).correctionsApplied()))
+                .step("hold W and the nitro's key", ctx -> CarMpClient.hold(FORWARD, NITRO))
+                .timeoutMs(4_000)
+                .waitUntil("both exhausts burning here", ctx -> flames(carHere(ctx)) > 0.9f));
+        s.client(OTHER, "the passenger sees it burn", b -> b.timeoutMs(2_000)
+                .waitUntil("both exhausts burning here too", ctx -> flames(carHere(ctx)) > 0.9f)
+                .check("the bottle going down here", ctx -> {
+                    float left = ((VehicleMovementComponent) carMover(ctx)).getNitroCharge();
+                    ctx.log("the bottle " + left);
+                    return left < 0.95f;
+                }));
+        s.client(DRIVER, "let it go and stop", b -> b.step("pull the handbrake", ctx -> CarMpClient.hold(HANDBRAKE))
+                .timeoutMs(10_000)
+                .waitUntil("stopped", SportsCarMpScenario::stopped)
+                .step("let go", ctx -> CarMpClient.release())
+                .check("the server never corrected it", ctx -> {
+                    int cost = corrections(ctx);
+                    ctx.log("the nitro cost " + cost + " correction(s)");
+                    return cost == 0;
+                }));
+        s.client(OTHER, "and sees it out", b -> b.timeoutMs(3_000)
+                .waitUntil("no flame here", ctx -> flames(carHere(ctx)) == 0f));
 
         // ---- out again
 
@@ -683,6 +710,18 @@ public abstract class SportsCarMpScenario implements MPScenario {
     private static boolean brakeLightsLit(@Nullable Entity car) {
         VehicleLightsComponent lights = car == null ? null : ESEntityRuntime.find(car, VehicleLightsComponent.class);
         return lights != null && lights.areBrakeLightsLit();
+    }
+
+    /** How high the lower of the car's two nitro flames burns here, 0 to 1. */
+    private static float flames(@Nullable Entity car) {
+        List<NitroJetComponent> jets = car == null
+                ? List.of()
+                : ESEntityRuntime.findAll(car, NitroJetComponent.class, new ArrayList<>());
+        float lowest = jets.size() == 2 ? 1f : 0f;
+        for (NitroJetComponent jet : jets) {
+            lowest = Math.min(lowest, jet.getFlameLevel());
+        }
+        return lowest;
     }
 
     @Nullable

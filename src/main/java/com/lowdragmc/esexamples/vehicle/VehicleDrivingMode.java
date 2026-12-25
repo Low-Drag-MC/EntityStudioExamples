@@ -151,6 +151,10 @@ public class VehicleDrivingMode implements MovementMode {
         if (rt == null || !rt.bound() || !MovementUtils.isWorldUp(env.up) || input.dt <= 1e-6f) {
             // a copy that cannot see the world, or a world turned on its side, which the car does not drive in
             state.velocity.zero();
+            if (!MovementUtils.isWorldUp(env.up)) {
+                // nothing burns there either, where nothing would put it out
+                state.block(VehicleMoveBlock.TYPE).sim.nitroBoost = 0;
+            }
             return;
         }
         try {
@@ -322,6 +326,7 @@ public class VehicleDrivingMode implements MovementMode {
         raw.roll = intent.roll;
         raw.yaw = intent.yaw;
         raw.handbrake = intent.handbrake;
+        raw.nitro = intent.nitro;
         raw.gearUp = intent.gearUp && !block.gearUpHeld;
         raw.gearDown = intent.gearDown && !block.gearDownHeld;
         block.gearUpHeld = intent.gearUp;

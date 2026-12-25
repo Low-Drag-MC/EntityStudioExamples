@@ -149,7 +149,7 @@ final class VehicleFx {
     }
 
     /** The same id every time it is made, so a file made again with nothing changed is the same file. */
-    private static void fixId(IFXObject object, ResourceLocation fx) {
+    static void fixId(IFXObject object, ResourceLocation fx) {
         object.transform()._setInternalID(UUID.nameUUIDFromBytes(
                 (fx + "/" + object.getName()).getBytes(StandardCharsets.UTF_8)));
     }
@@ -167,7 +167,7 @@ final class VehicleFx {
         return AssetFolders.fileAt(id.getNamespace() + "/fx/" + id.getPath() + FX.SUFFIX);
     }
 
-    private static void write(ResourceLocation id, IFXObject... objects) {
+    static void write(ResourceLocation id, IFXObject... objects) {
         CompoundTag tag = serialize(objects);
         File file = fileOf(id);
         try {

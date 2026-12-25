@@ -153,6 +153,7 @@ class SavedCarStateTest {
         add(plan, 29, r -> {
             r.throttle = 1;
             r.steering = 1;
+            r.nitro = true;
         });
         add(plan, 1, r -> {
             r.brake = 1;
@@ -204,6 +205,8 @@ class SavedCarStateTest {
     private static VehicleState nonsense(VehicleState full) {
         double x = Double.NaN;
         VehicleState s = new VehicleState(full.wheels.length);
+        s.nitroCharge = s.nitroBoost = x;
+        s.nitroSpent = !full.nitroSpent;
         s.engineOmega = s.engineRPM = s.engineThrottle = s.engineTargetSpeed = x;
         s.engineFreeRunning = !full.engineFreeRunning;
         s.currentGear = s.targetGear = s.requestedGear = 37;

@@ -9,7 +9,10 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
-/** The client's half of the car's setup: how its components look in the editor, and the walk up to a car's door. */
+/**
+ * The client's half of the car's setup: how its components look in the editor, the walk up to a car's door, and the view
+ * from one.
+ */
 public final class VehicleClient {
 
     private VehicleClient() {}
@@ -20,5 +23,6 @@ public final class VehicleClient {
             ComponentIcons.register(VehicleTypes.seat, new ItemStackTexture(Items.SADDLE));
         }));
         NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, WalkUpInput::onMovementInput);
+        RideView.register();
     }
 }

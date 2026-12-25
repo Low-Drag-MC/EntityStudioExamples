@@ -379,7 +379,7 @@ public final class DriverAssets {
         return UITemplate.of(root);
     }
 
-    // ---- the dashboard: speed, gear and engine speed, in the corner
+    // ---- the dashboard: speed, gear, engine speed and nitro, in the corner
 
     static UITemplate dashboard() {
         UIElement root = new UIElement();
@@ -405,10 +405,33 @@ public final class DriverAssets {
                 reading(DriverComponent.GEAR, "N", 0xFFFFD060, 1f, 1),
                 reading(DriverComponent.RPM, "0", 0xFFFFFFFF, 1f, 4),
                 unit("rpm")));
+        UIElement nitro = row(nitroBar(), unit("N2O"));
+        nitro.setId(DriverComponent.NITRO_ROW);
+        nitro.layout(layout -> layout.alignItems(AlignItems.CENTER));
+        panel.addChild(nitro);
         root.addChild(panel);
         UITemplate template = UITemplate.of(root);
         template.setHud(true);
         return template;
+    }
+
+    /** How much nitro is left: a groove as wide as the panel has room for, filled from the left. */
+    private static UIElement nitroBar() {
+        UIElement groove = new UIElement();
+        groove.layout(layout -> {
+            layout.flexGrow(1);
+            layout.height(4);
+        });
+        groove.style(style -> style.backgroundTexture(new ColorRectTexture(0xFF20242C)));
+        UIElement fill = new UIElement();
+        fill.setId(DriverComponent.NITRO);
+        fill.layout(layout -> {
+            layout.widthPercent(100);
+            layout.heightPercent(100);
+        });
+        fill.style(style -> style.backgroundTexture(new ColorRectTexture(DriverComponent.NITRO_READY)));
+        groove.addChild(fill);
+        return groove;
     }
 
     private static UIElement row(UIElement... children) {

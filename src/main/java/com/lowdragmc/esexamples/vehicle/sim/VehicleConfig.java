@@ -17,6 +17,7 @@ public final class VehicleConfig {
     public final VehicleSteeringSettings steering;
     public final VehicleArcadeSettings arcade;
     public final VehicleAeroSettings aero;
+    public final VehicleNitroSettings nitro;
     public final VehicleInputSettings input;
     public final List<WheelSetup> wheels;
 
@@ -24,13 +25,13 @@ public final class VehicleConfig {
     public VehicleConfig() {
         this(new VehicleChassisSettings(), new VehicleEngineSettings(), new VehicleTransmissionSettings(),
                 new VehicleDifferentialSettings(), new VehicleSteeringSettings(), new VehicleArcadeSettings(),
-                new VehicleAeroSettings(), new VehicleInputSettings(), new ArrayList<>());
+                new VehicleAeroSettings(), new VehicleNitroSettings(), new VehicleInputSettings(), new ArrayList<>());
     }
 
     public VehicleConfig(VehicleChassisSettings chassis, VehicleEngineSettings engine,
             VehicleTransmissionSettings transmission, VehicleDifferentialSettings differential,
             VehicleSteeringSettings steering, VehicleArcadeSettings arcade, VehicleAeroSettings aero,
-            VehicleInputSettings input, List<WheelSetup> wheels) {
+            VehicleNitroSettings nitro, VehicleInputSettings input, List<WheelSetup> wheels) {
         this.chassis = chassis;
         this.engine = engine;
         this.transmission = transmission;
@@ -38,6 +39,7 @@ public final class VehicleConfig {
         this.steering = steering;
         this.arcade = arcade;
         this.aero = aero;
+        this.nitro = nitro;
         this.input = input;
         this.wheels = wheels;
     }
