@@ -1154,7 +1154,7 @@ final class CommandScreen extends ModularUIScreen {
             .hint_paper { height: 12; padding-horizontal: 7; justify-content: center; background: sdf(#90101a34, 6); }
             .hint { font-size: 7; height: 9; adaptive-width: true; }
 
-            .band { position: absolute; background: rect(#30f0c66c, 1, #fff0c66c); }
+            .band { position: absolute; background: sdf(#30f0c66c, 0, 1, #fff0c66c); }
             .pointer { position: absolute; width: 16; height: 16; }
 
             .shade { position: absolute; width: 100%; height: 100%; align-items: center; justify-content: center; background: rect(#70050a18); }
