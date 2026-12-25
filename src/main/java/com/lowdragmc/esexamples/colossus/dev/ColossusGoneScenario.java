@@ -51,6 +51,8 @@ public class ColossusGoneScenario implements UIScenario {
             sc.player().getInventory().setItem(MEANWHILE, ItemStack.EMPTY);
             sc.player().setHealth(sc.player().getMaxHealth());
         });
+        // out of the arena of a scenario before this one, which has them turn back to the slot they had
+        s.waitUntil("no kit on yet", ctx -> ColossusStagehand.mover() == null);
         s.step("the lantern in hand", ctx -> ctx.requirePlayer().getInventory().selected = BEFORE);
         s.waitUntilServer("the server knows", sc -> sc.player().getInventory().selected == BEFORE);
         ColossusStagehand.open(s, new Vector3f(0f, 0f, 38f), 0f);
