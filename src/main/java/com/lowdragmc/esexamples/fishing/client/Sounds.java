@@ -47,6 +47,9 @@ final class Sounds {
     /** From so much of the storm on the pier is wet. */
     private static final float WET = 0.12f;
 
+    private static final List<SoundSource> HEARD =
+            List.of(SoundSource.RECORDS, SoundSource.AMBIENT, SoundSource.HOSTILE, SoundSource.NEUTRAL);
+
     /** One that is there all the time, louder or not. */
     private static final class Track extends AbstractTickableSoundInstance {
 
@@ -126,6 +129,7 @@ final class Sounds {
     private Track morning;
     private int rests = 60;
     private int ticks;
+    private int volumes;
 
     /** How far each of the crew went since their last step. */
     private final float[] went = new float[Voyage.FISHERS];
@@ -146,7 +150,22 @@ final class Sounds {
         return track;
     }
 
+    /** How many of the options' volumes that are heard here are not at nothing. */
+    private static int volumes() {
+        int on = 0;
+        for (SoundSource source : HEARD) {
+            on += Minecraft.getInstance().options.getSoundSourceVolume(source) > 0f ? 1 : 0;
+        }
+        return on;
+    }
+
     void tick() {
+        int now = volumes();
+        if (now > volumes) {
+            // what was at nothing Minecraft has dropped, and still says that it is played
+            end();
+        }
+        volumes = now;
         float hears = view.hears();
         if (hears <= 0f) {
             end();
@@ -179,7 +198,7 @@ final class Sounds {
         music(hears >= 1f && !view.chart().crew().isEmpty());
     }
 
-    /** What the game has stopped by itself, as the sounds were loaded again or a slider was moved, is begun again. */
+    /** What the game has stopped by itself, as the sounds were loaded again, or had no place for, is begun again. */
     private void anew() {
         if (lap.isOver() || waves.isOver()) {
             Minecraft.getInstance().getSoundManager().stop(lap);

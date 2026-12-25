@@ -80,7 +80,7 @@ public final class Stage implements ChessTableComponent.View {
         marks = new Marks(level, place);
         hand = new Hand(this);
         performance = new Performance(this);
-        ambience = Ambience.start(place.origin());
+        ambience = new Ambience(place.origin());
         setUp(table.game());
         round = table.round();
         playing = table.isPlaying();
@@ -373,6 +373,7 @@ public final class Stage implements ChessTableComponent.View {
 
     @Override
     public void tick() {
+        ambience.tick();
         Place now = Place.of(board);
         // while it is on its way there is no place to put the pieces up anew
         leftBehind = !now.isLike(place) && now.isLike(rested);

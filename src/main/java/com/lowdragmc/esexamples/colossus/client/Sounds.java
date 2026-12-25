@@ -10,6 +10,7 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -25,6 +26,10 @@ final class Sounds {
     private static final float MUSIC = 0.72f;
     /** Ticks after the last seal until it is quiet enough for the music it rests to. */
     private static final int REST_AFTER = 150;
+
+    /** Ticks between two looks whether all of it is played. */
+    private static final int LOOKS = 20;
+    private static final List<SoundSource> HEARD = List.of(SoundSource.RECORDS, SoundSource.AMBIENT, SoundSource.HOSTILE);
 
     /** One that is always there, louder or not. */
     private static final class Track extends AbstractTickableSoundInstance {
@@ -89,6 +94,8 @@ final class Sounds {
     @Nullable
     private Track rests;
     private int won;
+    private int ticks;
+    private int volumes;
 
     Sounds(ArenaComponent arena) {
         this.arena = arena;
@@ -101,12 +108,34 @@ final class Sounds {
         return track;
     }
 
+    /** What Minecraft has stopped, as with new sounds or another device, or had no place for, is begun again. */
+    private static void anew(List<Track> all) {
+        SoundManager sounds = Minecraft.getInstance().getSoundManager();
+        List<Track> missing = all.stream().filter(track -> !sounds.isActive(track)).toList();
+        missing.forEach(sounds::play);
+    }
+
+    /** How many of the options' volumes that are heard here are not at nothing. */
+    private static int volumes() {
+        int on = 0;
+        for (SoundSource source : HEARD) {
+            on += Minecraft.getInstance().options.getSoundSourceVolume(source) > 0f ? 1 : 0;
+        }
+        return on;
+    }
+
     /** @param mine this player's mover, null while they are not in the arena */
     void tick(@Nullable ClimberMovement mine) {
         if (mine == null) {
             end();
             return;
         }
+        int now = volumes();
+        if (now > volumes) {
+            // what was at nothing Minecraft has dropped, and still says that it is played
+            end();
+        }
+        volumes = now;
         if (all.isEmpty()) {
             still = track("music_still", SoundSource.RECORDS);
             awake = track("music_awake", SoundSource.RECORDS);
@@ -120,6 +149,8 @@ final class Sounds {
             }
             // all in one go, or they are never together again
             all.forEach(Minecraft.getInstance().getSoundManager()::play);
+        } else if (++ticks % LOOKS == 0) {
+            anew(all);
         }
         Climb c = mine.climb();
         String clip = arena.timeline().at(arena.clock()).clip();

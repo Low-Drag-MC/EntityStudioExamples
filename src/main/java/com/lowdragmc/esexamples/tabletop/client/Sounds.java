@@ -6,6 +6,7 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
@@ -23,6 +24,10 @@ final class Sounds {
     private static final int RESTS = 180;
     /** Ticks between two whistles of the train, about. */
     private static final int WHISTLES = 20 * 47;
+
+    /** Ticks between two looks whether all of it is played. */
+    private static final int LOOKS = 20;
+    private static final List<SoundSource> HEARD = List.of(SoundSource.RECORDS, SoundSource.AMBIENT, SoundSource.NEUTRAL);
 
     /** One that is always there, louder or not. */
     private static final class Track extends AbstractTickableSoundInstance {
@@ -88,6 +93,8 @@ final class Sounds {
     private boolean atWar;
     private int rests;
     private int whistles = WHISTLES / 3;
+    private int ticks;
+    private int volumes;
 
     Sounds(Scene scene) {
         this.scene = scene;
@@ -109,7 +116,33 @@ final class Sounds {
         all.forEach(Minecraft.getInstance().getSoundManager()::play);
     }
 
+    /** What Minecraft has stopped, as with new sounds or another device, or had no place for, is begun again. */
+    private static void anew(List<Track> all) {
+        SoundManager sounds = Minecraft.getInstance().getSoundManager();
+        List<Track> missing = all.stream().filter(track -> !sounds.isActive(track)).toList();
+        missing.forEach(sounds::play);
+    }
+
+    /** How many of the options' volumes that are heard here are not at nothing. */
+    private static int volumes() {
+        int on = 0;
+        for (SoundSource source : HEARD) {
+            on += Minecraft.getInstance().options.getSoundSourceVolume(source) > 0f ? 1 : 0;
+        }
+        return on;
+    }
+
     void tick() {
+        int now = volumes();
+        if (now > volumes) {
+            // what was at nothing Minecraft has dropped, and still says that it is played
+            end();
+        }
+        volumes = now;
+        if (++ticks % LOOKS == 0) {
+            anew(room);
+            anew(music);
+        }
         heat *= 0.988f;
         atWar = heat > (atWar ? 0.12f : 0.4f);
         boolean commands = scene.crane().isOpen();

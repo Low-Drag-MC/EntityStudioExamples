@@ -71,7 +71,7 @@ public final class BandStage implements StageComponent.View {
     private final LightShow lights;
     private final BandCamera camera;
     private final RandomSource random = RandomSource.create();
-    private final Tune noise = Tune.start("crowd_loop", SoundSource.AMBIENT);
+    private final Tune noise = new Tune("crowd_loop", SoundSource.AMBIENT);
 
     private final ESObject lid;
     private final ESObject record;
@@ -316,9 +316,7 @@ public final class BandStage implements StageComponent.View {
             preview = null;
         }
         if (song >= 0) {
-            Tune tune = Tune.start(BandSounds.preview(Songs.IDS.get(song)), SoundSource.RECORDS);
-            tune.loud(0.8f);
-            preview = new Preview(song, tune);
+            preview = new Preview(song, new Tune(BandSounds.preview(Songs.IDS.get(song)), SoundSource.RECORDS));
         }
     }
 
@@ -353,6 +351,9 @@ public final class BandStage implements StageComponent.View {
             StageScreen.close(this);
         }
         loud();
+        if (preview != null) {
+            preview.tune.loud(0.8f);
+        }
         // the crowd makes some noise of its own
         float far = near();
         noise.loud(here * far * (isShow(phase) ? 0.16f + 0.30f * Math.max(0f, mood - 0.35f) : 0.08f));

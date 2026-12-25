@@ -57,9 +57,9 @@ public final class ShopStage implements ShopComponent.View {
     private final Bubble bubble;
     private final Words words = new Words();
     private final Map<Good, Ware> wares = new EnumMap<>(Good.class);
-    private final Tune ambience = Tune.start("ambience", SoundSource.AMBIENT);
-    private final Tune music = Tune.start("music_shop", SoundSource.MUSIC);
-    private final Tune chase = Tune.start("music_chase", SoundSource.MUSIC);
+    private final Tune ambience = new Tune("ambience", SoundSource.AMBIENT);
+    private final Tune music = new Tune("music_shop", SoundSource.MUSIC);
+    private final Tune chase = new Tune("music_chase", SoundSource.MUSIC);
 
     private final ESObject bell;
     private final ESObject candle;
