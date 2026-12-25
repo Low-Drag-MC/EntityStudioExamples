@@ -263,8 +263,11 @@ public final class BowMpScenario implements MPScenario {
                 .check("arrows", ctx -> onB(ctx, 2))
                 .check("one echo", ctx -> BowMpClient.sent(ctx, WATCH, StarEchoComponent.class).size() == 1
                         && BowMpClient.nothingLeft(ctx, StarEchoComponent.class))
-                .check("the phase and the counter", ctx -> BowMpClient.takes(ctx, WATCH).containsAll(
-                        List.of(BowMoves.PHASE_MONTAGE, BowMoves.COUNTER_MONTAGE))));
+                .check("the phase and the counter", ctx -> {
+                    List<String> seen = BowMpClient.takes(ctx, WATCH);
+                    ctx.log("A's takes " + seen);
+                    return seen.containsAll(List.of(BowMoves.PHASE_MONTAGE, BowMoves.COUNTER_MONTAGE));
+                }));
     }
 
     /** One arrow, thirteen that come down on B. */
