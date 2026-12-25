@@ -122,13 +122,18 @@ public final class Match {
         about++;
     }
 
-    /** One of the foes is dead. The points it was worth. */
-    public int killed(FoeKind kind, Harm.Cause cause) {
+    /** One of the foes is no more, and nobody has earned it. */
+    public void gone(FoeKind kind) {
         about = Math.max(0, about - 1);
         if (kind == FoeKind.GENERAL) {
             // nobody follows a heap of shards
             coming.clear();
         }
+    }
+
+    /** One of the foes is dead. The points it was worth. */
+    public int killed(FoeKind kind, Harm.Cause cause) {
+        gone(kind);
         return phase == Phase.WAVE ? score.killed(kind, cause) : 0;
     }
 

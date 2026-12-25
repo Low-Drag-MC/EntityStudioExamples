@@ -41,7 +41,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -56,6 +58,10 @@ import org.joml.Vector3f;
 public final class GravityRoundGameTest {
 
     private static final String BATCH = "gravity_round";
+
+    private static final int OVER_THE_TESTS = 180;
+    /** Out of the way of everybody the other examples' tests put into the air. */
+    private static final int HIGH = 3600;
 
     /** Those that have not ended: a test that fails leaves its game, and whoever is in it, to the tests after. */
     private static final List<Game> OPEN = new ArrayList<>();
@@ -494,6 +500,169 @@ public final class GravityRoundGameTest {
                 .thenSucceed();
     }
 
+    /** As by a command: the room lets go of them, and does not fetch them. */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whoIsCalledAwayStaysThere(GameTestHelper helper) {
+        Game game = new Game(helper, 0, HIGH);
+        game.player.getInventory().selected = 6;
+        Vec3 there = game.room.position().add(24, 5, 0);
+        game.enter();
+        helper.startSequence()
+                .thenExecuteAfter(5, () -> {
+                    assertTrue(helper, "a kit on", game.kit() != null);
+                    assertEq(helper, "the first gun in hand", 0, game.player.getInventory().selected);
+                    game.player.teleportTo(helper.getLevel(), there.x, there.y, there.z, 0f, 0f);
+                })
+                .thenExecuteAfter(4, () -> {
+                    double off = game.player.position().distanceTo(there);
+                    assertTrue(helper, "where they were called, but for " + off, off < 1.5);
+                    assertTrue(helper, "without the kit", game.kit() == null);
+                    assertEq(helper, "as they were", GameType.SURVIVAL, game.player.gameMode.getGameModeForPlayer());
+                    assertEq(helper, "with the same thing in hand", 6, game.player.getInventory().selected);
+                    assertTrue(helper, "and nobody plays", game.arena.roundOrNull() == null);
+                    game.end();
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200, batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whoDiesOrIsTakenToAnotherWorldIsOutOfIt(GameTestHelper helper) {
+        Game game = new Game(helper, 1, HIGH);
+        game.enter();
+        ServerPlayer goes = game.player;
+        ServerPlayer dies = game.guest();
+        ServerPlayer[] anew = new ServerPlayer[1];
+        Vec3 there = new Vec3(0.5, 90, 0.5);
+        helper.startSequence()
+                .thenExecuteAfter(5, () -> {
+                    assertEq(helper, "both play", 2, game.round.kits().size());
+                    dies.kill();
+                    assertTrue(helper, "that no room keeps off", dies.isDeadOrDying());
+                    // before the room has ticked and seen it
+                    anew[0] = dies.getServer().getPlayerList().respawn(dies, false, Entity.RemovalReason.KILLED);
+                    game.guests.remove(dies);
+                    game.guests.add(anew[0]);
+                    goes.teleportTo(goes.getServer().getLevel(Level.NETHER), there.x, there.y, there.z, 0f, 0f);
+                })
+                .thenExecuteAfter(4, () -> {
+                    for (ServerPlayer each : new ServerPlayer[] {anew[0], goes}) {
+                        assertTrue(helper, "without the kit", ESEntityRuntime.find(each, KitComponent.class) == null);
+                        assertEq(helper, "as they were", GameType.SURVIVAL, each.gameMode.getGameModeForPlayer());
+                    }
+                    assertTrue(helper, "in the other world", goes.level().dimension() == Level.NETHER);
+                    assertTrue(helper, "and where they came out in it", goes.position().distanceTo(there) < 1.5);
+                    assertTrue(helper, "nobody plays", game.arena.roundOrNull() == null);
+                    game.end();
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200, batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whoFlewFliesAgainWithTheSameInHand(GameTestHelper helper) {
+        Game game = new Game(helper, 2, HIGH);
+        game.player.setGameMode(GameType.CREATIVE);
+        game.player.getAbilities().flying = true;
+        game.player.getInventory().selected = 5;
+        game.enter();
+        helper.startSequence()
+                .thenExecuteAfter(5, () -> {
+                    assertTrue(helper, "nobody flies in the room", !game.player.getAbilities().flying);
+                    game.player.getInventory().selected = 1;
+                    game.round.leave(game.player);
+                })
+                .thenExecuteAfter(3, () -> {
+                    assertEq(helper, "as they were", GameType.CREATIVE, game.player.gameMode.getGameModeForPlayer());
+                    assertTrue(helper, "in the air", game.player.getAbilities().flying);
+                    assertEq(helper, "with the same thing in hand", 5, game.player.getInventory().selected);
+                    game.end();
+                })
+                .thenSucceed();
+    }
+
+    /** To go out and come in again is no way around waiting for the next wave. */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whoIsBrokenComesBackBroken(GameTestHelper helper) {
+        Game game = new Game(helper, 3, HIGH);
+        game.enter();
+        ServerPlayer guest = game.guest();
+        helper.startSequence()
+                .thenExecuteAfter(5, () -> {
+                    ESEntityRuntime.find(guest, KitComponent.class).hurt(2 * KitComponent.HEALTH, new Vector3d(Room.MIDDLE_AT));
+                    game.round.leave(guest);
+                })
+                .thenExecuteAfter(3, () -> {
+                    assertTrue(helper, "out", ESEntityRuntime.find(guest, KitComponent.class) == null);
+                    game.round.enter(guest);
+                })
+                .thenExecuteAfter(5, () -> {
+                    KitComponent kit = ESEntityRuntime.find(guest, KitComponent.class);
+                    assertTrue(helper, "in again", kit != null && kit.arena() == game.arena);
+                    assertTrue(helper, "and still down", !kit.isUp() && kit.health() == 0f);
+                    assertTrue(helper, "the other is not", game.kit().isUp());
+                    assertTrue(helper, "and plays on", game.round.match().phase().isPlaying());
+                    game.round.ready(1);
+                    assertTrue(helper, "up for the next wave", kit.isUp() && kit.health() > 0f);
+                    game.end();
+                })
+                .thenSucceed();
+    }
+
+    /** As by a command: nobody is to wait for it. */
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aWaveThatIsTakenAwayIsOver(GameTestHelper helper) {
+        Game game = new Game(helper, 4, HIGH);
+        game.enter();
+        int[] taken = new int[1];
+        helper.onEachTick(() -> {
+            if (game.arena.roundOrNull() != null) {
+                for (FoeComponent foe : List.copyOf(game.round.foes())) {
+                    if (foe.isThere()) {
+                        foe.hostEntity().discard();
+                        taken[0]++;
+                    }
+                }
+            }
+        });
+        helper.startSequence()
+                .thenWaitUntil(() -> assertEq(helper, "the next wave", 2, game.round.match().wave()))
+                .thenExecute(() -> {
+                    assertEq(helper, "all of the first", Wave.ALL.getFirst().size(), taken[0]);
+                    assertEq(helper, "none of them killed", 0, game.round.match().score().kills());
+                    game.end();
+                })
+                .thenSucceed();
+    }
+
+    /** What is thrown hard enough gets through a wall. */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aCrateOutsideComesBackIn(GameTestHelper helper) {
+        Game game = new Game(helper, 5, HIGH);
+        game.enter();
+        game.round.match().stop();
+        LooseComponent[] crate = new LooseComponent[1];
+        helper.startSequence()
+                .thenExecuteAfter(10, () -> {
+                    crate[0] = game.loose(LooseComponent.Kind.CRATE).getFirst();
+                    Vector3d below = game.arena.toLevel(new Vector3d(4, -3, -4));
+                    crate[0].hostEntity().moveTo(below.x, below.y, below.z);
+                })
+                .thenExecuteAfter(60, () -> {
+                    Vector3d at = game.arena.toRoom(crate[0].feet());
+                    assertTrue(helper, "there still", crate[0].isThere());
+                    assertTrue(helper, "in the room, at " + at, Room.contains(at, 0.3));
+                    assertTrue(helper, "on its floor, at " + at, at.y < 1.5);
+                    assertEq(helper, "none lost", 8, game.loose(LooseComponent.Kind.CRATE).size());
+                    game.end();
+                })
+                .thenSucceed();
+    }
+
     // ---- a room and somebody to play in it
 
     private static final class Game {
@@ -502,14 +671,20 @@ public final class GravityRoundGameTest {
         final StudioEntity room;
         final ArenaComponent arena;
         final ServerPlayer player;
+        /** Who plays besides {@link #player}. */
+        final List<ServerPlayer> guests = new ArrayList<>();
         Round round;
 
         /** The room {@code index} of this batch, high over the tests and beside the others. */
         Game(GameTestHelper helper, int index) {
+            this(helper, index, OVER_THE_TESTS);
+        }
+
+        Game(GameTestHelper helper, int index, int height) {
             this.helper = helper;
             ServerLevel level = helper.getLevel();
             BlockPos corner = helper.absolutePos(BlockPos.ZERO);
-            Vec3 at = new Vec3(corner.getX() + 0.5, 180, corner.getZ() + 0.5 + 48 * index);
+            Vec3 at = new Vec3(corner.getX() + 0.5, height, corner.getZ() + 0.5 + 48 * index);
             for (int x = -2; x <= 2; x++) {
                 for (int z = -2; z <= 2; z++) {
                     ChunkPos chunk = new ChunkPos((corner.getX() >> 4) + x, ((int) at.z >> 4) + z);
@@ -522,10 +697,24 @@ public final class GravityRoundGameTest {
             assertTrue(helper, "a room", room != null);
             arena = ESEntityRuntime.find(room, ArenaComponent.class);
             assertTrue(helper, "of the game", arena != null);
-            player = somebody(level);
-            player.moveTo(at.x, at.y, at.z + Room.HALF + 5, 180f, 0f);
-            player.setGameMode(GameType.SURVIVAL);
+            player = visitor();
             OPEN.add(this);
+        }
+
+        private ServerPlayer visitor() {
+            ServerPlayer visitor = somebody(helper.getLevel());
+            Vec3 at = room.position();
+            visitor.moveTo(at.x, at.y, at.z + Room.HALF + 5, 180f, 0f);
+            visitor.setGameMode(GameType.SURVIVAL);
+            return visitor;
+        }
+
+        /** One more in the game, once it has begun. */
+        ServerPlayer guest() {
+            ServerPlayer guest = visitor();
+            guests.add(guest);
+            round.enter(guest);
+            return guest;
         }
 
         void enter() {
@@ -576,11 +765,14 @@ public final class GravityRoundGameTest {
         }
 
         void end() {
-            if (arena.roundOrNull() != null) {
-                round.leave(player);
+            guests.add(player);
+            for (ServerPlayer each : guests) {
+                if (arena.roundOrNull() != null) {
+                    round.leave(each);
+                }
+                helper.getLevel().getServer().getPlayerList().remove(each);
             }
             room.discard();
-            helper.getLevel().getServer().getPlayerList().remove(player);
             OPEN.remove(this);
         }
     }

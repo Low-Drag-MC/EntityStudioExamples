@@ -104,6 +104,28 @@ final class GravityMpClient {
         b.ticks(ticks).step("stop", ctx -> ClientKeys.clearOverrides()).ticks(5);
     }
 
+    /** Tries to run to {@code at}: who is up gets on, and who is down does not. */
+    static void triesToRun(ScenarioBuilder b, Vector3d at, boolean up) {
+        b.timeoutMs(5_000).waitUntil(up ? "up" : "down", ctx -> own(ctx) != null && own(ctx).isUp() == up);
+        Vector3d[] from = new Vector3d[1];
+        b.ticks(5).step("where they are", ctx -> from[0] = GravityStagehand.place(ctx));
+        runTo(b, at, 14);
+        b.check(up ? "that gets them on" : "that gets them nowhere", ctx -> {
+            double went = GravityStagehand.place(ctx).distance(from[0]);
+            ctx.log("went " + went + ", with " + own(ctx).health() + " health");
+            return up ? went > 1.5 : went < 0.3;
+        });
+        b.screenshot(up ? "up_again" : "down_again");
+    }
+
+    static void seesThemDown(ScenarioBuilder b) {
+        b.timeoutMs(5_000).waitUntil("down", ctx -> other(ctx) != null && !other(ctx).isUp());
+        b.step("look at them", ctx -> GravityStagehand.lookAt(
+                        ctx, GravityStagehand.clientArena(ctx).toRoom(Mark.over(otherPlayer(ctx), 1))))
+                .ticks(5)
+                .screenshot("other_is_down_again");
+    }
+
     /** The place fetched from the server is where this client has the player: its own, or the other. */
     static void at(ScenarioBuilder b, boolean own) {
         double[] off = new double[1];

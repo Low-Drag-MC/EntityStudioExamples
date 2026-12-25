@@ -110,6 +110,12 @@ public final class KitComponent extends Actor {
 
     @Override
     protected void play() {
+        Round round = round();
+        if (round != null && !round.isInside(player())) {
+            // asked here as well: a room nobody is near does not tick, and would keep them for ever
+            round.leave(player());
+            return;
+        }
         carry();
     }
 
@@ -156,12 +162,15 @@ public final class KitComponent extends Actor {
         return (ServerPlayer) hostEntity();
     }
 
-    void join(ArenaComponent arena) {
+    /** Whether it was not in {@code arena} yet. */
+    boolean join(ArenaComponent arena) {
         int id = arena.hostEntity().getId();
-        if (arenaId != id) {
-            arenaId = id;
-            markStateDirty();
+        if (arenaId == id) {
+            return false;
         }
+        arenaId = id;
+        markStateDirty();
+        return true;
     }
 
     @Nullable
@@ -336,9 +345,18 @@ public final class KitComponent extends Actor {
         Vector3d at = Mark.over(player(), 1);
         round.arena().cue(up ? Cue.PLAYER_HURT : Cue.PLAYER_DOWN, at, at, player(), damage);
         if (!up) {
-            letGo(null);
-            holdStill(true);
+            round.wentDown(player());
+            goDown();
         }
+    }
+
+    /** Broken, until the next wave. */
+    void goDown() {
+        health = 0f;
+        up = false;
+        letGo(null);
+        holdStill(true);
+        markStateDirty();
     }
 
     /** Server. Sends them off their feet, {@code change} in blocks/s. */

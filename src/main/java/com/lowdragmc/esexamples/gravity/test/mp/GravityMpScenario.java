@@ -29,7 +29,8 @@ import org.joml.Vector3f;
 
 /**
  * Two players in one room of a dedicated server: both go in, each turns it for both, and each sees the other stand and
- * run on the new floor where the server has them. Then a foe that both see alike, killed by one for both.
+ * run on the new floor where the server has them. Then a foe that both see alike, killed by one for both. And one who is
+ * down goes out and in again, and is down until the next wave.
  */
 @LDLRegister(
         name = "es_examples_mp_gravity",
@@ -96,6 +97,18 @@ public final class GravityMpScenario implements MPScenario {
         s.client(B, "B sees them down, and plays on", b -> b.timeoutMs(5_000)
                 .waitUntil("down", ctx -> !GravityMpClient.other(ctx).isUp())
                 .check("B is up", ctx -> GravityMpClient.own(ctx).isUp()));
+
+        s.client(A, "A goes out", b -> GravityMpClient.leave(b));
+        s.client(A, "and in again", b -> GravityMpClient.enter(b));
+        s.server("no more foes, or they might have B before that is looked at", sc -> {
+            sc.check("the same game", round().match().phase().isPlaying());
+            round().match().stop();
+        });
+        Vector3d ahead = new Vector3d(-5, 1, -3);
+        s.client(A, "A is down as before", b -> GravityMpClient.triesToRun(b, ahead, false));
+        s.client(B, "B sees them down", b -> GravityMpClient.seesThemDown(b));
+        s.server("the next wave is near", sc -> round().ready(2));
+        s.client(A, "A is up", b -> GravityMpClient.triesToRun(b, ahead, true));
 
         s.client(A, "A leaves", b -> GravityMpClient.leave(b));
         s.server("B is in it yet", sc -> sc.check("one kit", round().kits().size() == 1));

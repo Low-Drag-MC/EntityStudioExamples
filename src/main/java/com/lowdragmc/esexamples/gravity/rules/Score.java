@@ -23,6 +23,7 @@ public final class Score {
         kills = 0;
         byGravity = 0;
         streak = 0;
+        fallen = 0;
         longest = 0;
         turns = 0;
         ticks = 0;

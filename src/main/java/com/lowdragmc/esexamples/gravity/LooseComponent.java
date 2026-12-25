@@ -3,6 +3,7 @@ package com.lowdragmc.esexamples.gravity;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.esexamples.gravity.rules.Harm;
 import com.lowdragmc.esexamples.gravity.rules.Reach;
+import com.lowdragmc.esexamples.gravity.rules.Room;
 import com.lowdragmc.esexamples.gravity.rules.Weapon;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -95,6 +96,10 @@ public final class LooseComponent extends Actor implements Mark, Resident {
             start = null;
         }
         Vector3d now = feet();
+        if (!Room.contains(round.arena().toRoom(now), -Room.WALL)) {
+            comeBack(rigid, now);
+            return;
+        }
         Vector3f velocity = rigid.getPhysicsLinearVelocity();
         boolean blow = velocity.distance(before) > BLOW;
         float speed = before.length();
@@ -123,6 +128,20 @@ public final class LooseComponent extends Actor implements Mark, Resident {
             float weight = kind == Kind.ORB ? Weapon.ORB_WEIGHT : 1f;
             rigid.addForce(round.gravity().mul(weight), true);
         }
+    }
+
+    /**
+     * From {@code at}, outside, to the nearest place in the room that is off its sides and the cover on them. At more than
+     * some 50 blocks/s a step of the physics may end behind the middle of a wall, and it looks ahead only for the level's
+     * own blocks.
+     */
+    private void comeBack(RigidBodyComponent rigid, Vector3d at) {
+        Vector3d back = round.arena().toLevel(Room.nearest(round.arena().toRoom(at), 2));
+        hostEntity().moveTo(back.x, back.y, back.z);
+        rigid.setPhysicsLinearVelocity(new Vector3f(), false);
+        before.zero();
+        was = null;
+        thrown = false;
     }
 
     /** Hurts the foes between where it was a tick ago and where it is. */

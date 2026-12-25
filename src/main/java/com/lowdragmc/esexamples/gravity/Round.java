@@ -16,11 +16,15 @@ import com.lowdragmc.esexamples.gravity.rules.Side;
 import com.lowdragmc.esexamples.gravity.rules.Wave;
 import com.lowdragmc.esexamples.gravity.rules.Weapon;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -50,12 +54,17 @@ public final class Round implements Match.Stage {
     private static final float RISES_WITH = 50f;
     private static final float BETWEEN_WAVES = 40f;
 
+    /** All that are being played, in any level. */
+    private static final Set<Round> OPEN = Collections.newSetFromMap(new WeakHashMap<>());
+
     private final ArenaComponent arena;
     private final ServerLevel level;
     private final Random random = new Random();
     private final Match match = new Match(Wave.ALL, random);
 
     private final Map<UUID, ServerPlayer> players = new LinkedHashMap<>();
+    /** Who went down since the last wave: to go out and come in again does not put them on their feet. */
+    private final Set<UUID> broken = new HashSet<>();
     private final List<FoeComponent> foes = new ArrayList<>();
     private final List<StudioEntity> brought = new ArrayList<>();
     private boolean visited;
@@ -73,6 +82,7 @@ public final class Round implements Match.Stage {
     Round(ArenaComponent arena, ServerLevel level) {
         this.arena = arena;
         this.level = level;
+        OPEN.add(this);
     }
 
     // ---- who plays ----
@@ -91,10 +101,26 @@ public final class Round implements Match.Stage {
         }
     }
 
+    /** Puts {@code player} back where they were, unless something has taken them out of the room already. */
     public void leave(ServerPlayer player) {
         if (players.remove(player.getUUID()) != null) {
-            Door.giveBack(player);
+            Door.giveBack(player, isInside(player));
         }
+    }
+
+    /** Out of whichever room {@code player} plays in. */
+    static void leaveAny(ServerPlayer player) {
+        OPEN.forEach(round -> round.leave(player));
+    }
+
+    /**
+     * Whether {@code player} is in the room, and not only in its game. Measured at their middle, which a turn leaves where
+     * it is, and with the walls counted in: however fast they go, that never comes to be in one.
+     */
+    boolean isInside(ServerPlayer player) {
+        return !player.isRemoved()
+                && player.level() == level
+                && Room.contains(arena.toRoom(Mark.over(player, player.getBbHeight() / 2)), -Room.WALL);
     }
 
     public boolean plays(ServerPlayer player) {
@@ -117,6 +143,7 @@ public final class Round implements Match.Stage {
         for (float[] at : BARRELS) {
             lay(GravityExample.BARREL, at);
         }
+        broken.clear();
         kits().forEach(kit -> kit.rise(KitComponent.HEALTH));
         match.start(this);
     }
@@ -125,6 +152,7 @@ public final class Round implements Match.Stage {
         new ArrayList<>(players.values()).forEach(this::leave);
         match.stop();
         clearAway();
+        OPEN.remove(this);
     }
 
     private void clearAway() {
@@ -147,12 +175,18 @@ public final class Round implements Match.Stage {
     // ---- the tick ----
 
     void tick() {
-        // logged out, died of something else, taken to another dimension
+        // died of something else, called away
         List.copyOf(players.values()).stream()
-                .filter(player -> player.isRemoved() || !player.isAlive() || player.level() != level)
+                .filter(player -> !player.isAlive() || !isInside(player))
                 .forEach(this::leave);
         brought.removeIf(StudioEntity::isRemoved);
-        foes.removeIf(foe -> foe.hostEntity() == null || foe.hostEntity().isRemoved());
+        for (FoeComponent foe : List.copyOf(foes)) {
+            if (foe.hostEntity() == null || foe.hostEntity().isRemoved()) {
+                // by something else than the game, which would wait for it for ever
+                match.gone(foe.kind());
+                strikeOff(foe);
+            }
+        }
 
         if (next != null && --turnIn <= 0) {
             turnNow(next);
@@ -165,7 +199,9 @@ public final class Round implements Match.Stage {
         List<KitComponent> kits = kits();
         int standing = 0;
         for (KitComponent kit : kits) {
-            kit.join(arena);
+            if (kit.join(arena) && broken.contains(kit.hostEntity().getUUID())) {
+                kit.goDown();
+            }
             pull(kit);
             standing += kit.isUp() ? 1 : 0;
         }
@@ -225,6 +261,7 @@ public final class Round implements Match.Stage {
 
     @Override
     public void ready(int number) {
+        broken.clear();
         for (KitComponent kit : kits()) {
             if (kit.isUp()) {
                 kit.heal(number == 1 ? KitComponent.HEALTH : BETWEEN_WAVES);
@@ -277,6 +314,14 @@ public final class Round implements Match.Stage {
                 match.joined();
                 walker.push(new Vector3f(aside).mul(5.5f * side).add(new Vector3f(down.up()).mul(6f)));
             }
+        }
+    }
+
+    /** Off the list, and with the General everybody else. */
+    private void strikeOff(FoeComponent foe) {
+        foes.remove(foe);
+        if (foe.kind() == FoeKind.GENERAL) {
+            rout();
         }
     }
 
@@ -381,14 +426,16 @@ public final class Round implements Match.Stage {
 
     // ---- harm ----
 
+    /** {@code player} is on the ground until the next wave. */
+    void wentDown(ServerPlayer player) {
+        broken.add(player.getUUID());
+    }
+
     void killed(FoeComponent foe, Harm.Cause cause, @Nullable ServerPlayer by) {
         int worth = match.killed(foe.kind(), cause);
         Vector3d at = foe.middle();
         arena.cue(Cue.FOE_DIED, at, at, by, cause.isGravity() ? -worth : worth);
-        foes.remove(foe);
-        if (foe.kind() == FoeKind.GENERAL) {
-            rout();
-        }
+        strikeOff(foe);
         if (cause.isGravity() && turnedBy != null) {
             kits().stream()
                     .filter(kit -> kit.isUp() && kit.hostEntity().getUUID().equals(turnedBy))

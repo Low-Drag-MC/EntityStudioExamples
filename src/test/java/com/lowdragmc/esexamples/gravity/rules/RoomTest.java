@@ -36,6 +36,17 @@ class RoomTest {
     }
 
     @Test
+    void whatIsOutsideHasANearestPlaceInside() {
+        assertEquals(new Vector3d(11, 14, -3), Room.nearest(new Vector3d(15, 40, -3), 2));
+        assertEquals(new Vector3d(4, 2, -11), Room.nearest(new Vector3d(4, -3, -20), 2));
+        assertEquals(new Vector3d(4, 5, 6), Room.nearest(new Vector3d(4, 5, 6), 2));
+        for (Side side : Side.values()) {
+            // on the cover of that side
+            assertTrue(Room.isClear(Room.nearest(new Vector3d(Room.on(side, 0, 0, -3)), 2), 0.8), "clear off " + side);
+        }
+    }
+
+    @Test
     void everySideHasPanelsAndTheyAreFoundByWhatHitsThem() {
         for (Side side : Side.values()) {
             assertTrue(Room.PANELS.stream().anyMatch(panel -> panel.side() == side));

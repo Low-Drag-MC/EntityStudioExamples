@@ -16,15 +16,19 @@ final class Music {
 
     private static final float CALM = 0.55f;
     private static final float LOW = 35f;
+    /** Not to be heard, but no silence: what is at nothing Minecraft stops as soon as any volume is set. */
+    private static final float UNHEARD = 0.001f;
 
     private static final class Track extends AbstractTickableSoundInstance {
 
         private float wanted;
         private boolean ends;
+        private boolean played;
+        private boolean dropped;
 
         Track(String name, SoundSource source) {
             super(GravitySounds.of(name), source, SoundInstance.createUnseededRandom());
-            volume = 0.001f;
+            volume = UNHEARD;
             looping = true;
             delay = 0;
             relative = true;
@@ -38,10 +42,30 @@ final class Music {
 
         @Override
         public void tick() {
-            volume += Math.clamp(wanted - volume, -0.03f, 0.05f);
+            volume += Math.clamp(Math.max(wanted, UNHEARD) - volume, -0.03f, 0.05f);
             if (ends && volume <= 0.01f) {
                 stop();
             }
+        }
+
+        void play() {
+            Minecraft.getInstance().getSoundManager().play(this);
+            played = Minecraft.getInstance().getSoundManager().isActive(this);
+        }
+
+        /**
+         * Whether Minecraft has dropped it, and would play it now: it does so with everything when the sound starts afresh,
+         * as on another device, and with all of a volume that is set to nothing.
+         */
+        boolean isLost() {
+            Minecraft minecraft = Minecraft.getInstance();
+            boolean active = minecraft.getSoundManager().isActive(this);
+            if (minecraft.options.getSoundSourceVolume(source) <= 0f
+                    || minecraft.options.getSoundSourceVolume(SoundSource.MASTER) <= 0f && !active) {
+                dropped = true;
+                return false;
+            }
+            return dropped || played && !active;
         }
 
         void end() {
@@ -61,6 +85,9 @@ final class Music {
             stop();
             return;
         }
+        if (tracks.stream().anyMatch(Track::isLost)) {
+            stop();
+        }
         if (tracks.isEmpty()) {
             // all in one go, or they are never together again
             for (String name : List.of("music_calm", "music_fight", "music_danger")) {
@@ -68,7 +95,7 @@ final class Music {
             }
             tracks.add(new Track("room_loop", SoundSource.AMBIENT));
             tracks.add(new Track("gust_loop", SoundSource.AMBIENT));
-            tracks.forEach(Minecraft.getInstance().getSoundManager()::play);
+            tracks.forEach(Track::play);
         }
         Match.Phase phase = arena.phase();
         boolean fights = phase == Match.Phase.WAVE;

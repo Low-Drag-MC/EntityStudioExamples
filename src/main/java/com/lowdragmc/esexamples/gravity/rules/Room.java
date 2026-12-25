@@ -85,6 +85,15 @@ public final class Room {
         return true;
     }
 
+    /** The nearest place to {@code at} that is {@code margin} blocks off every side. */
+    public static Vector3d nearest(Vector3dc at, double margin) {
+        double half = HALF - margin;
+        return new Vector3d(
+                Math.clamp(at.x(), -half, half),
+                Math.clamp(at.y(), margin, HEIGHT - margin),
+                Math.clamp(at.z(), -half, half));
+    }
+
     /** The panel at {@code at}, a point on the room's inner face; null beside every one. */
     @Nullable
     public static Panel panelAt(Vector3dc at) {

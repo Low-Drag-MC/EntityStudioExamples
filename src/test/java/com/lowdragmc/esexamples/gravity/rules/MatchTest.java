@@ -132,6 +132,34 @@ class MatchTest {
     }
 
     @Test
+    void aNewGameDoesNotCountOnFromTheLastTurn() {
+        Score score = new Score();
+        score.flipped();
+        for (int i = 0; i < 3; i++) {
+            score.killed(FoeKind.WALKER, Harm.Cause.FALL);
+        }
+        score.reset();
+        score.killed(FoeKind.WALKER, Harm.Cause.CRUSHED);
+        assertEquals(1, score.longest());
+    }
+
+    @Test
+    void whoIsTakenAwayIsNotWaitedForAndEarnsNothing() {
+        Stage stage = new Stage();
+        Match match = new Match(TWO, new Random(1));
+        match.start(stage);
+        for (int i = 0; i < 400 && match.wave() == 1; i++) {
+            match.tick(stage, 1, 1);
+            if (!stage.about.isEmpty()) {
+                match.gone(stage.about.removeFirst());
+            }
+        }
+        assertEquals("ready 2", stage.said.getLast());
+        assertEquals(0, match.score().kills());
+        assertEquals(0, match.score().points());
+    }
+
+    @Test
     void theLastWaveEndsWithItsGeneral() {
         Wave last = Wave.ALL.getLast();
         assertEquals(FoeKind.GENERAL, last.order(new Random(5)).getFirst());
