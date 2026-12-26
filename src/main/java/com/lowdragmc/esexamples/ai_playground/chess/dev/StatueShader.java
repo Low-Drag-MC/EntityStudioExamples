@@ -8,7 +8,10 @@ import com.lowdragmc.esexamples.ai_playground.chess.StatueLook;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAmbientOcclusionBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentMetallicBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentSmoothnessBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.NormalNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.PositionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.UVNode;
@@ -18,7 +21,10 @@ import com.lowdragmc.kilagraph.rendertype.nodes.lighting.LightUboNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.logic.ExpressionNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Polished stone and metal: what a piece and its board are drawn with. {@code es:lit} is Minecraft's flat light and shows
@@ -26,6 +32,8 @@ import java.util.List;
  *
  * <p>On top of it, by its parameters ({@link StatueLook}): a glowing rim, cracks that light up from within before the
  * stone breaks, and rising out of the ground.
+ *
+ * <p>Under a shader pack only those are its own light. The pack gets the stone itself, and lights it like all around it.
  */
 final class StatueShader {
 
@@ -49,27 +57,59 @@ final class StatueShader {
                 port("rim", "VEC4"),
                 port("rise", "FLOAT"),
                 port("crack", "FLOAT"));
-        NodeModel stone = g.expression(in, List.of(port("color", "VEC4"), port("a", "FLOAT")), BODY, -200, -300);
-        g.wire(stone, "base", g.picture(BuiltinShaders.BASE_COLOR, true, -900, -600));
-        g.wire(stone, "normals", g.picture(BuiltinShaders.NORMAL, true, -900, -540));
-        g.wire(stone, "orm", g.picture(StatueLook.SURFACE, true, -900, -480));
-        g.wire(stone, "glows", g.picture(BuiltinShaders.EMISSION, true, -900, -420));
-        g.wire(stone, "uv", g.out(g.node(UVNode.class, -900, -340)));
-        g.wire(stone, "normal", g.out(g.node(NormalNode.class, -900, -260)));
-        g.wire(stone, "view", g.out(g.node(ViewDirectionNode.class, -900, -160)));
-        g.wire(stone, "pos", g.out(g.node(PositionNode.class, "space", "object", -900, -40)));
-        g.wire(stone, "level", g.out(g.node(VertexColorNode.class, "mode", VertexColorNode.MODE_BLOCK, -900, 80)));
+        String shines = READ + LIGHT + GLOW;
+        String whole = shown("seen * left + total", "light");
+        NodeModel own = g.expression(
+                in,
+                List.of(port("light", "VEC3"), port("a", "FLOAT")),
+                shines + whole,
+                -200,
+                -500);
+        NodeModel stone = g.expression(
+                in,
+                List.of(
+                        port("color", "VEC3"),
+                        port("light", "VEC3"),
+                        port("way", "VEC3"),
+                        port("smooth_", "FLOAT"),
+                        port("metal_", "FLOAT"),
+                        port("open", "FLOAT"),
+                        port("a", "FLOAT")),
+                shines + FIRE_ALONE + whole + WITHOUT_THE_LEVEL + STONE,
+                -200,
+                100);
+        Map<String, PortModel> from = new LinkedHashMap<>();
+        from.put("base", g.picture(BuiltinShaders.BASE_COLOR, true, -900, -600));
+        from.put("normals", g.picture(BuiltinShaders.NORMAL, true, -900, -540));
+        from.put("orm", g.picture(StatueLook.SURFACE, true, -900, -480));
+        from.put("glows", g.picture(BuiltinShaders.EMISSION, true, -900, -420));
+        from.put("uv", g.out(g.node(UVNode.class, -900, -340)));
+        from.put("normal", g.out(g.node(NormalNode.class, -900, -260)));
+        from.put("view", g.out(g.node(ViewDirectionNode.class, -900, -160)));
+        from.put("pos", g.out(g.node(PositionNode.class, "space", "object", -900, -40)));
+        from.put("level", g.out(g.node(VertexColorNode.class, "mode", VertexColorNode.MODE_BLOCK, -900, 80)));
         NodeModel lights = g.node(LightUboNode.class, -900, 200);
-        g.wire(stone, "l0", g.out(lights, "Light0_Direction"));
-        g.wire(stone, "l1", g.out(lights, "Light1_Direction"));
-        g.wire(stone, "glow", g.var(BuiltinShaders.EMISSION_COLOR, TypeHandles.COLOR, 0xFFFFFFFF, -900, 340));
-        g.wire(stone, "rim", g.var(StatueLook.RIM, TypeHandles.COLOR, 0x00000000, -900, 400));
-        g.wire(stone, "rise", g.var(StatueLook.RISEN, TypeHandles.FLOAT, 1f, -900, 460));
-        g.wire(stone, "crack", g.var(StatueLook.CRACKS, TypeHandles.FLOAT, 0f, -900, 520));
-        g.fragment(FragmentBaseColorBlock.class, "color", g.fogged(g.out(stone, "color"), 400, -300));
-        g.fragment(FragmentAlphaBlock.class, "alpha", g.out(stone, "a"));
+        from.put("l0", g.out(lights, "Light0_Direction"));
+        from.put("l1", g.out(lights, "Light1_Direction"));
+        from.put("glow", g.var(BuiltinShaders.EMISSION_COLOR, TypeHandles.COLOR, 0xFFFFFFFF, -900, 340));
+        from.put("rim", g.var(StatueLook.RIM, TypeHandles.COLOR, 0x00000000, -900, 400));
+        from.put("rise", g.var(StatueLook.RISEN, TypeHandles.FLOAT, 1f, -900, 460));
+        from.put("crack", g.var(StatueLook.CRACKS, TypeHandles.FLOAT, 0f, -900, 520));
+        from.forEach((input, port) -> {
+            g.wire(own, input, port);
+            g.wire(stone, input, port);
+        });
+
+        // black, and with that unlit, without a pack
+        g.fragment(FragmentBaseColorBlock.class, "color", g.byPack(null, g.out(stone, "color"), 400, -300));
+        g.ownLight(g.byPack(g.out(own, "light"), g.out(stone, "light"), 400, -200));
+        g.normal("world", g.byPack(from.get("normal"), g.out(stone, "way"), 400, -100));
+        g.fragment(FragmentSmoothnessBlock.class, "smoothness", g.byPack(null, g.out(stone, "smooth_"), 400, 0));
+        g.fragment(FragmentMetallicBlock.class, "metallic", g.byPack(null, g.out(stone, "metal_"), 400, 100));
+        g.fragment(FragmentAmbientOcclusionBlock.class, "ao", g.byPack(null, g.out(stone, "open"), 400, 200));
+        g.fragment(FragmentAlphaBlock.class, "alpha", g.byPack(g.out(own, "a"), g.out(stone, "a"), 400, 300));
         g.clip();
-        return g.done(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true);
+        return g.lit(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true);
     }
 
     /** Four taps a pixel, turned against the pixel's grid: the pictures have no smaller copies of themselves. */
@@ -96,7 +136,7 @@ final class StatueShader {
                 """.formatted(way, strength, strength);
     }
 
-    private static final String BODY = """
+    private static final String READ = """
             vec2 dx = dFdx(uv);
             vec2 dy = dFdy(uv);
             vec2 o1 = dx * 0.125 + dy * 0.375;
@@ -119,6 +159,13 @@ final class StatueShader {
             float ao = surface.r;
             float rough = clamp(surface.g, 0.16, 1.0);
             float metal = surface.b;
+            """
+            .replace("@base", tap("base"))
+            .replace("@orm", tap("orm"))
+            .replace("@glows", tap("glows"))
+            .replace("@normals", tap("normals"));
+
+    private static final String LIGHT = """
             float sharp = rough * rough;
             sharp *= sharp;
             vec3 f0 = mix(vec3(0.045), stone, metal);
@@ -140,10 +187,16 @@ final class StatueShader {
             shine += sky * (f0 * mirror.x + mirror.y) * mix(ao, 1.0, 0.25);
 
             vec3 day = pow(level.rgb, vec3(2.2));
-            vec3 total = (stone * (1.0 - metal) * lit + shine) * day;
+            vec3 seen = (stone * (1.0 - metal) * lit + shine) * day;
+            """
+            .replace("@key", light("l0", "vec3(1.00, 0.94, 0.84)"))
+            .replace("@fill", light("l1", "vec3(0.42, 0.48, 0.60)"));
 
+    /** {@code total} is what it gives off by itself, {@code left} how much of the stone the cracks leave. */
+    private static final String GLOW = """
+            float left = 1.0;
             vec3 ember = pow(glow.rgb, vec3(2.2));
-            total += burn * glow.a * 1.6;
+            vec3 total = burn * glow.a * 1.6;
             total += pow(rim.rgb, vec3(2.2)) * rim.a * (0.02 + 1.7 * pow(1.0 - nv, 4.5));
 
             if (crack > 0.001) {
@@ -166,7 +219,8 @@ final class StatueShader {
                 }
                 float seam = 1.0 - smoothstep(0.0, 0.015 + 0.10 * crack, next - near);
                 float halo = 1.0 - smoothstep(0.0, 0.10 + 0.35 * crack, next - near);
-                total = mix(total, total * 0.25, seam * min(crack * 3.0, 1.0));
+                left = mix(1.0, 0.25, seam * min(crack * 3.0, 1.0));
+                total *= left;
                 total += ember * (seam * 5.0 + halo * halo * 0.9) * crack;
             }
 
@@ -178,14 +232,35 @@ final class StatueShader {
                 a = step(0.0, ahead);
                 total += ember * (exp(-max(ahead, 0.0) * 22.0) * 6.0 + exp(-max(ahead, 0.0) * 5.0) * 0.8);
             }
+            """;
 
-            total = mix(total, 0.72 + 0.28 * (1.0 - exp(-(total - 0.72) / 0.28)), step(vec3(0.72), total));
-            color = vec4(pow(max(total, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
-            """
-            .replace("@base", tap("base"))
-            .replace("@orm", tap("orm"))
-            .replace("@glows", tap("glows"))
-            .replace("@normals", tap("normals"))
-            .replace("@key", light("l0", "vec3(1.00, 0.94, 0.84)"))
-            .replace("@fill", light("l1", "vec3(0.42, 0.48, 0.60)"));
+    /** {@code as} is {@code light} as the screen shows it, what is very bright drawn in below white. */
+    private static String shown(String light, String as) {
+        return """
+                {
+                    vec3 sum = %s;
+                    sum = mix(sum, 0.72 + 0.28 * (1.0 - exp(-(sum - 0.72) / 0.28)), step(vec3(0.72), sum));
+                    %s = pow(max(sum, vec3(0.0)), vec3(1.0 / 2.2));
+                }
+                """.formatted(light, as);
+    }
+
+    /** What shines about as bright as a screen can show takes no other light: on top of its own it would change its colour. */
+    private static final String FIRE_ALONE =
+            "left *= 1.0 - smoothstep(0.6, 1.4, max(total.r, max(total.g, total.b)));\n";
+
+    /**
+     * What it gives off, as much as that adds to a picture that has the level's light in it: a fire that lights up the
+     * stone at night is hardly seen on it by day.
+     */
+    private static final String WITHOUT_THE_LEVEL =
+            "vec3 without;\n" + shown("seen * left", "without") + "light -= without;\n";
+
+    private static final String STONE = """
+            color = pow(stone * left, vec3(1.0 / 2.2));
+            way = n;
+            smooth_ = 1.0 - rough;
+            metal_ = metal;
+            open = ao;
+            """;
 }
