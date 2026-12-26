@@ -1,6 +1,8 @@
 package com.lowdragmc.esexamples.cinderfall.test;
 
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
@@ -18,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.player.DefaultPlayerBody;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -40,6 +43,7 @@ import com.lowdragmc.esexamples.cinderfall.StarEchoComponent;
 import com.lowdragmc.esexamples.cinderfall.StarHuntComponent;
 import com.lowdragmc.esexamples.cinderfall.StarRainComponent;
 import com.lowdragmc.esexamples.cinderfall.WeaponAim;
+import com.lowdragmc.esexamples.cinderfall.XingqiStanceUpdate;
 import com.lowdragmc.esexamples.cinderfall.dev.BowMoveAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -84,6 +88,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * The bow's moves played as a player plays them, by its keys, watched frame by frame on the player's own client, where
@@ -111,6 +116,7 @@ public class BowMovesScenario implements UIScenario {
     private static final String HEARD = "xingqi.heard";
     private static final String FROM = "xingqi.from";
     private static final String CAMERA_WAS = "xingqi.camera_was";
+    private static final String OFF_STANDING = "xingqi.off_standing";
     private static final String SHAFT = "xingqi.shaft";
     private static final String DRAGON = "xingqi.dragon";
 
@@ -212,7 +218,10 @@ public class BowMovesScenario implements UIScenario {
 
     // ---- facing
 
-    /** Held, the bow has the body face as the camera does, standing and walking to either side. */
+    /**
+     * Held, the bow has the body face as the camera does, standing and walking to either side. As it is rendered the
+     * hips and the legs go with the walk, the head, or with the string drawn the arrow, with the view.
+     */
     private static void facesTheCamera(ScenarioBuilder s) {
         s.step("look to the right", ctx -> ctx.mc().player.setYRot(70f));
         s.timeoutMs(2_000).waitUntil("⭐ the body turns with the view", ctx -> offTheView(ctx) < 3f);
@@ -223,7 +232,108 @@ public class BowMovesScenario implements UIScenario {
                     ctx.mc().player.getDeltaMovement().horizontalDistance()));
             return offTheView(ctx) < 5f && ctx.mc().player.getDeltaMovement().horizontalDistance() > 0.05;
         });
+        s.check("⭐ as it is drawn, the hips go with the walk and the head with the view", ctx -> {
+            float hips = drawnTo(ctx, "hips");
+            float head = drawnTo(ctx, "head");
+            float steps = steps(ctx);
+            ctx.log(String.format(Locale.ROOT, "right of the view: the hips %.1f degrees, the head %.1f; the steps "
+                    + "%.1f right of the hips", hips, head, steps));
+            return hips < -40f && hips > -60f && Math.abs(head) < 20f && Math.abs(steps + 40f) < 8f;
+        });
         s.step("stop", BowMovesScenario::release);
+        s.step("draw", ctx -> ClientKeys.hold(SHOOT, 1f));
+        s.timeoutMs(3_000).waitUntil("drawn in full", ctx -> bow(ctx).drawnFor() >= BowMoves.FULL_AT + 0.05f);
+        s.ticks(6);
+        s.check("⭐ the arrow with the aim, standing", ctx -> {
+            double off = offItsAim(ctx);
+            ctx.put(OFF_STANDING, off);
+            ctx.log(String.format(Locale.ROOT, "%.1f degrees off", off));
+            return off < 5;
+        });
+        for (boolean left : new boolean[] {true, false}) {
+            s.step(left ? "walk left" : "walk right", ctx -> {
+                release(ctx);
+                (left ? ctx.mc().options.keyLeft : ctx.mc().options.keyRight).setDown(true);
+            });
+            s.ticks(14);
+            s.check("⭐ the hips and the steps with the walk, the arrow with the aim", ctx -> {
+                double off = offItsAim(ctx);
+                double standing = ctx.get(OFF_STANDING);
+                float hips = drawnTo(ctx, "hips");
+                float steps = steps(ctx);
+                ctx.log(String.format(Locale.ROOT, "the hips %.1f degrees right of the view, the steps %.1f of the "
+                        + "hips, the arrow %.1f off its aim", hips, steps, off));
+                return (left ? hips < -15f : hips > 60f)
+                        && Math.abs(steps - (left ? -70f : 20f)) < 8f
+                        && off < standing + 1.5;
+            });
+        }
+        s.step("stop", BowMovesScenario::release);
+        s.step("lower it", ctx -> ClientKeys.hold(SHOOT, 0f));
+        s.timeoutMs(3_000).waitUntil("the string let down", ctx -> playing(me(ctx)).isEmpty());
+        s.server("let it fly", sc -> fly(sc, true));
+        s.step("up", ctx -> ctx.mc().options.keyJump.setDown(true));
+        s.timeoutMs(3_000).waitUntil("flying", ctx -> ctx.mc().player.getAbilities().flying);
+        s.ticks(8);
+        s.step("and to the left", ctx -> {
+            ctx.mc().options.keyJump.setDown(false);
+            ctx.mc().options.keyLeft.setDown(true);
+        });
+        s.ticks(12);
+        s.check("⭐ in flight the hips are the flight's own", ctx -> {
+            double going = ctx.mc().player.getDeltaMovement().horizontalDistance();
+            ctx.log(String.format(Locale.ROOT, "%.2f blocks a tick, the hips turned %.1f degrees", going,
+                    hipsTurn(ctx)));
+            return ctx.mc().player.getAbilities().flying && going > 0.05 && Math.abs(hipsTurn(ctx)) < 1f;
+        });
+        s.step("stop", BowMovesScenario::release);
+        s.server("down again", sc -> fly(sc, false));
+        s.timeoutMs(5_000).waitUntil("on the ground", ctx -> ctx.mc().player.onGround());
+    }
+
+    private static void fly(ServerContext sc, boolean flies) {
+        sc.player().getAbilities().mayfly = flies;
+        sc.player().getAbilities().flying = flies;
+        sc.player().onUpdateAbilities();
+    }
+
+    /** Degrees right of the view a bone of the body is turned, as it is drawn. */
+    private static float drawnTo(TestContext ctx, String bone) {
+        ESObject body = ESEntityRuntime.instance(me(ctx), ESMount.BODY).root();
+        Vector3f ahead = body.findByName(bone).levelRotation(1f).transform(new Vector3f(0f, 0f, 1f));
+        return Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-ahead.x, ahead.z)) - me(ctx).getYRot());
+    }
+
+    /** Degrees right of where the hips are going that the legs step. */
+    private static float steps(TestContext ctx) {
+        AnimGraphInstance stance = stance(ctx);
+        return stance.getParam(BlueprintJavaUpdates.slot(stance, XingqiStanceUpdate.DIRECTION, VarType.FLOAT));
+    }
+
+    /** Degrees to the right the bow's stance turns the hips. */
+    private static float hipsTurn(TestContext ctx) {
+        AnimGraphInstance stance = stance(ctx);
+        return -stance.getParam(BlueprintJavaUpdates.slot(stance, XingqiStanceUpdate.HIPS, VarType.VECTOR) + 1);
+    }
+
+    private static AnimGraphInstance stance(TestContext ctx) {
+        return ESEntityRuntime.instance(me(ctx), ESMount.BODY)
+                .root()
+                .getComponentInChildren(AnimationBlueprintComponent.class)
+                .linkedInstances()
+                .values()
+                .stream()
+                .filter(each -> BlueprintJavaUpdates.slot(each, XingqiStanceUpdate.STEPPING, VarType.FLOAT) >= 0)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /** Degrees between where the arrow on the string points, as it is drawn, and what the crosshair is on. */
+    private static double offItsAim(TestContext ctx) {
+        ESObject tip = ESEntityRuntime.instance(me(ctx), HeldWeapons.MOUNT).root().findByName(StarBowComponent.TIP);
+        Vec3 points = new Vec3(tip.levelRotation(1f).transform(new Vector3f(0f, 0f, 1f)));
+        Vec3 to = WeaponAim.of(me(ctx)).point().subtract(tip.levelPosition(1f)).normalize();
+        return Math.toDegrees(Math.acos(Math.clamp(points.dot(to), -1, 1)));
     }
 
     private static float offTheView(TestContext ctx) {
@@ -364,6 +474,12 @@ public class BowMovesScenario implements UIScenario {
         s.check("⭐ in the frame after the press at the latest", ctx -> {
             ctx.log("the take is there after " + watch(ctx).began(BowMoves.DODGE_MONTAGE) + " frames");
             return watch(ctx).began(BowMoves.DODGE_MONTAGE) <= 1;
+        });
+        s.ticks(3);
+        s.check("⭐ the hips as its take has them, the walk still held", ctx -> {
+            float hips = drawnTo(ctx, "hips");
+            ctx.log(String.format(Locale.ROOT, "the hips %.1f degrees right of the view", hips));
+            return Math.abs(hips) < 10f;
         });
         s.step("let the keys go", ctx -> {
             ClientKeys.hold(DODGE, 0f);

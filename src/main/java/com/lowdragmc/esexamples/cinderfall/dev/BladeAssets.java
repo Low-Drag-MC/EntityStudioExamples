@@ -633,7 +633,7 @@ public final class BladeAssets {
         return moving;
     }
 
-    private static void inStride(NodeModel player, SyncRole role) {
+    static void inStride(NodeModel player, SyncRole role) {
         setOption(player, "syncGroup", STRIDE);
         setOption(player, "syncRole", role.name());
     }

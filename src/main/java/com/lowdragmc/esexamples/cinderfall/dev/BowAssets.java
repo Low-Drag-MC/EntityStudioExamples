@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.animgraph.control.BoneControlSpace;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneModificationMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.CurveBlendOption;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SyncRole;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
@@ -98,9 +99,10 @@ import org.joml.Vector3f;
  * {@code tools/cinderfall/build_xingqi.py}.
  *
  * <p>The bow is one the wielder never stands still for: its moves are the upper body's and the stance the legs', which
- * go any way while the body faces the view ({@link WielderFacingComponent}). So the stance has its steps for eight ways,
- * two rows of them, the bow lowered and the bow drawn, played as fast as the body goes; and over everything the trunk
- * bent for the arrow to point where the wielder looks ({@link XingqiStanceUpdate}).
+ * go any way while the body faces the view ({@link WielderFacingComponent}). The legs are the built-in player's
+ * ({@link BowSteps}), under its own trunk and the arm with the bow, or under the bow's take once it is used; over
+ * everything the hips turn to the walk, and the trunk back from it and up or down for the arrow to point where the
+ * wielder looks ({@link XingqiStanceUpdate}).
  */
 public final class BowAssets {
 
@@ -137,14 +139,17 @@ public final class BowAssets {
     static final String READY = "xq_ready";
     static final String HOLD = "xq_hold_full";
     static final String LET_GO = "xq_release_full";
-
+    /** How the arm with the bow goes on the move, the bow lowered. */
+    private static final String CARRY = "xq_run_f";
+    /** How fast the feet step round under a body turning where it stands. */
+    private static final float STEP_ROUND_RATE = 0.8f;
+    private static final float TO_OTHER_FOOT = 0.08f;
 
     /** Seconds from one stance to another. */
     private static final float TO_DRAWN = 0.15f;
 
     private static final float TO_READY = 0.15f;
     private static final float TO_IDLE = 0.6f;
-    private static final float TO_STEPS = 0.12f;
 
     /** Degrees a second the body turns after the view: within a tick, whatever a hand can do. */
     static final float TURNING_RATE = 2400f;
@@ -579,17 +584,20 @@ public final class BowAssets {
         declare(blueprint, XingqiStanceUpdate.VARIABLES);
         blueprint.setJavaUpdates(List.of(XingqiStanceUpdate.ID.toString()));
 
-        String loose = steps(clips, "xingqi_loose", "xq_walk_", XingqiStanceUpdate.WALK, "xq_run_",
-                XingqiStanceUpdate.RUN);
-        String drawn = steps(clips, "xingqi_drawn", "xq_halfstep_", XingqiStanceUpdate.HALF_STEP, "xq_run_",
-                XingqiStanceUpdate.RUN);
-        for (String standing : List.of(PlayerAnimLayers.IDLE, PlayerAnimLayers.SNEAK_IDLE, PlayerAnimLayers.TURN,
-                PlayerAnimLayers.SNEAK_TURN)) {
-            BladeAssets.layer(blueprint, standing, model -> standing(model, clips, loose));
+        String moving = BowSteps.moving();
+        String sneaking = BowSteps.sneaking();
+        String crouched = BowSteps.crouched();
+        for (String standing : List.of(PlayerAnimLayers.IDLE, PlayerAnimLayers.TURN)) {
+            BladeAssets.layer(blueprint, standing,
+                    model -> steppingRound(model, standing(model, clips), "walk"));
         }
-        for (String moving : List.of(PlayerAnimLayers.MOVE, PlayerAnimLayers.SNEAK_MOVE)) {
-            BladeAssets.layer(blueprint, moving, model -> moving(model, take(clips, READY), loose, drawn));
+        for (String standing : List.of(PlayerAnimLayers.SNEAK_IDLE, PlayerAnimLayers.SNEAK_TURN)) {
+            BladeAssets.layer(blueprint, standing, model -> steppingRound(model, used(model, clips,
+                    carried(model, playing(model, crouched, -900f, -200f), take(clips, IDLE), false),
+                    XingqiStanceUpdate.KEPT), "sneak"));
         }
+        BladeAssets.layer(blueprint, PlayerAnimLayers.MOVE, model -> moving(model, clips, moving));
+        BladeAssets.layer(blueprint, PlayerAnimLayers.SNEAK_MOVE, model -> moving(model, clips, sneaking));
         String air = take(clips, "xq_air");
         BladeAssets.layer(blueprint, PlayerAnimLayers.JUMP_START, model -> airborne(model, air, "jump_start", false));
         BladeAssets.layer(blueprint, PlayerAnimLayers.JUMP_AIR, model -> airborne(model, air, "jump_air", true));
@@ -617,64 +625,85 @@ public final class BowAssets {
         return ref;
     }
 
-    /** Eight ways by how fast: the slow row at the speed its feet keep to the ground at, and the fast one. */
-    private static String steps(
-            Map<String, String> clips,
-            String name,
-            String slow,
-            XingqiStanceUpdate.Steps slowSteps,
-            String fast,
-            XingqiStanceUpdate.Steps fastSteps) {
-        List<BlendSpace.Sample> samples = new ArrayList<>();
-        // from straight back, by the left, round to straight back again
-        for (int eighth = -4; eighth <= 4; eighth++) {
-            String way = BowMoves.WAYS[Math.floorMod(eighth, BowMoves.WAYS.length)];
-            samples.add(new BlendSpace.Sample(take(clips, slow + way), eighth * 45f, slowSteps.speed()));
-            samples.add(new BlendSpace.Sample(take(clips, fast + way), eighth * 45f, fastSteps.speed()));
-        }
-        BlendSpace space = new BlendSpace(
-                name,
-                new BlendSpace.Axis(XingqiStanceUpdate.DIRECTION, -180f, 180f,
-                                BlendSpace.Smoothing.of(0.15f, BlendSpace.SmoothingType.EXPONENTIAL))
-                        .withWrapInput(true),
-                new BlendSpace.Axis(XingqiStanceUpdate.SPEED, slowSteps.speed(), fastSteps.speed(),
-                        BlendSpace.Smoothing.of(0.15f, BlendSpace.SmoothingType.EXPONENTIAL)),
-                samples);
-        return BladeAssets.write("anim/" + name + "." + BlendSpaceResource.INSTANCE.getName() + ".nbt",
+    static String writeSpace(BlendSpace space) {
+        return BladeAssets.write("anim/" + space.name() + "." + BlendSpaceResource.INSTANCE.getName() + ".nbt",
                 BlendSpaceResource.INSTANCE.getName(), BlendSpaceCodec.write(space));
     }
 
-    /**
-     * Standing: at ease, the bow up for a while after it was used, or drawn. Turned after the view, the feet step round:
-     * the body faces the view all the time, and would spin on its heels.
-     */
-    private static NodeModel standing(CustomGraphModelImpl model, Map<String, String> clips, String steps) {
+    /** Standing: at ease, the bow up for a while after it was used, or drawn. */
+    private static NodeModel standing(CustomGraphModelImpl model, Map<String, String> clips) {
         NodeModel eased = either(model, XingqiStanceUpdate.READY,
                 playing(model, take(clips, READY), -900f, 0f), TO_READY,
                 playing(model, take(clips, IDLE), -900f, 160f), TO_IDLE, -650f, 60f);
-        NodeModel still = either(model, XingqiStanceUpdate.DRAWN,
+        return either(model, XingqiStanceUpdate.DRAWN,
                 playing(model, take(clips, HOLD), -650f, -120f), TO_DRAWN, eased, TO_DRAWN, -420f, 0f);
-        NodeModel round = addNode(model, BlendSpacePlayerEditorNode.class, new Vector2f(-420f, -240f));
-        setOption(round, "blendSpace", steps);
-        wire(model, readFloat(model, XingqiStanceUpdate.STEP_WAY, -640f, -260f), "out", round, "x");
-        setInputConstant(round, "y", XingqiStanceUpdate.WALK.speed());
-        return either(model, XingqiStanceUpdate.STEPPING, round, TO_STEPS, still, TO_STEPS, -180f, 0f);
+    }
+
+    /** The feet stepping round under {@code still}: the body faces the view all along, and would spin on its heels. */
+    private static NodeModel steppingRound(CustomGraphModelImpl model, NodeModel still, String gait) {
+        NodeModel right = playing(model, BowSteps.straight(gait + "_right"), -700f, -420f);
+        NodeModel left = playing(model, BowSteps.straight(gait + "_left"), -700f, -260f);
+        for (NodeModel each : List.of(right, left)) {
+            setInputConstant(each, "playRate", STEP_ROUND_RATE);
+        }
+        NodeModel round = either(model, XingqiStanceUpdate.STEPS_RIGHT, right, TO_OTHER_FOOT, left, TO_OTHER_FOOT,
+                -420f, -300f);
+        NodeModel blend = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(-150f, 0f));
+        setOption(blend, "filters", BranchFilters.write(List.of(
+                new BranchFilters.Entry("hips", BranchFilters.INCLUDE),
+                new BranchFilters.Entry("spine", BranchFilters.EXCLUDE))));
+        wire(model, still, "pose", blend, "base");
+        wire(model, round, "pose", blend, "blend0");
+        wire(model, readFloat(model, XingqiStanceUpdate.STEPPING, -400f, 200f), "out", blend, "weight0");
+        return blend;
     }
 
     /**
-     * Moving: the bow drawn, or lowered, or for a moment after an arrow still up over the same steps, as it stands
-     * {@code ready}: it would go down and come back between one quick arrow and the next.
+     * Moving: the built-in player's walk with the bow carried in its hand; drawn, or for a moment after an arrow, the
+     * bow's own trunk over the same legs: without the moment it would go down and come back between two quick arrows.
      */
-    private static NodeModel moving(CustomGraphModelImpl model, String ready, String loose, String drawn) {
-        NodeModel raised = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(-420f, 160f));
-        setOption(raised, "filters",
+    private static NodeModel moving(CustomGraphModelImpl model, Map<String, String> clips, String steps) {
+        NodeModel legs = addNode(model, BlendSpacePlayerEditorNode.class, new Vector2f(-900f, -200f));
+        setOption(legs, "blendSpace", steps);
+        wire(model, readFloat(model, XingqiStanceUpdate.SPEED, -1150f, -240f), "out", legs, "x");
+        wire(model, readFloat(model, XingqiStanceUpdate.DIRECTION, -1150f, -190f), "out", legs, "y");
+        wire(model, readFloat(model, XingqiStanceUpdate.RATE, -1150f, -140f), "out", legs, "playRate");
+        return used(model, clips, carried(model, legs, take(clips, CARRY), true), XingqiStanceUpdate.RAISED);
+    }
+
+    /**
+     * {@code body} with the bow's arm as {@code take} has it, against the body rather than the shoulder it hangs from:
+     * the bow keeps its angle to the ground whatever the trunk does.
+     */
+    private static NodeModel carried(CustomGraphModelImpl model, NodeModel body, String take, boolean strides) {
+        NodeModel arm = playing(model, take, -900f, 0f);
+        if (strides) {
+            BladeAssets.inStride(body, SyncRole.CAN_BE_LEADER);
+            BladeAssets.inStride(arm, SyncRole.ALWAYS_FOLLOWER);
+        }
+        NodeModel blend = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(-650f, -100f));
+        setOption(blend, "filters",
+                BranchFilters.write(List.of(new BranchFilters.Entry("shoulder_l", BranchFilters.INCLUDE))));
+        setOption(blend, "meshSpaceRotationBlend", true);
+        wire(model, body, "pose", blend, "base");
+        wire(model, arm, "pose", blend, "blend0");
+        setInputConstant(blend, "weight0", 1f);
+        return blend;
+    }
+
+    /** {@code body} under the trunk of the bow in use, drawn or up between two arrows, as {@code weight} says. */
+    private static NodeModel used(
+            CustomGraphModelImpl model, Map<String, String> clips, NodeModel body, String weight) {
+        NodeModel trunk = either(model, XingqiStanceUpdate.DRAWN,
+                playing(model, take(clips, HOLD), -900f, 160f), TO_DRAWN,
+                playing(model, take(clips, READY), -900f, 320f), TO_DRAWN, -650f, 200f);
+        NodeModel blend = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(-400f, 0f));
+        setOption(blend, "filters",
                 BranchFilters.write(List.of(new BranchFilters.Entry("spine", BranchFilters.INCLUDE))));
-        wire(model, stepping(model, loose, XingqiStanceUpdate.LOOSE_RATE, 120f), "pose", raised, "base");
-        wire(model, playing(model, ready, -650f, 320f), "pose", raised, "blend0");
-        wire(model, readFloat(model, XingqiStanceUpdate.RAISED, -650f, 440f), "out", raised, "weight0");
-        return either(model, XingqiStanceUpdate.DRAWN,
-                stepping(model, drawn, XingqiStanceUpdate.DRAWN_RATE, -160f), TO_DRAWN,
-                raised, TO_DRAWN, -200f, 0f);
+        wire(model, body, "pose", blend, "base");
+        wire(model, trunk, "pose", blend, "blend0");
+        wire(model, readFloat(model, weight, -650f, 440f), "out", blend, "weight0");
+        return blend;
     }
 
     /**
@@ -700,18 +729,15 @@ public final class BowAssets {
         return blend;
     }
 
-    private static NodeModel stepping(CustomGraphModelImpl model, String space, String rate, float y) {
-        NodeModel steps = addNode(model, BlendSpacePlayerEditorNode.class, new Vector2f(-600f, y));
-        setOption(steps, "blendSpace", space);
-        wire(model, readFloat(model, XingqiStanceUpdate.DIRECTION, -850f, y - 40f), "out", steps, "x");
-        wire(model, readFloat(model, XingqiStanceUpdate.SPEED, -850f, y + 10f), "out", steps, "y");
-        wire(model, readFloat(model, rate, -850f, y + 60f), "out", steps, "playRate");
-        return steps;
-    }
-
-    /** The trunk bent over whatever pose comes in, the head left as it was. */
+    /**
+     * The hips turned to the walk under whatever pose comes in and the trunk back from it, then the trunk bent by the
+     * aim, the head left looking where it was.
+     */
     private static NodeModel aimed(CustomGraphModelImpl model) {
-        return bent(model, require(model, LayerInputPoseEditorNode.class), -700f, new String[][] {
+        return bent(model, require(model, LayerInputPoseEditorNode.class), -1450f, new String[][] {
+            {"hips", XingqiStanceUpdate.HIPS},
+            {"spine", XingqiStanceUpdate.TRUNK},
+            {"chest", XingqiStanceUpdate.TRUNK},
             {"spine", XingqiStanceUpdate.AIM_SPINE},
             {"chest", XingqiStanceUpdate.AIM_CHEST},
             {"head", XingqiStanceUpdate.AIM_HEAD}

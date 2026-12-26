@@ -721,7 +721,7 @@ public final class BowMoveAssets {
         return clip;
     }
 
-    private static String writeClip(String name, Clip clip) {
+    static String writeClip(String name, Clip clip) {
         String type = ClipResource.INSTANCE.getName();
         return BladeAssets.write("anim/clips/" + name + "." + type + ".nbt", type, ClipCodec.write(clip));
     }

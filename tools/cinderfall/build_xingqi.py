@@ -21,6 +21,8 @@ and bend the back to make up for it; over the hips of another the bow would poin
 turn is folded into what hangs from them, the spine and the legs: the pose is the same, the hips stand straight, and the
 upper body of one take over the legs of another still aims where it did.
 
+Its steps are not used (dev/BowSteps.java): of its runs one is kept, for how the arm carries the bow.
+
 The art's takes are in place. Those that go somewhere get their travel back on the root bone, read off the art's own
 preview file, to be played as movement.
 
@@ -50,8 +52,8 @@ def eight(name):
     return ['%s_%s' % (name, way) for way in WAYS]
 
 
-# loops keep every other frame: they are slow and there are many
-STANCE_LOOPS = ['xq_idle', 'xq_ready', 'xq_air'] + eight('xq_walk') + eight('xq_run') + eight('xq_halfstep')
+# loops keep every other frame: they are slow
+STANCE_LOOPS = ['xq_idle', 'xq_ready', 'xq_air', 'xq_run_f']
 LOOPS = STANCE_LOOPS + ['xq_hold_full']
 STANCE_WHOLE = ['xq_land']
 WHOLE = STANCE_WHOLE + ['xq_counter', 'xq_quick_1', 'xq_quick_2', 'xq_quick_3', 'xq_draw_full', 'xq_release_half',
