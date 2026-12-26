@@ -456,7 +456,8 @@ final class BandShader {
                 vec4 dyed = lamp < 1.5 ? ROW(@LAMP_1) : lamp < 2.5 ? ROW(@LAMP_2) : ROW(@LAMP_3);
                 burn *= mix(vec3(0.25), dyed.rgb * dyed.a * 1.6, night);
             }
-            total += burn * own * (baked > 0.5 ? corner.rgb * corner.rgb * 1.6 : vec3(1.6));
+            vec3 burning = burn * own * (baked > 0.5 ? corner.rgb * corner.rgb * 1.6 : vec3(1.6));
+            total += burning;
             total += stuff * shines * night * (0.75 + 0.25 * nv);
             total += pow(glow.rgb, vec3(2.2)) * glow.a * (0.05 + 1.5 * pow(1.0 - nv, 3.0) + burn * 2.0);
             a = picture.a;
@@ -471,10 +472,15 @@ final class BandShader {
                     + lamp(2, 5.95f, 4.90f, 4.40f, 1) + lamp(2, -5.95f, 4.90f, 4.40f, -1)
                     + lamp(3, 5.70f, 6.30f, 6.80f, 1) + lamp(3, -5.70f, 6.30f, 6.80f, -1));
 
-    /** What shines about as bright as a screen can show takes no other light: on top of its own it would change its colour. */
+    /**
+     * What shines about as bright as a screen can show takes no other light: on top of its own it would change its colour.
+     * Nor does what burns, dimly as it does by day: it is the sun on it that makes it bright then, and a pack may have it in
+     * the shade, so it makes up for that itself.
+     */
     private static final String LAMP_ALONE = """
-            vec3 stage = total - by_day;
+            vec3 stage = total - by_day + burning * 1.6 * (1.0 - night);
             float dimmed = 1.0 - smoothstep(0.6, 1.4, max(stage.r, max(stage.g, stage.b)));
+            dimmed *= 1.0 - smoothstep(0.08, 0.4, max(burning.r, max(burning.g, burning.b)));
             by_day *= dimmed;
             stuff *= dimmed;
             total = by_day + stage;
