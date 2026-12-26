@@ -1,15 +1,19 @@
 package com.lowdragmc.esexamples.cinderfall;
 
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.HashSet;
@@ -89,6 +93,8 @@ public class LairComponent extends ESComponent {
     private AssetRef entrance = AssetRef.EMPTY;
 
     private transient boolean entered;
+    /** Whether it was up in the air as it was saved: a mover comes back in the mode it starts in, which is not flight. */
+    private transient boolean savedAloft;
 
     /** Null until it has stood somewhere. */
     @Nullable
@@ -120,7 +126,30 @@ public class LairComponent extends ESComponent {
         builder.as(LairComponent.class)
                 // told as well: a client hears the music of its ground ({@link BattleMusicComponent})
                 .custom("home", ESStateField.SAVE | ESStateField.NET, LairComponent::writeHome, LairComponent::readHome)
-                .bool("entered", ESStateField.SAVE, lair -> lair.entered, (lair, entered) -> lair.entered = entered);
+                .bool("entered", ESStateField.SAVE, lair -> lair.entered, (lair, entered) -> lair.entered = entered)
+                .bool("aloft", ESStateField.SAVE, LairComponent::isAloft, (lair, aloft) -> lair.savedAloft = aloft);
+    }
+
+    private boolean isAloft() {
+        return hostEntity() instanceof LivingEntity body && DragonLeaps.isAloft(body);
+    }
+
+    /** One saved up in the air: on its wings first, then its brain again, which began before this was read back. */
+    @Override
+    public void updateTick(float deltaSeconds) {
+        if (!savedAloft) {
+            return;
+        }
+        MovementComponent mover = ESEntityRuntime.find(hostEntity(), MovementComponent.class);
+        if (mover != null && !mover.hasGameplayTag(MoverTags.IS_FLYING, true)) {
+            mover.queueNextMode(MovementModes.FLYING);
+            return;
+        }
+        savedAloft = false;
+        StateTreeComponent brain = ESEntityRuntime.find(hostEntity(), StateTreeComponent.class);
+        if (brain != null && brain.isRunning()) {
+            brain.restartLogic();
+        }
     }
 
     private void writeHome(ESStateOut out) {

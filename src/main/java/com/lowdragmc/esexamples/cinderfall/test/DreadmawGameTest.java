@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -27,6 +28,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -243,6 +245,59 @@ public final class DreadmawGameTest {
             assertEq(helper, "⭐ the way it lay at first", 0, Mth.wrapDegrees(home - 180f), 0.5);
             assertEq(helper, "⭐ and lies again", 0, Mth.wrapDegrees(dragon.yBodyRot - home), 6);
             return true;
+        });
+    }
+
+    /** Saved up in the air it comes back on its wings, and down on them: it does not drop, whoever is there or nobody. */
+    @GameTest(template = "empty", batch = "dreadmaw_reload_aloft", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void savedAloftItComesBackOnItsWings(GameTestHelper helper) {
+        Vec3 middle = floor(helper, Blocks.STONE.defaultBlockState());
+        StudioLivingEntity first = dragon(helper, middle);
+        ServerPlayer player = player(helper);
+        List<Entity> others = new ArrayList<>(List.of(player));
+        StudioLivingEntity[] now = {first};
+        int[] back = {0, 0};
+        everyTick(helper, first, others, middle, t -> {
+            if (t < 10) {
+                return false;
+            }
+            int since = (t - 10) % 200;
+            boolean somebody = t >= 210;
+            if (since == 0) {
+                standsStill(now[0]);
+                Vec3 up = place(middle, 0, -12, 20);
+                now[0].moveTo(up.x, up.y, up.z, 180f, 0f);
+                ESEntityRuntime.find(now[0], CharacterMovementComponent.class).queueNextMode(MovementModes.FLYING);
+                if (somebody) {
+                    canBeFought(player);
+                    put(player, middle, 0, 12);
+                }
+            }
+            if (since == 5) {
+                CompoundTag tag = new CompoundTag();
+                assertTrue(helper, "it is saved", now[0].save(tag));
+                now[0].discard();
+                now[0] = (StudioLivingEntity) EntityType.loadEntityRecursive(tag, helper.getLevel(), loaded -> loaded);
+                helper.getLevel().addFreshEntity(now[0]);
+                others.add(now[0]);
+            }
+            if (since <= 10) {
+                return false;
+            }
+            player.setHealth(player.getMaxHealth());
+            String told = (somebody ? " with somebody there, " : " with nobody there, ") + (since - 5) + " ticks after: "
+                    + brain(now[0]).getActiveStateNames() + " " + (now[0].getY() - middle.y) + " up";
+            if (since == 11) {
+                assertTrue(helper, "⭐ on its way down, or home" + told,
+                        brain(now[0]).getActiveStateNames().contains(somebody ? "Come Down" : "Fly Home"));
+                assertTrue(helper, "⭐ from where it was" + told, now[0].getY() - middle.y > 18);
+            }
+            assertEq(helper, "⭐ unhurt by it" + told, now[0].getMaxHealth(), now[0].getHealth());
+            if (since == 160) {
+                assertTrue(helper, "⭐ down on the floor by then" + told, now[0].getY() - middle.y < 0.5);
+            }
+            return somebody && since > 160;
         });
     }
 

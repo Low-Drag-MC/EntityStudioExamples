@@ -92,6 +92,8 @@ public final class DragonLeaps {
 
     /** Its home is come down on from no further off than this; from further, it comes down where it is. */
     private static final float OVER_HOME = 7f;
+    /** And no further than this. */
+    private static final double COMES_DOWN_MOST = 48;
 
     /** Plays where a dive is about to come down, as soon as that is settled. */
     public static final GameplayTag DIVE_CUE = GameplayTag.of(EsGameplayTags.CUE.name() + ".dreadmaw.dive");
@@ -256,7 +258,7 @@ public final class DragonLeaps {
         return new Spot(new Vec3(place.x, height, place.z), spot.yaw());
     }
 
-    /** Where it lives, the way it lies there. */
+    /** Where it lives, the way it lies there; from too far off it, the floor it is over. */
     @Nullable
     private static Spot home(LivingEntity self, @Nullable LivingEntity prey) {
         LairComponent lair = ESEntityRuntime.find(self, LairComponent.class);
@@ -264,7 +266,21 @@ public final class DragonLeaps {
             return null;
         }
         Vec3 home = lair.home();
-        return home.subtract(self.position()).horizontalDistance() > OVER_HOME ? null : new Spot(home, lair.homeYaw());
+        return home.subtract(self.position()).horizontalDistance() > OVER_HOME
+                ? under(self)
+                : new Spot(home, lair.homeYaw());
+    }
+
+    @Nullable
+    private static Spot under(LivingEntity self) {
+        HitResult floor = Collision.trace(self.level(), self.position(), self.position().subtract(0, COMES_DOWN_MOST, 0))
+                .byObjectTypes(CollisionChannels.WORLD_ID)
+                .ignore(self)
+                .single();
+        if (floor == null || !floor.blocking()) {
+            return null;
+        }
+        return new Spot(new Vec3(self.getX(), floor.impactPoint().y, self.getZ()), self.yBodyRot);
     }
 
     /**
