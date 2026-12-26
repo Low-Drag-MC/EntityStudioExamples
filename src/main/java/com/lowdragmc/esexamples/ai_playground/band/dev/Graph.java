@@ -4,11 +4,15 @@ import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphBuilder;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.ShadingModel;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.nodes.fog.ApplyFogNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.fog.FogUboNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaDiscardBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentEmissionBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentNormalBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.logic.ExpressionNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.logic.RenderEnvironmentSwitchNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelPositionBlock;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.BlockNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
@@ -111,6 +115,19 @@ final class Graph {
         wire(ShaderGraphBuilder.block(graph, ShaderGraphBuilder.fragmentStage(graph), block), input, from);
     }
 
+    /** The light the surface has of its own. A shader pack would draw it several times as bright. */
+    void ownLight(PortModel from) {
+        NodeModel block = ShaderGraphBuilder.block(graph, ShaderGraphBuilder.fragmentStage(graph), FragmentEmissionBlock.class);
+        ShaderGraphBuilder.option(block, FragmentEmissionBlock.OPTION, FragmentEmissionBlock.AS_IS);
+        wire(block, "color", from);
+    }
+
+    void normal(String space, PortModel from) {
+        NodeModel block = ShaderGraphBuilder.block(graph, ShaderGraphBuilder.fragmentStage(graph), FragmentNormalBlock.class);
+        ShaderGraphBuilder.option(block, "space", space);
+        wire(block, "normal", from);
+    }
+
     /** What is below half alpha is not drawn: a graph's blend cannot be cutout. */
     void clip() {
         NodeModel block = ShaderGraphBuilder.block(
@@ -118,8 +135,24 @@ final class Graph {
         ShaderGraphBuilder.constant(block, "cutoff", 0.5f);
     }
 
+    /** One of the two, picked when the graph is compiled; without {@code vanilla} zero. */
+    PortModel byPack(PortModel vanilla, PortModel pack, float x, float y) {
+        NodeModel either = node(RenderEnvironmentSwitchNode.class, x, y);
+        if (vanilla != null) {
+            wire(either, "vanilla", vanilla);
+        }
+        wire(either, "shaderPack", pack);
+        return out(either);
+    }
+
     ESShaderGraph done(BlendMode blend, DepthTest depthTest, boolean depthWrite, boolean cull) {
         graph.setSettings(ShaderGraphBuilder.settings(blend, depthTest, depthWrite, cull));
+        return graph;
+    }
+
+    /** As {@link #done}, for a graph that says what its surface is like: the level's light and fog come by themselves. */
+    ESShaderGraph lit(BlendMode blend, DepthTest depthTest, boolean depthWrite, boolean cull) {
+        graph.setSettings(ShaderGraphBuilder.settings(blend, depthTest, depthWrite, cull).withShadingModel(ShadingModel.LIT));
         return graph;
     }
 }

@@ -10,7 +10,10 @@ import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
 import com.lowdragmc.kilagraph.rendertype.nodes.constant.TimeNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAmbientOcclusionBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentMetallicBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentSmoothnessBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.NormalNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.PositionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.UVNode;
@@ -21,12 +24,18 @@ import com.lowdragmc.kilagraph.rendertype.nodes.logic.ExpressionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.texture.LightMapTextureNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What the stage is drawn with. By day it has the sky's and the lanterns' light, baked into its corners; in a show the day
  * goes and the lamps of the show come, whose colours and aims every material reads from one picture ({@link StageLook.Board}).
+ *
+ * <p>A shader pack lights the solid things by its own sky, as far as the sky reaches them and the show leaves it. The
+ * lanterns and the show's lamps, which it knows nothing of, stay the stage's own light.
  */
 final class BandShader {
 
@@ -78,29 +87,55 @@ final class BandShader {
                 port("lamp", "FLOAT"),
                 port("shines", "FLOAT")));
         in.addAll(common());
+        String seen = LANTERNS + STAGE + SOLID;
+        String whole = shown("total", "light");
+        NodeModel own =
+                g.expression(in, List.of(port("light", "VEC3"), port("a", "FLOAT")), numbered(seen + whole), -200, -500);
         NodeModel made = g.expression(
-                in, List.of(port("color", "VEC4"), port("a", "FLOAT")), numbered(LANTERNS + STAGE + SOLID), -200, -300);
-        g.wire(made, "base", g.picture(BuiltinShaders.BASE_COLOR, true, -900, -600));
-        g.wire(made, "normals", g.picture(BuiltinShaders.NORMAL, true, -900, -540));
-        g.wire(made, "orm", g.picture(StageLook.SURFACE, true, -900, -480));
-        g.wire(made, "glows", g.picture(BuiltinShaders.EMISSION, true, -900, -420));
-        g.wire(made, "uv", g.out(g.node(UVNode.class, -900, -340)));
-        wired(g, made);
-        g.wire(made, "corner", g.out(g.node(VertexColorNode.class, "mode", VertexColorNode.MODE_COLOR, -900, 80)));
+                in,
+                List.of(
+                        port("color", "VEC3"),
+                        port("light", "VEC3"),
+                        port("way", "VEC3"),
+                        port("smooth_", "FLOAT"),
+                        port("metal_", "FLOAT"),
+                        port("ao_", "FLOAT"),
+                        port("a", "FLOAT")),
+                numbered(seen + LAMP_ALONE + whole + WITHOUT_THE_DAY + STUFF),
+                -200,
+                100);
+        Map<String, PortModel> from = wired(g);
+        from.put("base", g.picture(BuiltinShaders.BASE_COLOR, true, -900, -600));
+        from.put("normals", g.picture(BuiltinShaders.NORMAL, true, -900, -540));
+        from.put("orm", g.picture(StageLook.SURFACE, true, -900, -480));
+        from.put("glows", g.picture(BuiltinShaders.EMISSION, true, -900, -420));
+        from.put("uv", g.out(g.node(UVNode.class, -900, -340)));
+        from.put("corner", g.out(g.node(VertexColorNode.class, "mode", VertexColorNode.MODE_COLOR, -900, 80)));
         NodeModel lights = g.node(LightUboNode.class, -900, 200);
-        g.wire(made, "l0", g.out(lights, "Light0_Direction"));
-        g.wire(made, "l1", g.out(lights, "Light1_Direction"));
-        g.wire(made, "t", g.out(g.node(TimeNode.class, -900, 260), "time"));
-        g.wire(made, "lit", g.var(StageLook.LIT, TypeHandles.COLOR, 0xFFFFFFFF, -900, 340));
-        g.wire(made, "glow", g.var(StageLook.GLOW, TypeHandles.COLOR, 0x00000000, -900, 400));
-        g.wire(made, "dye", g.var(StageLook.DYE, TypeHandles.COLOR, 0xFFFFFFFF, -900, 460));
-        g.wire(made, "baked", g.var(StageLook.BAKED, TypeHandles.FLOAT, 0f, -900, 520));
-        g.wire(made, "pearl", g.var(StageLook.PEARL, TypeHandles.FLOAT, 0f, -900, 580));
-        g.wire(made, "lamp", g.var(StageLook.LAMP, TypeHandles.FLOAT, 0f, -900, 640));
-        g.wire(made, "shines", g.var(StageLook.SHINES, TypeHandles.FLOAT, 0f, -900, 700));
-        g.fragment(FragmentBaseColorBlock.class, "color", g.fogged(g.out(made, "color"), 400, -300));
-        g.fragment(FragmentAlphaBlock.class, "alpha", g.out(made, "a"));
-        return g.done(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true);
+        from.put("l0", g.out(lights, "Light0_Direction"));
+        from.put("l1", g.out(lights, "Light1_Direction"));
+        from.put("t", g.out(g.node(TimeNode.class, -900, 260), "time"));
+        from.put("lit", g.var(StageLook.LIT, TypeHandles.COLOR, 0xFFFFFFFF, -900, 340));
+        from.put("glow", g.var(StageLook.GLOW, TypeHandles.COLOR, 0x00000000, -900, 400));
+        from.put("dye", g.var(StageLook.DYE, TypeHandles.COLOR, 0xFFFFFFFF, -900, 460));
+        from.put("baked", g.var(StageLook.BAKED, TypeHandles.FLOAT, 0f, -900, 520));
+        from.put("pearl", g.var(StageLook.PEARL, TypeHandles.FLOAT, 0f, -900, 580));
+        from.put("lamp", g.var(StageLook.LAMP, TypeHandles.FLOAT, 0f, -900, 640));
+        from.put("shines", g.var(StageLook.SHINES, TypeHandles.FLOAT, 0f, -900, 700));
+        from.forEach((input, port) -> {
+            g.wire(own, input, port);
+            g.wire(made, input, port);
+        });
+
+        // black, and with that unlit, without a pack
+        g.fragment(FragmentBaseColorBlock.class, "color", g.byPack(null, g.out(made, "color"), 400, -300));
+        g.ownLight(g.byPack(g.out(own, "light"), g.out(made, "light"), 400, -200));
+        g.normal("world", g.byPack(from.get("normal"), g.out(made, "way"), 400, -100));
+        g.fragment(FragmentSmoothnessBlock.class, "smoothness", g.byPack(null, g.out(made, "smooth_"), 400, 0));
+        g.fragment(FragmentMetallicBlock.class, "metallic", g.byPack(null, g.out(made, "metal_"), 400, 100));
+        g.fragment(FragmentAmbientOcclusionBlock.class, "ao", g.byPack(null, g.out(made, "ao_"), 400, 200));
+        g.fragment(FragmentAlphaBlock.class, "alpha", g.byPack(g.out(own, "a"), g.out(made, "a"), 400, 300));
+        return g.lit(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true);
     }
 
     /** The light that runs up the shell's ribs, each as high as its share of the sound. */
@@ -157,7 +192,7 @@ final class BandShader {
             g.wire(made, name.toLowerCase(java.util.Locale.ROOT), g.var(name, TypeHandles.FLOAT, 0f, -900, at));
             at += 60;
         }
-        wired(g, made);
+        wired(g).forEach((input, port) -> g.wire(made, input, port));
         g.fragment(FragmentBaseColorBlock.class, "color", fog ? g.fogged(g.out(made, "color"), 400, -300) : g.out(made, "color"));
         g.fragment(FragmentAlphaBlock.class, "alpha", g.out(made, "a"));
         if (clips) {
@@ -176,13 +211,26 @@ final class BandShader {
                 port("world", "VEC3"));
     }
 
-    private static void wired(Graph g, NodeModel made) {
-        g.wire(made, "map", g.out(g.node(LightMapTextureNode.class, -900, -380), "sampler"));
-        g.wire(made, "board", g.picture(StageLook.BOARD, false, -900, -660));
-        g.wire(made, "uv2", g.out(g.node(UVNode.class, "channel", "uv2", -900, -300)));
-        g.wire(made, "normal", g.out(g.node(NormalNode.class, -900, -260)));
-        g.wire(made, "view", g.out(g.node(ViewDirectionNode.class, -900, -160)));
-        g.wire(made, "world", g.out(g.node(PositionNode.class, "space", "world", -900, -100)));
+    private static Map<String, PortModel> wired(Graph g) {
+        Map<String, PortModel> from = new LinkedHashMap<>();
+        from.put("map", g.out(g.node(LightMapTextureNode.class, -900, -380), "sampler"));
+        from.put("board", g.picture(StageLook.BOARD, false, -900, -660));
+        from.put("uv2", g.out(g.node(UVNode.class, "channel", "uv2", -900, -300)));
+        from.put("normal", g.out(g.node(NormalNode.class, -900, -260)));
+        from.put("view", g.out(g.node(ViewDirectionNode.class, -900, -160)));
+        from.put("world", g.out(g.node(PositionNode.class, "space", "world", -900, -100)));
+        return from;
+    }
+
+    /** {@code as} is {@code light} as the screen shows it, what is very bright drawn in below white. */
+    private static String shown(String light, String as) {
+        return """
+                {
+                    vec3 sum = %s;
+                    sum = mix(sum, 0.72 + 0.28 * (1.0 - exp(-(sum - 0.72) / 0.28)), step(vec3(0.72), sum));
+                    %s = pow(max(sum, vec3(0.0)), vec3(1.0 / 2.2));
+                }
+                """.formatted(light, as);
     }
 
     /** Four taps a pixel, turned against the pixel's grid: the pictures have no smaller copies of themselves. */
@@ -284,24 +332,27 @@ final class BandShader {
 
             // the day and the lanterns, each with how much of it comes to this place
             float dims = 1.0 - 0.955 * night;
-            vec3 open = day * dims;
+            float share = dims;
             vec3 lantern = LANTERNS * 0.10;
             float bright = 1.0;
             if (baked > 0.5) {
-                open = day * dims * corner.a * 2.0;
+                share *= corner.a * 2.0;
                 lantern = LANTERNS * (1.0 - corner.a) * 2.0;
                 // dyed already: the dye is in the colour with the light
                 stuff *= corner.rgb * corner.rgb;
                 bright = dot(corner.rgb * corner.rgb, vec3(0.3333)) * 1.6;
             }
+            vec3 open = day * share;
             // who listens stands in the dark, before the light
             float listens = smoothstep(1.2, 0.2, p.z) * night;
             lantern *= mix(1.0, 0.55, night) * (1.0 - 0.35 * listens) * mix(0.35, 1.0, clamp(1.2 - day.g * dims, 0.0, 1.0));
             vec3 soft = mix(open * vec3(0.44, 0.42, 0.42), open * vec3(0.62, 0.66, 0.74), n.y * 0.5 + 0.5) * ao;
-            soft += lantern * (0.42 + 0.16 * n.y) * ao;
             vec3 shine = vec3(0.0);
             @key
             @fill
+            vec3 day_soft = soft;
+            vec3 day_shine = shine;
+            soft += lantern * (0.42 + 0.16 * n.y) * ao;
             // moonlight in the night of a show, from behind the shell and high
             vec3 moon = vec3(0.10, 0.17, 0.30) * night * (1.0 - 0.40 * listens);
             soft += moon * (0.10 + 0.90 * max(dot(m, normalize(vec3(-0.35, 0.80, 0.50))), 0.0)) * ao;
@@ -375,6 +426,7 @@ final class BandShader {
             float dull = 0.08 + rough * 0.9;
             vec3 above = mix(vec3(0.62, 0.52, 0.42), vec3(0.62, 0.72, 0.92), smoothstep(0.0, 0.7 + dull, r.y));
             above = mix(vec3(0.07, 0.07, 0.05), above, smoothstep(-dull, dull, r.y + 0.05)) * open;
+            vec3 day_above = above;
             above += lantern * (mix(0.06, 0.34, smoothstep(-dull, 0.6 + dull, r.y)));
             above += moon * smoothstep(-dull, dull, r.y) * 0.8;
             if (night > 0.001) {
@@ -390,9 +442,13 @@ final class BandShader {
             vec4 fit = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
             float graze = min(fit.x * fit.x, exp2(-9.28 * nv)) * fit.x + fit.y;
             vec2 mirror = vec2(-1.04, 1.04) * graze + fit.zw;
-            shine += above * (f0 * mirror.x + mirror.y) * mix(ao, 1.0, 0.25);
+            vec3 mirrored = (f0 * mirror.x + mirror.y) * mix(ao, 1.0, 0.25);
+            shine += above * mirrored;
+            day_shine += day_above * mirrored;
 
-            vec3 total = stuff * (1.0 - metal) * soft + shine * (baked > 0.5 ? clamp(bright, 0.3, 1.2) : 1.0);
+            float gloss = baked > 0.5 ? clamp(bright, 0.3, 1.2) : 1.0;
+            vec3 by_day = stuff * (1.0 - metal) * day_soft + day_shine * gloss;
+            vec3 total = stuff * (1.0 - metal) * soft + shine * gloss;
             // what shines of itself: dimly by day, and with the beat in a show
             float pulse = 0.5 + 0.5 * cos(6.2832 * beat);
             float own = mix(lit.r, lit.g, night) * mix(1.0, pulse * pulse * 1.5 + 0.25, lit.b * night);
@@ -403,9 +459,6 @@ final class BandShader {
             total += burn * own * (baked > 0.5 ? corner.rgb * corner.rgb * 1.6 : vec3(1.6));
             total += stuff * shines * night * (0.75 + 0.25 * nv);
             total += pow(glow.rgb, vec3(2.2)) * glow.a * (0.05 + 1.5 * pow(1.0 - nv, 3.0) + burn * 2.0);
-
-            total = mix(total, 0.72 + 0.28 * (1.0 - exp(-(total - 0.72) / 0.28)), step(vec3(0.72), total));
-            color = vec4(pow(max(total, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
             a = picture.a;
             """
             .replace("@base", tap("base"))
@@ -417,6 +470,30 @@ final class BandShader {
             .replace("@lamps", lamp(1, 5.15f, 3.60f, 2.30f, 1) + lamp(1, -5.15f, 3.60f, 2.30f, -1)
                     + lamp(2, 5.95f, 4.90f, 4.40f, 1) + lamp(2, -5.95f, 4.90f, 4.40f, -1)
                     + lamp(3, 5.70f, 6.30f, 6.80f, 1) + lamp(3, -5.70f, 6.30f, 6.80f, -1));
+
+    /** What shines about as bright as a screen can show takes no other light: on top of its own it would change its colour. */
+    private static final String LAMP_ALONE = """
+            vec3 stage = total - by_day;
+            float dimmed = 1.0 - smoothstep(0.6, 1.4, max(stage.r, max(stage.g, stage.b)));
+            by_day *= dimmed;
+            stuff *= dimmed;
+            total = by_day + stage;
+            """;
+
+    /**
+     * What the stage's own lights add to a picture that has the day's in it: a lantern that lights up a dark corner is
+     * hardly seen on what the sun shines on.
+     */
+    private static final String WITHOUT_THE_DAY = "vec3 without;\n" + shown("by_day", "without") + "light -= without;\n";
+
+    /** What the pack gets to light, as dark as this place is for the sky, and all of it in a show. */
+    private static final String STUFF = """
+            color = pow(min(stuff * share, vec3(1.0)), vec3(1.0 / 2.2));
+            way = n;
+            smooth_ = (1.0 - rough) * min(share, 1.0);
+            metal_ = metal;
+            ao_ = ao;
+            """;
 
     private static final String RIB = """
             int rib = clamp(int(uv.x * 11.0), 0, 10);
