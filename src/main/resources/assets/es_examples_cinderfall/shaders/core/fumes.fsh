@@ -13,6 +13,7 @@ in float vertexDistance;
 in vec2 texCoord0;
 in float age;
 flat in float each;
+in vec3 seen;
 
 out vec4 fragColor;
 
@@ -50,7 +51,7 @@ void main() {
     float out_of = length(w) * 0.27 + length(p) * 0.73 + (0.92 + 0.18 * t) * (cloud - 0.49)
             + 0.33 * smoothstep(0.46, 1.0, t);
     float mass = 0.54 * (1.0 - smoothstep(0.5, 0.66, out_of)) + 0.46 * (1.0 - smoothstep(0.33, 0.42, out_of));
-    float alpha = mass * life * Flame.z;
+    float alpha = mass * life * Flame.z * fire_clear_of_eyes(seen);
     if (alpha < 0.004) {
         discard;
     }

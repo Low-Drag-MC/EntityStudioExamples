@@ -56,6 +56,7 @@ import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.esexamples.cinderfall.AblazeComponent;
 import com.lowdragmc.esexamples.cinderfall.BattleMusicComponent;
 import com.lowdragmc.esexamples.cinderfall.BurnsAwayComponent;
+import com.lowdragmc.esexamples.cinderfall.ClearOfEyesComponent;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallSounds;
 import com.lowdragmc.esexamples.cinderfall.DragonMoves;
@@ -427,9 +428,12 @@ public final class DragonAssets {
         BurnsAwayComponent burnsAway = new BurnsAwayComponent();
         List<MeshRendererBase> hide = new ArrayList<>();
         root.getComponentsInChildren(MeshRendererBase.class, hide);
-        burnsAway.setMaterial(DragonSkin.build(hide.getFirst().owner()));
+        burnsAway.setMaterial(DragonSkin.burningAway(hide.getFirst().owner()));
         burnsAway.setSeconds(BURNS_FOR);
         root.addComponent(burnsAway);
+        ClearOfEyesComponent clearOfEyes = new ClearOfEyesComponent();
+        clearOfEyes.setMaterial(DragonSkin.clearOfEyes(hide.getFirst().owner()));
+        root.addComponent(clearOfEyes);
         // over its back, for what it lights is the floor and itself
         bone(root, "Chest").addChild(CourtAssets.firelight("firelight", new Vector3f(0f, 0.4f, 3f), 14f, 22f));
 

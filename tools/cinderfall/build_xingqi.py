@@ -26,13 +26,19 @@ Its steps are not used (dev/BowSteps.java): of its runs one is kept, for how the
 The art's takes are in place. Those that go somewhere get their travel back on the root bone, read off the art's own
 preview file, to be played as movement.
 
-One thing is not the art's: how far the bow leans in the dodges. Standing and running its top leans to the wielder's
+Not the art's are the takes the wielder sees out of their own eyes (xingqi_view.py): the arms alone, made to have the
+string where the art's have it.
+
+Nor is how far the bow leans in the dodges. Standing and running its top leans to the wielder's
 left; the dodges ahead, to the right and between threw it over to the right and back, most of half a turn within a few
 frames, which read as the bow tumbling. And the turn on the grip then came near half a turn from the one it is carried
 with, where a blend between the two goes through either side: it flipped within a frame as a dodge ended. So the bow is
 kept leaning about as it is carried, held where it was and pointing the same way.
 """
 import math, os, struct, sys
+
+import first_person, xingqi_view
+from blade_rig import Rig
 
 from build_zuijin import (FLOAT, Builder, add, angle_deg, compose, inverse, mat_apply, matrix, node_index, parents,
                           qconj, qmul, qnormalize, qrot, read_accessor, read_glb, rest, sub, subtree, world, write_glb)
@@ -87,6 +93,15 @@ class Source:
             assert len(values) == count and abs(times[-1] - (count - 1) / FPS) < 1e-3, name
             found[(self.names[channel['target']['node']], channel['target']['path'])] = values
         return found, count
+
+
+def strings_of(take, step):
+    """Where a take has the string along the bow's way, a value a frame."""
+    kept = [place[2] for place in take.get((STRING, 'translation'), [])]
+    whole = []
+    for a, b in zip(kept, kept[1:]):
+        whole += [a + (b - a) * k / step for k in range(step)]
+    return whole + kept[-1:]
 
 
 def continuous(turns):
@@ -205,6 +220,11 @@ def build(art, target):
     put(hunt, 'xq_hunt_draw', 'whole')
     put(hunt, 'xq_hunt_release', 'whole')
     put(Source(os.path.join(art, SKYFALL)), 'xq_skyfall', 'whole')
+    above = parents(gltf)
+    rig = Rig(motion.names, [above.get(i, -1) for i in range(len(motion.names))],
+              [rests[name][0] for name in motion.names], [hold if name == BOW else rests[name][1] for name in motion.names])
+    for take in xingqi_view.takes({name: strings_of(*take) for name, take in takes.items()}):
+        takes[take.name] = (first_person.tracks(rig, take, FPS), 1)
 
     # ---- the model: the bow bound at its new rest, and the arrow on a bone of its own on the string
     parent_of = parents(gltf)

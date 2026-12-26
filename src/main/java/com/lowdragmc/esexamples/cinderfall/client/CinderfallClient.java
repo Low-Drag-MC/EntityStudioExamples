@@ -1,17 +1,27 @@
 package com.lowdragmc.esexamples.cinderfall.client;
 
+import com.lowdragmc.entitystudio.client.camera.GravityView;
 import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.core.effects.EffectQuery;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShakes;
+import com.lowdragmc.entitystudio.runtime.fx.FirstPersonEffect;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.esexamples.cinderfall.CinderfallItems;
+import com.lowdragmc.esexamples.cinderfall.FirstPersonView;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.Jolts;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.EffectRenderingInventoryScreen;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -21,6 +31,7 @@ import net.neoforged.neoforge.client.event.ComputeFovModifierEvent;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import org.joml.Quaternionf;
 
 /** The client's half of the example's setup. */
 public final class CinderfallClient {
@@ -56,6 +67,8 @@ public final class CinderfallClient {
                 ViewOverlays.shake(shake, scale * CameraShakes.falloff(off, FELT_WITHIN, FELT_UP_TO));
             }
         });
+        FirstPersonView.install(new OwnView());
+        DownedView.register();
         FighterHud.register();
         WindedSprint.register(NeoForge.EVENT_BUS);
         BladeCues.register();
@@ -89,5 +102,49 @@ public final class CinderfallClient {
     private static boolean weighted(Player player) {
         AbilitySystemComponent abilities = AbilitySystems.of(player);
         return abilities != null && !abilities.getActiveEffects(WEIGHT).isEmpty();
+    }
+
+    private static final class OwnView implements FirstPersonView.Client {
+        @Override
+        public boolean isLookedOutOf(Entity body) {
+            return FirstPersonBody.isLookedOutOf(body);
+        }
+
+        @Override
+        public boolean isDoll(Entity body) {
+            Minecraft minecraft = Minecraft.getInstance();
+            return body == minecraft.player && minecraft.screen instanceof EffectRenderingInventoryScreen;
+        }
+
+        @Override
+        public void stands(float partialTicks, Quaternionf dest) {
+            if (GravityView.frame(partialTicks, dest) == null) {
+                dest.identity();
+            }
+        }
+
+        @Override
+        public void showEffects(ESObject under, boolean shown) {
+            FirstPersonEffect how = shown ? FirstPersonEffect.WORLD : FirstPersonEffect.HIDE;
+            for (PhotonFxPlayerComponent each :
+                    under.getComponentsInChildren(PhotonFxPlayerComponent.class, new ArrayList<>())) {
+                each.perspectiveSettings().firstPerson = how;
+            }
+        }
+
+        @Override
+        public float sunk(float partialTicks) {
+            return DownedView.sunk(partialTicks);
+        }
+
+        @Override
+        public boolean isNear(Entity body, double reach) {
+            // a cutscene looks out of a stand-in
+            Entity eyes = Minecraft.getInstance().getCameraEntity();
+            return eyes instanceof Player
+                    && FirstPersonBody.isLookedOutOf(eyes)
+                    && !IrisCompat.isUsingShaderPack()
+                    && eyes.distanceToSqr(body) < reach * reach;
+        }
     }
 }

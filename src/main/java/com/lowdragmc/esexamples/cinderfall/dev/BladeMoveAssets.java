@@ -137,7 +137,7 @@ public final class BladeMoveAssets {
     /** The blade's own bone, under the grip; the moves' shapes and FX go on the grip, where the blade is fixed. */
     static final String BLADE_BONE = "ZuiJin";
 
-    static final String GRIP = "grip_r";
+    public static final String GRIP = "grip_r";
 
     /**
      * The cutting length of the blade along its bone's +Y, blocks: from the guard to the tip. Its edge is less than a
@@ -161,11 +161,14 @@ public final class BladeMoveAssets {
     static final Matrix3f BLADE_FX_TURN = new Matrix3f(0f, -COS_16, -SIN_16, 0f, -SIN_16, COS_16, -1f, 0f, 0f);
 
     /**
-     * Where the guarding blade meets a blow, in the body's space (its front is −Z, its right +X): the point the art's
-     * guard FX were made at ({@code Parry01}: the blade model's {@code (1.21, 0.346, 0)}, the blade bone's
-     * {@code (0, 1.04, 0.10)}), with the body in the guard's pose, which its loop and its hit hold.
+     * Where the guarding blade meets a blow, in the blade bone's space: the point the art's guard FX were made at
+     * ({@code Parry01}: the blade model's {@code (1.21, 0.346, 0)}).
      */
-    static final Vector3f GUARD_CONTACT = new Vector3f(-0.539f, 1.012f, -0.748f);
+    static final Vector3f GUARD_CONTACT = new Vector3f(0f, 1.04f, 0.10f);
+
+    /** An FX made with its +Z ahead turned, in the same space, to the body's front, the body in the guard's pose. */
+    static final Matrix3f GUARD_FX_TURN = new Matrix3f()
+            .rotationXYZ((float) Math.toRadians(-91.50), (float) Math.toRadians(-66.13), (float) Math.toRadians(4.92));
 
     /** An FX made with its +Z ahead, turned to the body's front. */
     static final Vector3f FACING_FRONT = new Vector3f(0f, 180f, 0f);
@@ -323,8 +326,12 @@ public final class BladeMoveAssets {
 
     private BladeMoveAssets() {}
 
-    /** What {@link #build} wrote that the prefab and the ability set name. */
-    record Built(String keys, List<AbilitySetDef.Entry> abilities) {}
+    /**
+     * What {@link #build} wrote that the prefab and the ability set name.
+     *
+     * @param hands the montages of the hands in first person, beside the moves' own
+     */
+    record Built(String keys, List<AbilitySetDef.Entry> abilities, List<String> hands) {}
 
     static Built build(Map<String, String> clips, Skeleton skeleton) {
         Matrix4f blade = bladeOnGrip(skeleton);
@@ -334,7 +341,7 @@ public final class BladeMoveAssets {
                 EffectCodec.TYPE, EffectCodec.write(damage(BladeMoves.HEAVY_HIT_CUE))));
         String underfoot = expect(BladeMoves.RIFT_EFFECT, write("ability/zuijin_rift_damage.es_effect.nbt",
                 EffectCodec.TYPE, EffectCodec.write(damage(null))));
-        cues();
+        cues(blade);
         EclipseFx.build();
         crescent();
 
@@ -376,7 +383,15 @@ public final class BladeMoveAssets {
                 new AbilitySetDef.Entry(BladeEclipse.ID, BladeEclipse.INPUT),
                 new AbilitySetDef.Entry(BladeMoves.DRAW),
                 new AbilitySetDef.Entry(BladeFinish.ID));
-        return new Built(keys, abilities);
+        List<String> moves = new ArrayList<>(List.of(BladeMoves.GUARD_MONTAGE, BladeMoves.DASH_MONTAGE,
+                BladeEclipse.MONTAGE, BladeMoves.DRAW_MONTAGE));
+        for (String each : List.of(BladeMoves.REND, BladeMoves.REVERSE, BladeMoves.WHIRL, BladeMoves.CRASH,
+                BladeMoves.LUNGE, BladeMoves.AIR, BladeMoves.RIPOSTE, BladeMoves.CHARGE, BladeMoves.CHARGED,
+                BladeMoves.DROP, BladeMoves.FULL_DROP)) {
+            moves.add(BladeMoves.montage(each));
+        }
+        return new Built(keys, abilities,
+                FirstPersonLayer.hands(FirstPersonLayer.SLOT, moves, clips, BladeAssets::inFirstPerson));
     }
 
     // ---- where the blade is on the grip
@@ -1189,19 +1204,21 @@ public final class BladeMoveAssets {
 
     /**
      * The hits' FX where the blade met the body; the heavy one's front (its +Z) out of the surface struck. The guard's
-     * and the parry's at the guarding blade, facing the body's front, from where the guard takes blows.
+     * and the parry's on the guarding blade, facing the body's front, wherever the blade is seen to be: before the
+     * wielder's own eyes it is held elsewhere.
      */
-    private static void cues() {
+    private static void cues(Matrix4f blade) {
         cue("zuijin_hit", GameplayCueNotifyDef.burst(BladeMoves.HIT_CUE, List.of(new CueParticle(
                 fx("hit"), "", false, null, null, null, null))));
         cue("zuijin_heavy_hit", GameplayCueNotifyDef.burst(BladeMoves.HEAVY_HIT_CUE, List.of(new CueParticle(
                 fx("heavy_hit"), "", false, null, FRONT_OUT_OF_THE_SURFACE, null, null))));
-        cue("zuijin_guard", GameplayCueNotifyDef.burst(BladeMoves.BLOCKED_CUE, List.of(atTheGuard("guard"))));
-        cue("zuijin_parry", GameplayCueNotifyDef.burst(BladeMoves.PARRIED_CUE, List.of(atTheGuard("parry"))));
+        cue("zuijin_guard", GameplayCueNotifyDef.burst(BladeMoves.BLOCKED_CUE, List.of(atTheGuard(blade, "guard"))));
+        cue("zuijin_parry", GameplayCueNotifyDef.burst(BladeMoves.PARRIED_CUE, List.of(atTheGuard(blade, "parry"))));
     }
 
-    private static CueParticle atTheGuard(String name) {
-        return new CueParticle(fx(name), "", false, GUARD_CONTACT, FACING_FRONT, null, null);
+    private static CueParticle atTheGuard(Matrix4f blade, String name) {
+        return new CueParticle(fx(name), GRIP, false,
+                onGrip(blade, GUARD_CONTACT), fxTurnOnGrip(blade, GUARD_FX_TURN), null, null);
     }
 
     private static void cue(String name, GameplayCueNotifyDef notify) {

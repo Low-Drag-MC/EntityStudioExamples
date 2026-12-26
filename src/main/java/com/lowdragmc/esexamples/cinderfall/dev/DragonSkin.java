@@ -3,18 +3,20 @@ package com.lowdragmc.esexamples.cinderfall.dev;
 import static com.lowdragmc.esexamples.cinderfall.dev.ArenaAssets.port;
 
 import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphBuilder;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.material.RenderStateOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.esexamples.cinderfall.BurnsAwayComponent;
+import com.lowdragmc.esexamples.cinderfall.ClearOfEyesComponent;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
-
+import com.lowdragmc.kilagraph.rendertype.nodes.input.PositionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.UVNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.texture.SamplerTexture2DNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -27,12 +29,14 @@ import java.util.Map;
 import org.joml.Vector3f;
 
 /**
- * What the dragon's hide is drawn with once it is dead: its own pictures, burning away from the wound in its neck out to
- * the tips of its wings and its tail ({@link BurnsAwayComponent}).
+ * What the dragon's hide is drawn with, its own pictures, where they alone will not do: once it is dead, burning away
+ * from the wound in its neck out to the tips of its wings and its tail ({@link BurnsAwayComponent}); and to somebody
+ * looking out of their own eyes close to it, open where it is right before them ({@link ClearOfEyesComponent}).
  */
 final class DragonSkin {
 
-    private static final String NAME = "dreadmaw_burning_away";
+    private static final String BURNING_AWAY = "dreadmaw_burning_away";
+    private static final String CLEAR_OF_EYES = "dreadmaw_clear_of_eyes";
 
     /** Where it burns from, and as far as it has to go from there, lying as it dies: ahead of the body +Z, its left +X. */
     static final Vector3f WOUND = new Vector3f(-1.08f, 2f, 4.63f);
@@ -46,6 +50,11 @@ final class DragonSkin {
     /** How ragged it is, of the reach. */
     private static final float RAGGED = 0.34f;
 
+    /** Blocks from the eyes up to which nothing of it is there, and from which on all of it is. */
+    private static final float NOTHING_WITHIN = 0.6f;
+
+    private static final float ALL_FROM = 1.7f;
+
     private DragonSkin() {}
 
     /** How much of the burning is over when the fire comes to {@code away} blocks from the wound, of 1. */
@@ -53,8 +62,23 @@ final class DragonSkin {
         return (away / REACH - FIRST) / (LAST - FIRST);
     }
 
-    /** The material's file, with the pictures the mesh on {@code hide} is drawn with. */
-    static String build(ESObject hide) {
+    static String burningAway(ESObject hide) {
+        Map<String, MaterialValue> params = pictures(hide);
+        params.put(BurnsAwayComponent.PROGRESS, MaterialValue.scalar(0f));
+        return write(BURNING_AWAY, burningAway(), params);
+    }
+
+    static String clearOfEyes(ESObject hide) {
+        return write(CLEAR_OF_EYES, clearOfEyes(), pictures(hide));
+    }
+
+    private static String write(String name, ESShaderGraph graph, Map<String, MaterialValue> params) {
+        return ArenaAssets.write(new MaterialData(
+                name, ArenaAssets.graph(name, graph), params, RenderStateOverrides.NONE));
+    }
+
+    /** What the mesh on {@code hide} is drawn with. */
+    private static Map<String, MaterialValue> pictures(ESObject hide) {
         MaterialData art = ArenaAssets.art(hide);
         Map<String, MaterialValue> params = new LinkedHashMap<>();
         for (String own : List.of(BuiltinShaders.BASE_COLOR, BuiltinShaders.EMISSION, BuiltinShaders.EMISSION_COLOR)) {
@@ -63,9 +87,49 @@ final class DragonSkin {
             }
             params.put(own, art.param(own));
         }
-        params.put(BurnsAwayComponent.PROGRESS, MaterialValue.scalar(0f));
-        return ArenaAssets.write(new MaterialData(
-                NAME, ArenaAssets.graph(NAME, burningAway()), params, RenderStateOverrides.NONE));
+        return params;
+    }
+
+    /**
+     * The hide lit, glowing and going red at a blow as it is without; nearer to the eyes than it may be it thins out,
+     * pixel by pixel in an even grid.
+     */
+    private static ESShaderGraph clearOfEyes() {
+        ArenaAssets.Graph g = new ArenaAssets.Graph();
+        String body = String.join(
+                "\n",
+                // each of a square of 4 by 4 pixels goes at a distance of its own, 1 to 16 sixteenths
+                "ivec2 pixel = ivec2(gl_FragCoord.xy) & 3;",
+                "int crossed = pixel.x ^ pixel.y;",
+                "int goes = (crossed & 1) << 3 | (pixel.y & 1) << 2 | (crossed & 2) | (pixel.y & 2) >> 1;",
+                "float there = smoothstep(" + number(NOTHING_WITHIN) + ", " + number(ALL_FROM) + ", length(seen));",
+                "a = step((float(goes) + 1.0) / 16.0, there);",
+                "vec3 lit = mix(struck.rgb, hide.rgb * light.rgb, struck.a);",
+                "color = vec4(lit + glows.rgb * strength.rgb, 1.0);");
+        NodeModel clears = g.expression(
+                List.of(
+                        port("seen", "VEC3"),
+                        port("hide", "VEC4"),
+                        port("glows", "VEC4"),
+                        port("strength", "VEC4"),
+                        port("light", "VEC4"),
+                        port("struck", "VEC4")),
+                List.of(port("color", "VEC4"), port("a", "FLOAT")),
+                body,
+                -200,
+                -300);
+        NodeModel seen = g.node(PositionNode.class, -1000, -660);
+        ShaderGraphBuilder.option(seen, "space", "view");
+        g.wire(clears, "seen", g.out(seen));
+        g.wire(clears, "hide", texel(g, BuiltinShaders.BASE_COLOR, -420));
+        g.wire(clears, "glows", texel(g, BuiltinShaders.EMISSION, -200));
+        g.wire(clears, "strength", g.var(BuiltinShaders.EMISSION_COLOR, TypeHandles.COLOR, 0xFFFFFFFF, -600, 20));
+        g.wire(clears, "light", g.out(g.light(false, -1800, 400), "light"));
+        g.wire(clears, "struck", g.out(g.overlay(-1000, 160), "color"));
+        g.fragment(FragmentBaseColorBlock.class, "color", g.out(g.fogged(g.out(clears, "color"), 400, -300)));
+        g.fragment(FragmentAlphaBlock.class, "alpha", g.out(clears, "a"));
+        g.clip();
+        return g.done(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true);
     }
 
     /**

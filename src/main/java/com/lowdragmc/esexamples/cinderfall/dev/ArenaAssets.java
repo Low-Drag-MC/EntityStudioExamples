@@ -46,6 +46,7 @@ import com.lowdragmc.kilagraph.rendertype.nodes.input.UVNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.VertexColorNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.lighting.LightUboNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.logic.ExpressionNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.texture.OverlayTextureNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.texture.SamplerTexture2DNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelPositionBlock;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.BlockNode;
@@ -806,6 +807,21 @@ public final class ArenaAssets {
             wire(light, "l0", out(lights, "Light0_Direction"));
             wire(light, "l1", out(lights, "Light1_Direction"));
             return light;
+        }
+
+        /** What a blow colours a body with, on the output {@code color}; its alpha is how much of the body's own is left. */
+        NodeModel overlay(float x, float y) {
+            NodeModel channel = node(UVNode.class, x - 400, y + 120);
+            ShaderGraphBuilder.option(channel, "channel", "uv1");
+            // whole numbers, the squares of a texture of 16 by 16
+            NodeModel at = expression(
+                    List.of(port("square", "VEC2")), List.of(port("uv", "VEC2")), "uv = (square + 0.5) / 16.0;",
+                    x - 200, y + 120);
+            wire(at, "square", out(channel));
+            NodeModel texel = node(SamplerTexture2DNode.class, x, y);
+            wire(texel, "sampler", out(node(OverlayTextureNode.class, x - 200, y), "sampler"));
+            wire(texel, "uv", out(at, "uv"));
+            return texel;
         }
 
         /** {@code color} in the level's fog. */

@@ -27,9 +27,9 @@ import org.joml.Vector3f;
 
 /**
  * Where a blow of the blade goes, settled as it starts: the way the movement keys are held, or the view with none held,
- * and from there onto what is nearest to it. Told to the blow's montage as two warp targets: {@link #AIM}, which its
- * Turn Window turns the body to, and {@link #REACH}, where its Motion Warp has its step end, so that the step stops
- * short of what it strikes, or goes further to reach it.
+ * and from there onto what is nearest to it; looking out of the wielder's own eyes, straight to where they look. Told
+ * to the blow's montage as two warp targets: {@link #AIM}, which its Turn Window turns the body to, and {@link #REACH},
+ * where its Motion Warp has its step end, so that the step stops short of what it strikes, or goes further to reach it.
  *
  * <p>Asked only where the body is steered, which is what turns and moves it; every other copy follows it.
  */
@@ -49,6 +49,8 @@ public final class BladeAim {
     private static final float SIGHT = 7f;
     /** How far either side of the way it is asked to go a blow looks for something, nearest that way first. */
     private static final float[] FAN = {0f, 14f, -14f, 28f, -28f, 42f, -42f, 56f, -56f};
+
+    private static final float[] AHEAD = {0f};
     /** Beyond this nothing that means no harm is turned to. */
     private static final float MEANT = 15f;
     /** A blow lands best with the surface it strikes this far from the body's middle. */
@@ -71,11 +73,13 @@ public final class BladeAim {
         if (warping == null) {
             return;
         }
+        boolean asSeen = FirstPersonView.isOutOf(body);
         Vector3f keys = MoveInputVectors.pending(body, new Vector3f());
-        float yaw = keys.x * keys.x + keys.z * keys.z < 1e-4f ? body.getYRot() : Orientation.yawOf(keys.x, keys.z);
+        boolean onward = asSeen || keys.x * keys.x + keys.z * keys.z < 1e-4f;
+        float yaw = onward ? body.getYRot() : Orientation.yawOf(keys.x, keys.z);
         HitResult met = null;
         float turned = 0f;
-        for (float side : FAN) {
+        for (float side : asSeen ? AHEAD : FAN) {
             met = look(body, yaw + side, Math.abs(side) <= MEANT);
             if (met != null) {
                 turned = side;

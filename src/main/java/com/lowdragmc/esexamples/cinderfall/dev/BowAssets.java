@@ -69,6 +69,8 @@ import com.lowdragmc.esexamples.cinderfall.BowMoves;
 import com.lowdragmc.esexamples.cinderfall.BowSounds;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.Fighters;
+import com.lowdragmc.esexamples.cinderfall.FirstPersonHoldComponent;
+import com.lowdragmc.esexamples.cinderfall.FirstPersonUpdate;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 
 import com.lowdragmc.esexamples.cinderfall.StarArrowComponent;
@@ -192,7 +194,7 @@ public final class BowAssets {
                         moves.abilities(),
                         List.of(EffectEntry.of(BowMoves.LIGHT)),
                         List.of())));
-        BladeAssets.writePrefab(HeldWeapons.XINGQI, prefab(source, skeleton, rig, stance, grants, moves.keys()));
+        BladeAssets.writePrefab(HeldWeapons.XINGQI, prefab(source, skeleton, rig, stance, grants, moves));
         BladeAssets.writePrefab(BowMoves.ARROW, arrow(arrow));
         BladeAssets.writePrefab(BowMoves.ECHO, echo(source, skeleton, own));
         BladeAssets.writePrefab(BowMoves.HUNTING, hunting());
@@ -211,7 +213,8 @@ public final class BowAssets {
     // ---- the prefabs
 
     private static ESObject prefab(
-            SourceModel source, Skeleton skeleton, String rigBlueprint, String stance, String grants, String keys) {
+            SourceModel source, Skeleton skeleton, String rigBlueprint, String stance, String grants,
+            BowMoveAssets.Built moves) {
         ESObject root = new ESObject("xingqi");
         ESObject rig = PrefabBuilder.instantiate(root, source);
         if (rig == null) {
@@ -244,13 +247,15 @@ public final class BowAssets {
         tip.addChild(fx(StarBowComponent.HUNT_DRAW, "hunt/draw", false, false));
         tip.addChild(fx(StarBowComponent.HUNT_HOLD, "hunt/hold", true, false));
         tip.addChild(fx(StarBowComponent.RAIN_CAST, "rain/cast", false, false));
+        ESObject[] ends = new ESObject[LIMB_BONES.length];
         for (int i = 0; i < LIMB_BONES.length; i++) {
-            ESObject end = on(bones, skeleton, LIMB_BONES[i], StarBowComponent.LIMBS[i]);
+            ESObject end = ends[i] = on(bones, skeleton, LIMB_BONES[i], StarBowComponent.LIMBS[i]);
             end.addChild(fx("glow_" + StarBowComponent.LIMBS[i], "bow/limb", true, true));
             end.addChild(fx(StarBowComponent.CURRENTS[i], "bow/current", true, false));
             end.addChild(fx(StarBowComponent.HUNT_TIPS[i], "hunt/tips", true, false));
             end.addChild(fx(StarBowComponent.RAIN_TIPS[i], "rain/tips", true, false));
         }
+        rig.addComponent(new FirstPersonHoldComponent()).setEnds(ends).setHands(moves.hands());
         // no arrow on the string until one is nocked
         named(rig, StarBowComponent.NOCKED_MESH).setVisible(false);
         ESObject drawn = new ESObject(StarBowComponent.DRAW_SOUND);
@@ -279,6 +284,7 @@ public final class BowAssets {
         lens.addComponent(camera);
         boom.addChild(lens);
         root.addChild(boom);
+        root.addChild(BladeAssets.eyes());
 
         root.addComponent(new StarBowComponent());
         root.addComponent(new AnimLayerOverlayComponent()).setBlueprintRef(stance);
@@ -286,7 +292,7 @@ public final class BowAssets {
         grant.setAbilitySetRefs(List.of(grants));
         root.addComponent(grant);
         InputContextComponent input = new InputContextComponent();
-        input.setContextRef(keys);
+        input.setContextRef(moves.keys());
         root.addComponent(input);
         WielderFacingComponent facing = new WielderFacingComponent();
         facing.setMode(PlayerFacingComponent.Mode.CAMERA);
@@ -582,7 +588,8 @@ public final class BowAssets {
         blueprint.setPreviewMainBlueprint(PlayerModelAssets.BLUEPRINT);
         blueprint.setLayerInterfaces(List.of(PlayerAnimLayers.INTERFACE_ID));
         declare(blueprint, XingqiStanceUpdate.VARIABLES);
-        blueprint.setJavaUpdates(List.of(XingqiStanceUpdate.ID.toString()));
+        declare(blueprint, FirstPersonUpdate.VARIABLES);
+        blueprint.setJavaUpdates(List.of(XingqiStanceUpdate.ID.toString(), FirstPersonUpdate.ID.toString()));
 
         String moving = BowSteps.moving();
         String sneaking = BowSteps.sneaking();
@@ -602,12 +609,17 @@ public final class BowAssets {
         BladeAssets.layer(blueprint, PlayerAnimLayers.JUMP_START, model -> airborne(model, air, "jump_start", false));
         BladeAssets.layer(blueprint, PlayerAnimLayers.JUMP_AIR, model -> airborne(model, air, "jump_air", true));
         BladeAssets.layer(blueprint, PlayerAnimLayers.JUMP_LAND, model -> once(model, take(clips, "xq_land")));
-        BladeAssets.layer(blueprint, PlayerAnimLayers.POST_PROCESS, BowAssets::aimed);
+        BladeAssets.layer(blueprint, PlayerAnimLayers.POST_PROCESS, model -> FirstPersonLayer.over(
+                model,
+                aimed(model),
+                BladeAssets.loop(model, take(clips, "xq_fp_hold")),
+                BladeAssets.loop(model, take(clips, "xq_fp_run")),
+                -1500f));
         blueprint.refreshVariableTypedNodes();
         return blueprint;
     }
 
-    private static void declare(AnimationBlueprint blueprint, List<BlueprintJavaUpdates.Variable> variables) {
+    static void declare(AnimationBlueprint blueprint, List<BlueprintJavaUpdates.Variable> variables) {
         for (BlueprintJavaUpdates.Variable variable : variables) {
             var declared = blueprint.addVariable(variable.type());
             blueprint.renameVariable(declared, variable.name());
@@ -734,7 +746,7 @@ public final class BowAssets {
      * aim, the head left looking where it was.
      */
     private static NodeModel aimed(CustomGraphModelImpl model) {
-        return bent(model, require(model, LayerInputPoseEditorNode.class), -1450f, new String[][] {
+        return bent(model, require(model, LayerInputPoseEditorNode.class), -3050f, new String[][] {
             {"hips", XingqiStanceUpdate.HIPS},
             {"spine", XingqiStanceUpdate.TRUNK},
             {"chest", XingqiStanceUpdate.TRUNK},

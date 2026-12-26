@@ -158,7 +158,12 @@ public class GroundTrailComponent extends ESComponent {
             return;
         }
         boolean swept = moving(host);
-        boolean wanted = drawn(host) && !host.isPassenger() && walking(host) && !swept;
+        boolean wanted = drawn(host)
+                && !host.isPassenger()
+                && walking(host)
+                && !swept
+                // looking out of it, the blade is carried before the eyes and drags along nothing
+                && !FirstPersonView.isOutOf(host);
         // a walk that stops for a moment is the same walk; lifted off the ground or swept up by a move, the trail
         // ends there and then
         boolean grounded = (wanted || laying && !swept) && toTheGround(self, parent, at, host);

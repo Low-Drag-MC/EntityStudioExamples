@@ -131,7 +131,8 @@ public class DriverComponent extends ESComponent {
     /** The nitro bar's colour as last set. */
     private transient int nitroShown = NITRO_READY;
 
-    /** The arms' meshes this has their wearer see in first person, and the body they are of. */
+    private final transient List<MeshRendererBase> arms = new ArrayList<>();
+    /** Those of {@link #arms} this has their wearer see in first person, and the body they are of. */
     private final transient List<MeshRendererBase> armsSeen = new ArrayList<>();
 
     @Nullable
@@ -576,25 +577,37 @@ public class DriverComponent extends ESComponent {
      * body before it no more. Arms the body shows from inside by itself are left as they are.
      */
     private void seeArms(@Nullable PlayerSkinComponent body) {
-        if (body == armsOf) {
-            return;
+        if (body != armsOf) {
+            for (MeshRendererBase arm : armsSeen) {
+                arm.perspectiveSettings().firstPerson = FirstPersonRender.HIDE;
+            }
+            armsSeen.clear();
+            arms.clear();
+            armsOf = body;
+            armsOf(body, arms);
         }
-        for (MeshRendererBase arm : armsSeen) {
-            arm.perspectiveSettings().firstPerson = FirstPersonRender.HIDE;
+        // every frame: something else that showed them, a weapon held before the eyes, hides them again as it is done
+        for (MeshRendererBase arm : arms) {
+            if (arm.firstPersonRender() == FirstPersonRender.HIDE) {
+                arm.perspectiveSettings().firstPerson = FirstPersonRender.WORLD;
+                if (!armsSeen.contains(arm)) {
+                    armsSeen.add(arm);
+                }
+            }
         }
-        armsSeen.clear();
-        armsOf = body;
+    }
+
+    private static void armsOf(@Nullable PlayerSkinComponent body, List<MeshRendererBase> dest) {
         ESObject on = body == null ? null : body.owner();
         if (on == null) {
             return;
         }
-        for (List<ESObjectRef> arms : List.of(body.wideArms(), body.slimArms())) {
-            for (ESObjectRef each : arms) {
-                ESObject object = each.resolve(on.root());
+        for (List<ESObjectRef> each : List.of(body.wideArms(), body.slimArms())) {
+            for (ESObjectRef ref : each) {
+                ESObject object = ref.resolve(on.root());
                 MeshRendererBase arm = object == null ? null : object.getComponent(MeshRendererBase.class);
-                if (arm != null && arm.firstPersonRender() == FirstPersonRender.HIDE) {
-                    arm.perspectiveSettings().firstPerson = FirstPersonRender.WORLD;
-                    armsSeen.add(arm);
+                if (arm != null) {
+                    dest.add(arm);
                 }
             }
         }

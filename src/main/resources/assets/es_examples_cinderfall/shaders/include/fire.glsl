@@ -8,6 +8,12 @@ float fire_noise(vec2 p) {
     return mix(mix(corners.x, corners.y, f.x), mix(corners.z, corners.w, f.x), f.y);
 }
 
+// How much of what is at `seen` from the eyes is there: less and less of what is right before them, as nothing would be
+// seen but it.
+float fire_clear_of_eyes(vec3 seen) {
+    return smoothstep(0.45, 1.8, length(seen));
+}
+
 // Turns `p` about `at`, the more the nearer it is.
 vec2 fire_eddy(vec2 p, vec2 at, float turn, float tight) {
     vec2 arm = p - at;

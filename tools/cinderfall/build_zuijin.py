@@ -257,11 +257,13 @@ def hold_turn(gltf, blade):
 
 def write_takes(gltf, out, parent_of, rests, blade_joints):
     """The takes of zuijin_moves.py in place of the asset's: every bone's turn, the hips' and the grip's place, and how
-    far each goes on the root, played as root motion."""
+    far each goes on the root, played as root motion. Then those of zuijin_view.py, the arms alone."""
     import numpy as np
     from scipy.spatial.transform import Rotation
 
+    import first_person
     import zuijin_moves
+    import zuijin_view
     from blade_rig import FPS, Rig
 
     skin = gltf['skins'][next(n['skin'] for n in gltf['nodes'] if 'mesh' in n)]
@@ -274,6 +276,15 @@ def write_takes(gltf, out, parent_of, rests, blade_joints):
     moved = {node_index(gltf, name) for name in ('hips', GRIP)}
     root = node_index(gltf, ROOT)
     gltf['animations'], report = [], []
+
+    def write(name, times, channels):
+        clock = out.floats([(t,) for t in times], 'SCALAR', bounds=True)
+        anim = {'name': name, 'samplers': [], 'channels': []}
+        for (node, path), values in channels.items():
+            anim['channels'].append({'sampler': len(anim['samplers']), 'target': {'node': node, 'path': path}})
+            anim['samplers'].append({'input': out.copy(clock), 'output': out.copy(values), 'interpolation': 'LINEAR'})
+        gltf['animations'].append(anim)
+
     for take in zuijin_moves.takes():
         frames = round(take.seconds * FPS)
         times = [take.seconds * k / frames for k in range(frames + 1)]
@@ -286,7 +297,6 @@ def write_takes(gltf, out, parent_of, rests, blade_joints):
             ways.append((0.0, 0.0, ahead))
         places, turns = np.array(places), np.array(turns)
         channels = {}
-        clock = out.floats([(t,) for t in times], 'SCALAR', bounds=True)
         for i in body:
             if i == root:
                 continue
@@ -304,12 +314,15 @@ def write_takes(gltf, out, parent_of, rests, blade_joints):
         assert np.abs(np.abs(turns[:, blade] @ np.array(rests[blade][1])) - 1).max() < 1e-6, 'the blade turned in the grip'
         if ways[-1][2]:
             channels[(root, 'translation')] = out.floats(ways, 'VEC3')
-        anim = {'name': take.name, 'samplers': [], 'channels': []}
-        for (node, path), values in channels.items():
-            anim['channels'].append({'sampler': len(anim['samplers']), 'target': {'node': node, 'path': path}})
-            anim['samplers'].append({'input': out.copy(clock), 'output': out.copy(values), 'interpolation': 'LINEAR'})
-        gltf['animations'].append(anim)
+        write(take.name, times, channels)
         report.append((take.name, take.seconds, ways[-1][2]))
+    for take in zuijin_view.takes():
+        tracks = first_person.tracks(rig, take, FPS)
+        frames = len(next(iter(tracks.values()))) - 1
+        write(take.name, [take.seconds * k / frames for k in range(frames + 1)],
+              {(node_index(gltf, name), path): out.floats(values, 'VEC4' if path == 'rotation' else 'VEC3')
+               for (name, path), values in tracks.items()})
+        report.append((take.name, take.seconds, 0.0))
     return report
 
 

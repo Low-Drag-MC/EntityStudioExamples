@@ -31,6 +31,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEdi
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CopyPoseFromMeshEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ExprEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
@@ -54,6 +55,7 @@ import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
 import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import com.lowdragmc.entitystudio.runtime.camera.VanillaHands;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
@@ -79,6 +81,8 @@ import com.lowdragmc.esexamples.cinderfall.BladeMoves;
 import com.lowdragmc.esexamples.cinderfall.CinderfallExample;
 import com.lowdragmc.esexamples.cinderfall.CinderfallSounds;
 import com.lowdragmc.esexamples.cinderfall.Fighters;
+import com.lowdragmc.esexamples.cinderfall.FirstPersonHoldComponent;
+import com.lowdragmc.esexamples.cinderfall.FirstPersonUpdate;
 import com.lowdragmc.esexamples.cinderfall.GroundTrailComponent;
 import com.lowdragmc.esexamples.cinderfall.HeldWeapons;
 import com.lowdragmc.esexamples.cinderfall.WielderFacingComponent;
@@ -199,7 +203,25 @@ public final class BladeAssets {
 
     private BladeAssets() {}
 
+    /** The take of {@code zuijin_view.py} for one of the body's. */
+    static String inFirstPerson(String take) {
+        return take.equals(IDLE) ? "zj_fp_hold" : take.replace("zj_", "zj_fp_");
+    }
+
     public record Built(SourceModel source, Map<String, String> clips, String stance, String rig, String grants) {}
+
+    /**
+     * The view in first person: the wearer's own eyes, no boom trailing behind the arms held before them, and none of
+     * Minecraft's hands.
+     */
+    static ESObject eyes() {
+        ESObject eyes = new ESObject("Eyes");
+        CameraComponent camera = new CameraComponent();
+        camera.perspective = PerspectiveFilter.FIRST_PERSON;
+        camera.vanillaHands = VanillaHands.NONE;
+        eyes.addComponent(camera);
+        return eyes;
+    }
 
     /** Builds every file. On the client thread. */
     public static Built build() {
@@ -238,8 +260,8 @@ public final class BladeAssets {
                         moves.abilities(),
                         List.of(EffectEntry.of(weight)),
                         List.of())));
-        writePrefab(
-                HeldWeapons.ZUIJIN, prefab(source, skeleton, blade, rigBlueprint, stance, grants, moves.keys()));
+        writePrefab(HeldWeapons.ZUIJIN,
+                prefab(source, skeleton, blade, rigBlueprint, stance, grants, moves.keys(), moves.hands()));
         return new Built(source, clips, stance, rigBlueprint, grants);
     }
 
@@ -311,7 +333,8 @@ public final class BladeAssets {
             String rigBlueprint,
             String stance,
             String grants,
-            String keys) {
+            String keys,
+            List<String> hands) {
         ESObject root = new ESObject("zuijin");
         ESObject rig = PrefabBuilder.instantiate(root, source);
         if (rig == null) {
@@ -338,6 +361,7 @@ public final class BladeAssets {
         tip.transform().setLocalPosition(frame.getTranslation(new Vector3f()), false);
         tip.transform().localRotation(frame.getNormalizedRotation(new Quaternionf()));
         bones[skeleton.indexOf(BladeMoveAssets.GRIP)].addChild(tip);
+        rig.addComponent(new FirstPersonHoldComponent()).setEnds(tip).setHands(hands);
 
         // the blade smoulders for as long as it is held (the art's V3_Cases, every take)
         ESObject ink = new ESObject(INK_FX);
@@ -367,8 +391,7 @@ public final class BladeAssets {
         trail.addComponent(dragged);
         root.addChild(trail);
 
-        // held, the view goes over the right shoulder and further back than vanilla's, the whole blade in it; first
-        // person stays at the eyes, the arm folding away
+        // held, the view goes over the right shoulder and further back than vanilla's, the whole blade in it
         ESObject boom = new ESObject("CameraBoom");
         SpringArmComponent arm = new SpringArmComponent();
         arm.targetArmLength = CAMERA_DISTANCE;
@@ -382,6 +405,7 @@ public final class BladeAssets {
         lens.addComponent(camera);
         boom.addChild(lens);
         root.addChild(boom);
+        root.addChild(eyes());
 
         root.addComponent(new AnimLayerOverlayComponent()).setBlueprintRef(stance);
         AbilityGrantComponent grant = new AbilityGrantComponent();
@@ -511,6 +535,8 @@ public final class BladeAssets {
      * <p>The blade's takes move forward only, and its body turns to its walk ({@link WielderFacingComponent}), so
      * moving plays them forward. Walking and sprinting, the body is the built-in player's own, as its stance moves it,
      * but for the arm holding the blade, which is the blade's run's, in step.
+     *
+     * <p>Over all of it, for whoever looks out of the body, the arms of its first-person takes ({@link FirstPersonLayer}).
      */
     static AnimationBlueprint stance(Map<String, String> clips) {
         AnimationBlueprint blueprint = new AnimationBlueprint();
@@ -523,6 +549,8 @@ public final class BladeAssets {
             var variable = blueprint.addVariable(VarType.FLOAT);
             blueprint.renameVariable(variable, name);
         }
+        BowAssets.declare(blueprint, FirstPersonUpdate.VARIABLES);
+        blueprint.setJavaUpdates(List.of(FirstPersonUpdate.ID.toString()));
         copyFromMain(blueprint, List.of(SPEED, DIRECTION, RATE));
 
         layer(blueprint, PlayerAnimLayers.IDLE, model -> loop(model, clips.get(IDLE)));
@@ -533,6 +561,13 @@ public final class BladeAssets {
         layer(blueprint, PlayerAnimLayers.JUMP_START, model -> jumping(model, "jump_start", false, 1f, idle, true));
         layer(blueprint, PlayerAnimLayers.JUMP_AIR, model -> jumping(model, "jump_air", true, 1f, idle, true));
         layer(blueprint, PlayerAnimLayers.JUMP_LAND, model -> jumping(model, "jump_land", false, 1.4f, idle, false));
+        layer(blueprint, PlayerAnimLayers.POST_PROCESS, model -> FirstPersonLayer.over(
+                model,
+                require(model, LayerInputPoseEditorNode.class),
+                loop(model, clips.get(inFirstPerson(IDLE))),
+                loop(model, clips.get(inFirstPerson(RUN))),
+                -1500f));
+        blueprint.refreshVariableTypedNodes();
         return blueprint;
     }
 

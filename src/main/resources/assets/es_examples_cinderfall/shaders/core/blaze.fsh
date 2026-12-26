@@ -53,7 +53,7 @@ void main() {
 
     // going out it goes from its cool tips down
     float alpha = gas.a * (1.0 - smoothstep(gas.r, gas.r + 0.15, (1.0 - left) * 1.15)) * smoothstep(0.0, 0.3, left);
-    alpha *= there;
+    alpha *= there * fire_clear_of_eyes(seen);
     // a wall of it looked at along itself is a line
     alpha *= smoothstep(0.04, 0.24, abs(dot(normalize(seen), normalize(faces))));
     if (Near.y > Near.x && dot(seen, faces) > 0.0) {

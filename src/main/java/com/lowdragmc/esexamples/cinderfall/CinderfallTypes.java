@@ -19,6 +19,7 @@ public final class CinderfallTypes {
     public static final String BEAST_CATEGORY = CinderfallExample.NS + ".category.beast";
 
     public static ESComponentType wielderFacing;
+    public static ESComponentType firstPersonHold;
     public static ESComponentType groundTrail;
     public static ESComponentType groundRift;
     public static ESComponentType lair;
@@ -28,6 +29,7 @@ public final class CinderfallTypes {
     public static ESComponentType ablaze;
     public static ESComponentType court;
     public static ESComponentType burnsAway;
+    public static ESComponentType clearOfEyes;
     public static ESComponentType lava;
     public static ESComponentType fighter;
     public static ESComponentType stamina;
@@ -44,6 +46,11 @@ public final class CinderfallTypes {
     public static void register() {
         wielderFacing = ESComponents.register(
                 ESComponentType.of(WielderFacingComponent.TYPE, WielderFacingComponent::new).category(WEAPON_CATEGORY));
+        // every frame, drawn or not: nothing of a body looked out of is drawn until this has shown its arms
+        firstPersonHold = ESComponents.register(
+                ESComponentType.of(FirstPersonHoldComponent.TYPE, FirstPersonHoldComponent::new)
+                        .category(WEAPON_CATEGORY)
+                        .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
         // every frame, drawn or not: a body no longer drawn has to stop laying its trail
         groundTrail = ESComponents.register(ESComponentType.of(GroundTrailComponent.TYPE, GroundTrailComponent::new)
                 .category(WEAPON_CATEGORY)
@@ -66,6 +73,8 @@ public final class CinderfallTypes {
                 ESComponentType.of(CourtComponent.TYPE, CourtComponent::new).category(BEAST_CATEGORY));
         burnsAway = ESComponents.register(
                 ESComponentType.of(BurnsAwayComponent.TYPE, BurnsAwayComponent::new).category(BEAST_CATEGORY));
+        clearOfEyes = ESComponents.register(ESComponentType.of(ClearOfEyesComponent.TYPE, ClearOfEyesComponent::new)
+                .category(BEAST_CATEGORY));
         lava = ESComponents.register(ESComponentType.of(LavaComponent.TYPE, LavaComponent::new).category(BEAST_CATEGORY));
         fighter = ESComponents.register(
                 ESComponentType.of(FighterComponent.TYPE, FighterComponent::new).category(WEAPON_CATEGORY));
@@ -108,6 +117,7 @@ public final class CinderfallTypes {
         Objects.requireNonNull(HeldSoundNotify.TYPE);
         DragonBrain.register();
         DreadmawAnimUpdate.register();
+        FirstPersonUpdate.register();
         XingqiStanceUpdate.register();
         // abilities are looked up by id as they are granted and started: a second registration replaces the first
         BladeMoves.register();

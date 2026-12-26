@@ -205,7 +205,8 @@ public final class BowMoveAssets {
 
     private BowMoveAssets() {}
 
-    record Built(String keys, List<AbilitySetDef.Entry> abilities) {}
+    /** @param hands the montages of the hands in first person, beside the moves' own */
+    record Built(String keys, List<AbilitySetDef.Entry> abilities, List<String> hands) {}
 
     /** The import's clips by name, and the skeleton they are for. */
     record Takes(Map<String, String> clips, Skeleton skeleton) {}
@@ -235,7 +236,8 @@ public final class BowMoveAssets {
                         new AbilitySetDef.Entry(BowMoves.RAIN, BowMoves.RAIN_INPUT),
                         new AbilitySetDef.Entry(BowMoves.PHASE, GameplayTag.NONE),
                         new AbilitySetDef.Entry(BowMoves.EQUIP, GameplayTag.NONE),
-                        new AbilitySetDef.Entry(BowFinish.ID, GameplayTag.NONE)));
+                        new AbilitySetDef.Entry(BowFinish.ID, GameplayTag.NONE)),
+                hands(takes));
     }
 
     // ---- the effects
@@ -552,6 +554,29 @@ public final class BowMoveAssets {
                 0.05f,
                 RELEASE_BLEND_OUT,
                 notifies.events);
+    }
+
+    /** The montages of the hands in first person; a dodge's under those of what is drawn or let go meanwhile. */
+    private static List<String> hands(Takes takes) {
+        List<String> moves = new ArrayList<>(List.of(BowMoves.QUICK_MONTAGES));
+        moves.addAll(List.of(BowMoves.DRAW_MONTAGE, BowMoves.HALF_MONTAGE, BowMoves.FULL_MONTAGE,
+                BowMoves.COUNTER_MONTAGE, BowMoves.HUNT_MONTAGE, BowMoves.RAIN_MONTAGE, BowMoves.EQUIP_MONTAGE));
+        List<String> hands = new ArrayList<>(FirstPersonLayer.hands(
+                FirstPersonLayer.SLOT, moves, takes.clips(), BowMoveAssets::inFirstPerson));
+        hands.addAll(FirstPersonLayer.hands(
+                FirstPersonLayer.UNDER, List.of(BowMoves.DODGE_MONTAGE, BowMoves.PHASE_MONTAGE), takes.clips(),
+                BowMoveAssets::inFirstPerson));
+        return hands;
+    }
+
+    /** The take of {@code xingqi_view.py} for one of the body's: one for a dodge, whichever way it goes. */
+    private static String inFirstPerson(String take) {
+        for (String each : new String[] {"xq_dash", "xq_phase"}) {
+            if (take.startsWith(each)) {
+                return each.replace("xq_", "xq_fp_");
+            }
+        }
+        return take.replace("xq_", "xq_fp_");
     }
 
     private static void montage(String expected, String name, Timeline timeline) {
