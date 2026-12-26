@@ -13,7 +13,10 @@ import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
 import com.lowdragmc.kilagraph.rendertype.nodes.constant.TimeNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAmbientOcclusionBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentMetallicBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentSmoothnessBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.NormalNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.PositionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.UVNode;
@@ -23,9 +26,12 @@ import com.lowdragmc.kilagraph.rendertype.nodes.logic.ExpressionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.texture.LightMapTextureNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.StringJoiner;
 import org.joml.Vector3fc;
 
@@ -45,15 +51,6 @@ final class GravityShader {
 
     /** With pictures of its own baked upon it: people, guns and what stands about. */
     static ESShaderGraph baked() {
-        return baked(BlendMode.OPAQUE);
-    }
-
-    /** The same, over what is behind it. */
-    static ESShaderGraph pasted() {
-        return baked(BlendMode.TRANSLUCENT);
-    }
-
-    private static ESShaderGraph baked(BlendMode blend) {
         Graph g = new Graph();
         List<ExpressionNode.PortSpec> in = new ArrayList<>(List.of(
                 port("base", "SAMPLER2D"),
@@ -65,11 +62,14 @@ final class GravityShader {
                 port("l1", "VEC3"),
                 port("dye", "VEC4"),
                 port("flash", "VEC4"),
-                port("cracked", "FLOAT"),
-                port("indoors", "FLOAT")));
+                port("cracked", "FLOAT")));
         in.addAll(common());
         NodeModel made = g.expression(
-                in, List.of(port("color", "VEC4"), port("a", "FLOAT")), told(PLACE + BAKED + lit(true) + MIRROR + BAKED_END), -200, -300);
+                in,
+                List.of(port("color", "VEC4"), port("a", "FLOAT")),
+                told(PLACE + BAKED + MENDED + EDGE + lit(true) + MIRROR + BAKED_END),
+                -200,
+                -300);
         g.wire(made, "base", g.picture(BuiltinShaders.BASE_COLOR, true, -900, -600));
         g.wire(made, "normals", g.picture(BuiltinShaders.NORMAL, true, -900, -540));
         g.wire(made, "orm", g.picture(RoomLook.SURFACE, true, -900, -480));
@@ -81,9 +81,73 @@ final class GravityShader {
         g.wire(made, "dye", g.var(RoomLook.DYE, TypeHandles.COLOR, 0xFFFFFFFF, -900, 340));
         g.wire(made, "flash", g.var(RoomLook.FLASH, TypeHandles.COLOR, 0x00000000, -900, 400));
         g.wire(made, "cracked", g.var(RoomLook.CRACKED, TypeHandles.FLOAT, 0f, -900, 460));
-        g.wire(made, "indoors", g.var(RoomLook.INDOORS, TypeHandles.FLOAT, 1f, -900, 520));
         wired(g, made);
-        return finished(g, made, blend, true, true);
+        return finished(g, made, BlendMode.OPAQUE, true, true);
+    }
+
+    /**
+     * The same out of doors, under the sky, whose light a shader pack does by itself.
+     *
+     * @param pasted whether it is over what is behind it
+     */
+    static ESShaderGraph outdoors(boolean pasted) {
+        Graph g = new Graph();
+        List<ExpressionNode.PortSpec> in = List.of(
+                port("base", "SAMPLER2D"),
+                port("normals", "SAMPLER2D"),
+                port("orm", "SAMPLER2D"),
+                port("glows", "SAMPLER2D"),
+                port("map", "SAMPLER2D"),
+                port("uv", "VEC2"),
+                port("uv2", "VEC2"),
+                port("normal", "VEC3"),
+                port("view", "VEC3"),
+                port("l0", "VEC3"),
+                port("l1", "VEC3"),
+                port("dye", "VEC4"));
+        String seen = WAYS + BAKED + EDGE + OPEN_AIR + BY_DAY + OUTDOORS_END;
+        NodeModel own = g.expression(in, List.of(port("color", "VEC4"), port("a", "FLOAT")), seen, -200, -500);
+        NodeModel skin = g.expression(
+                in,
+                List.of(
+                        port("color", "VEC4"),
+                        port("skin", "VEC3"),
+                        port("way", "VEC3"),
+                        port("smooth_", "FLOAT"),
+                        port("metal_", "FLOAT"),
+                        port("ao_", "FLOAT"),
+                        port("a", "FLOAT")),
+                seen + SKIN,
+                -200,
+                100);
+        Map<String, PortModel> from = new LinkedHashMap<>();
+        from.put("base", g.picture(BuiltinShaders.BASE_COLOR, true, -900, -600));
+        from.put("normals", g.picture(BuiltinShaders.NORMAL, true, -900, -540));
+        from.put("orm", g.picture(RoomLook.SURFACE, true, -900, -480));
+        from.put("glows", g.picture(BuiltinShaders.EMISSION, true, -900, -420));
+        from.put("uv", g.out(g.node(UVNode.class, -900, -340)));
+        from.put("normal", g.out(g.node(NormalNode.class, -900, -260)));
+        from.put("view", g.out(g.node(ViewDirectionNode.class, -900, -160)));
+        from.put("map", g.out(g.node(LightMapTextureNode.class, -900, -380), "sampler"));
+        from.put("uv2", g.out(g.node(UVNode.class, "channel", "uv2", -900, -300)));
+        NodeModel lights = g.node(LightUboNode.class, -900, 200);
+        from.put("l0", g.out(lights, "Light0_Direction"));
+        from.put("l1", g.out(lights, "Light1_Direction"));
+        from.put("dye", g.var(RoomLook.DYE, TypeHandles.COLOR, 0xFFFFFFFF, -900, 340));
+        from.forEach((input, port) -> {
+            g.wire(own, input, port);
+            g.wire(skin, input, port);
+        });
+
+        // black, and with that unlit, without a pack
+        g.fragment(FragmentBaseColorBlock.class, "color", g.byPack(null, g.out(skin, "skin"), 400, -300));
+        g.ownLight(g.byPack(g.out(own, "color"), g.out(skin, "color"), 400, -200));
+        g.normal("world", g.byPack(from.get("normal"), g.out(skin, "way"), 400, -100));
+        g.fragment(FragmentSmoothnessBlock.class, "smoothness", g.byPack(null, g.out(skin, "smooth_"), 400, 0));
+        g.fragment(FragmentMetallicBlock.class, "metallic", g.byPack(null, g.out(skin, "metal_"), 400, 100));
+        g.fragment(FragmentAmbientOcclusionBlock.class, "ao", g.byPack(null, g.out(skin, "ao_"), 400, 200));
+        g.fragment(FragmentAlphaBlock.class, "alpha", g.byPack(g.out(own, "a"), g.out(skin, "a"), 400, 300));
+        return g.lit(pasted ? BlendMode.TRANSLUCENT : BlendMode.OPAQUE, DepthTest.LEQUAL, true, true);
     }
 
     /** Tiles, lacquer and enamel: what is painted is in the one picture, and the material has its colours. */
@@ -204,6 +268,12 @@ final class GravityShader {
 
     // ---- the code
 
+    /** Which way the surface looks before any picture bends it, and where one looks at it from. */
+    private static final String WAYS = """
+            vec3 up = normalize(gl_FrontFacing ? normal : -normal);
+            vec3 v = normalize(view);
+            """;
+
     /** Finds the place in the room: {@code p} in its axes, {@code q} from its middle. */
     private static final String PLACE = """
             #define ROW(i) texelFetch(board, ivec2(i, 0), 0)
@@ -219,11 +289,12 @@ final class GravityShader {
             bool nowhere = abs(dot(falls.xyz, falls.xyz) - 1.0) > 0.3;
             vec4 now = ROW(@N(NOW));
             int below = clamp(int(now.x + 0.5), 0, 5);
-            vec3 up = normalize(gl_FrontFacing ? normal : -normal);
-            vec3 v = normalize(view);
-            """;
+            """ + WAYS;
 
-    /** The surface of what has pictures of its own. Leaves {@code n}, {@code stuff}, {@code f0}, {@code rough}, {@code metal}, {@code ao} and {@code burn}. */
+    /**
+     * The surface of what has pictures of its own. Leaves {@code n}, {@code stuff}, {@code rough}, {@code metal}, {@code ao}
+     * and {@code burn}; {@link #EDGE} leaves {@code f0}.
+     */
     private static final String BAKED = """
             vec4 picture = texture(base, uv);
             vec3 stuff = pow(picture.rgb, vec3(2.2));
@@ -245,6 +316,10 @@ final class GravityShader {
             float ao = surface.r;
             float rough = clamp(surface.g, 0.07, 1.0);
             float metal = surface.b;
+            """;
+
+    /** Mended with gold, along the cracks it has by now. */
+    private static final String MENDED = """
             if (cracked > 0.0) {
                 vec3 mend = texture(cracks, uv).rgb;
                 float open_ = smoothstep(cracked, cracked - 0.015, mend.g) * smoothstep(0.25, 0.6, mend.r);
@@ -254,6 +329,9 @@ final class GravityShader {
                 rough = mix(rough, 0.22, open_);
                 burn += vec3(1.0, 0.42, 0.08) * (fresh * 3.0 + open_ * 0.35);
             }
+            """;
+
+    private static final String EDGE = """
             vec3 f0 = mix(vec3(0.055), stuff, metal);
             """;
 
@@ -330,6 +408,26 @@ final class GravityShader {
                 """.formatted(to, strong);
     }
 
+    /** The light of the sky, as much as the level has here. */
+    private static final String BY_DAY = """
+            vec2 lm = clamp(uv2 / 256.0, 0.5 / 16.0, 15.5 / 16.0);
+            vec3 day = pow(texture(map, lm).rgb, vec3(2.2));
+            soft = mix(day * vec3(0.36, 0.34, 0.34), day * vec3(0.50, 0.55, 0.64), n.y * 0.5 + 0.5) * ao;
+            soft += day * (vec3(0.95, 0.88, 0.76) * max(dot(n, l0), 0.0) + vec3(0.30, 0.34, 0.42) * max(dot(n, l1), 0.0)) * mix(ao, 1.0, 0.4);
+            shine = day * (0.05 + 0.5 * pow(1.0 - nv, 5.0) * (1.0 - rough));
+            if (metal > 0.3) {
+                vec3 r = reflect(-v, n);
+                shine += day * f0 * mix(vec3(0.16, 0.14, 0.11), vec3(0.85, 0.92, 1.05), smoothstep(-0.25, 0.5, r.y)) * ao;
+            }
+            """;
+
+    /** What {@link #BY_DAY} needs from {@link #LIT}, for what is never in the room. */
+    private static final String OPEN_AIR = """
+            float nv = clamp(dot(n, v), 0.02, 1.0);
+            vec3 soft = vec3(0.0);
+            vec3 shine = vec3(0.0);
+            """;
+
     /** What light there is at {@code p} on a surface that looks along {@code n}. Leaves {@code soft} and {@code shine}. */
     private static final String LIT = """
             vec3 m = vec3(n.x * turn.x - n.z * turn.y, n.y, n.x * turn.y + n.z * turn.x);
@@ -340,7 +438,7 @@ final class GravityShader {
             sharp *= sharp;
             vec3 soft = vec3(0.0);
             vec3 shine = vec3(0.0);
-            bool within = @INSIDE && !nowhere;
+            bool within = !nowhere;
             float open_air = ao;
             if (within) {
                 vec3 gap = HALF - abs(q);
@@ -388,26 +486,17 @@ final class GravityShader {
                     soft += DYES[s] * bright * max(dot(m, l) * 0.85 + 0.15, 0.0) * (max(-dot(out_, l), 0.0) * 0.8 + 0.2) * 6.0 / (4.0 + far2) * open_air;
                 }
             } else {
-                vec2 lm = clamp(uv2 / 256.0, 0.5 / 16.0, 15.5 / 16.0);
-                vec3 day = pow(texture(map, lm).rgb, vec3(2.2));
-                soft = mix(day * vec3(0.36, 0.34, 0.34), day * vec3(0.50, 0.55, 0.64), n.y * 0.5 + 0.5) * ao;
-                soft += day * (vec3(0.95, 0.88, 0.76) * max(dot(n, @L0), 0.0) + vec3(0.30, 0.34, 0.42) * max(dot(n, @L1), 0.0)) * mix(ao, 1.0, 0.4);
-                shine = day * (0.05 + 0.5 * pow(1.0 - nv, 5.0) * (1.0 - rough));
-                if (metal > 0.3) {
-                    vec3 r = reflect(-v, n);
-                    shine += day * f0 * mix(vec3(0.16, 0.14, 0.11), vec3(0.85, 0.92, 1.05), smoothstep(-0.25, 0.5, r.y)) * ao;
-                }
+                @DAY
             }
             """
+            .replace("@DAY", BY_DAY)
             .replace("@LANTERN", lamp("lamp.xyz - p", "@WARM * lamp.w * 15.0 / (5.0 + far2)"))
             .replace("@FLASHES", lamp("at.xyz - p", "dye_.rgb * dye_.a * smoothstep(at.w, 0.0, sqrt(far2)) / (0.35 + 0.16 * far2)"));
 
-    /** @param anywhere whether it may be out of doors, under the sky; if not it is a side or a block, wide enough for shadows on it */
-    private static String lit(boolean anywhere) {
-        return LIT.replace("@INSIDE", anywhere ? "indoors > 0.5" : "true")
-                .replace("@SHADES", anywhere ? "" : SHADES)
-                .replace("@L0", anywhere ? "l0" : "up")
-                .replace("@L1", anywhere ? "l1" : "up");
+    /** @param body whether it is one of those in the room; if not it is a side or a block, wide enough for shadows on it */
+    private static String lit(boolean body) {
+        String code = LIT.replace("@SHADES", body ? "" : SHADES);
+        return body ? code : "vec3 l0 = up;\nvec3 l1 = up;\n" + code;
     }
 
     /** The room as what is glazed or of metal has it in itself. */
@@ -481,6 +570,34 @@ final class GravityShader {
             total = mix(total, pow(flash.rgb, vec3(2.2)) * 1.6, flash.a * (0.55 + 0.45 * pow(1.0 - nv, 2.0)));
             """ + END + """
             a = picture.a;
+            """;
+
+    private static final String OUTDOORS_END = """
+            vec3 total = stuff * (1.0 - metal) * soft + shine + burn;
+            """ + END + """
+            a = picture.a;
+            """;
+
+    /**
+     * What a shader pack is told: {@code color} is what shines by itself, as much as that adds to a picture that has the
+     * sky's light in it. What shines about as bright as a screen can show takes no other light: on top of its own it would
+     * change its colour.
+     */
+    private static final String SKIN = """
+            float dull = 1.0 - smoothstep(0.6, 1.4, max(burn.r, max(burn.g, burn.b)));
+            stuff *= dull;
+            shine *= dull;
+            total = stuff * (1.0 - metal) * soft + shine + burn;
+            """ + END + """
+            vec3 whole = color.rgb;
+            total = stuff * (1.0 - metal) * soft + shine;
+            """ + END + """
+            color.rgb = whole - color.rgb;
+            skin = pow(stuff, vec3(1.0 / 2.2));
+            way = n;
+            smooth_ = 1.0 - rough;
+            metal_ = metal;
+            ao_ = ao;
             """;
 
     private static final String GLAZE_END = """

@@ -50,8 +50,6 @@ public final class RoomLook {
     public static final String CRACKS = "Cracks";
     /** From 0, whole, to 1, cracked all over. */
     public static final String CRACKED = "Cracked";
-    /** 1 for what the room's own light falls on, 0 for what the sky's does. */
-    public static final String INDOORS = "Indoors";
     /** What its own light is dyed, and how strong that is in alpha: 1 is as it was painted, and it goes to 4. */
     public static final String DYE = "Dye";
     /** A light over all of it: when it is hit, and before it bursts. */

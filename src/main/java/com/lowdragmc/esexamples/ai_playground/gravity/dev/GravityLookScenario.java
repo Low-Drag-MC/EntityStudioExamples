@@ -49,7 +49,7 @@ public class GravityLookScenario implements UIScenario {
         shot(s, "lantern", 2, 9, 4, 6.5f, 14, 0);
         s.check("every shader compiles", ctx -> {
             List<String> wrong = new ArrayList<>();
-            for (String name : new String[] {"baked", "pasted", "glaze", "tea", "shine", "halo"}) {
+            for (String name : new String[] {"baked", "outdoors", "pasted", "glaze", "tea", "shine", "halo"}) {
                 File file = AssetFolders.fileAt(GravityExample.NS + "/material/" + name + ".es_shader_graph");
                 var error = ShaderGraphs.errorOf(AssetFile.refFor(file));
                 if (error != null) {

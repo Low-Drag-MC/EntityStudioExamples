@@ -23,7 +23,8 @@ import java.util.function.UnaryOperator;
 final class Materials {
 
     private final String baked = Files.graph("baked", GravityShader.baked());
-    private final String pasted = Files.graph("pasted", GravityShader.pasted());
+    private final String outdoors = Files.graph("outdoors", GravityShader.outdoors(false));
+    private final String pasted = Files.graph("pasted", GravityShader.outdoors(true));
     private final String glaze = Files.graph("glaze", GravityShader.glaze());
 
     private final Map<Side, String> tiles = new EnumMap<>(Side.class);
@@ -50,8 +51,8 @@ final class Materials {
         tea = light("tea", GravityShader.tea());
         shine = light("shine", GravityShader.shine());
         halo = light("halo", GravityShader.halo());
-        pine = write("pine", baked, outdoors(pictures("room/pine", "room/pine_normal", "room/pine_orm", "room/dark")));
-        prints = write("prints", pasted, outdoors(pictures("room/stencils", "room/flat_normal", "room/plain_orm", "room/dark")));
+        pine = write("pine", outdoors, pictures("room/pine", "room/pine_normal", "room/pine_orm", "room/dark"));
+        prints = write("prints", pasted, pictures("room/stencils", "room/flat_normal", "room/plain_orm", "room/dark"));
     }
 
     String tiles(Side side) {
@@ -64,25 +65,25 @@ final class Materials {
 
     /** With the pictures that were baked for the model {@code name}. */
     String baked(String name) {
-        return write(name, baked, own(name));
+        return write(name, baked, indoors(own(name)));
     }
 
     /** The same, cracking as it is told to. */
     String cracking(String name) {
-        Map<String, MaterialValue> params = own(name);
+        Map<String, MaterialValue> params = indoors(own(name));
         params.put(RoomLook.CRACKS, picture(name + "/" + name + "_cracks"));
         return write(name, baked, params);
     }
 
     /** The same, under the sky. */
     String outside(String name) {
-        return write(name + "_outside", baked, outdoors(own(name)));
+        return write(name + "_outside", outdoors, own(name));
     }
 
     /** Painted china with a light in it, which shines in the colours it is painted. */
     String lamp(String name) {
         String own = name + "/" + name;
-        Map<String, MaterialValue> params = pictures(own, own + "_normal", own + "_orm", own);
+        Map<String, MaterialValue> params = indoors(pictures(own, own + "_normal", own + "_orm", own));
         params.put(RoomLook.DYE, MaterialValue.color(1f, 0.80f, 0.52f, 0.55f));
         return write(name + "_lamp", baked, params);
     }
@@ -90,11 +91,6 @@ final class Materials {
     private static Map<String, MaterialValue> own(String name) {
         String own = name + "/" + name;
         return pictures(own, own + "_normal", own + "_orm", own + "_glow");
-    }
-
-    private static Map<String, MaterialValue> outdoors(Map<String, MaterialValue> params) {
-        params.put(RoomLook.INDOORS, MaterialValue.scalar(0f));
-        return params;
     }
 
     private String glazed(String name, String painted, int ground, int ink, float pearl, float side) {
@@ -120,6 +116,11 @@ final class Materials {
         params.put(BuiltinShaders.NORMAL, picture(normal));
         params.put(RoomLook.SURFACE, picture(surface));
         params.put(BuiltinShaders.EMISSION, picture(glow));
+        return params;
+    }
+
+    /** What stands in the room, whole and in its light. */
+    private static Map<String, MaterialValue> indoors(Map<String, MaterialValue> params) {
         params.put(RoomLook.CRACKS, picture("room/dark"));
         params.put(RoomLook.BOARD, picture("room/board"));
         return params;
