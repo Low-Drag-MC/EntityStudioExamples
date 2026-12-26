@@ -257,7 +257,8 @@ public final class DreadmawGameTest {
         ServerPlayer player = player(helper);
         List<Entity> others = new ArrayList<>(List.of(player));
         StudioLivingEntity[] now = {first};
-        int[] back = {0, 0};
+        // with somebody there it fights once it is down, and may be up again in a leap
+        boolean[] landed = {false};
         everyTick(helper, first, others, middle, t -> {
             if (t < 10) {
                 return false;
@@ -281,6 +282,7 @@ public final class DreadmawGameTest {
                 now[0] = (StudioLivingEntity) EntityType.loadEntityRecursive(tag, helper.getLevel(), loaded -> loaded);
                 helper.getLevel().addFreshEntity(now[0]);
                 others.add(now[0]);
+                landed[0] = false;
             }
             if (since <= 10) {
                 return false;
@@ -294,8 +296,9 @@ public final class DreadmawGameTest {
                 assertTrue(helper, "⭐ from where it was" + told, now[0].getY() - middle.y > 18);
             }
             assertEq(helper, "⭐ unhurt by it" + told, now[0].getMaxHealth(), now[0].getHealth());
+            landed[0] |= now[0].getY() - middle.y < 0.5;
             if (since == 160) {
-                assertTrue(helper, "⭐ down on the floor by then" + told, now[0].getY() - middle.y < 0.5);
+                assertTrue(helper, "⭐ down on the floor by then" + told, landed[0]);
             }
             return somebody && since > 160;
         });
