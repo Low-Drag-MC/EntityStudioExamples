@@ -37,6 +37,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Mirror;
@@ -143,6 +144,8 @@ public class BattleSoundsScenario implements UIScenario {
             sc.put(PLACED, ScenePlacing.place(sc.level(), CinderfallExample.SCENE, corner, Rotation.NONE, Mirror.NONE));
         });
         s.timeoutMs(60_000).waitUntilServer("it is down", sc -> placing(sc).isDone());
+        // away from it, it is to go on as it is: its world let go of, it would begin again asleep
+        s.server("held loaded", sc -> hold(sc, true));
         s.server("to the gate, looked through", sc -> stand(sc, -26));
         s.timeoutMs(10_000).waitUntil("⭐ asleep: its lair's music, as loud as it gets", ctx -> volume(ctx, LAIR) == 1f);
         onlyOnce(s, LAIR);
@@ -178,11 +181,13 @@ public class BattleSoundsScenario implements UIScenario {
         });
         s.ticks(20);
         alone(s, FIGHT);
+        // it may well begin the fight with a blow, and walk only after that
+        s.timeoutMs(60_000).waitUntil("it has walked", ctx -> stepsAndPairs(ctx)[0] > 4);
         s.step("⭐ a foot comes down once, however aslant it walks", ctx -> {
             int[] steps = stepsAndPairs(ctx);
             // one pair can be: halfway between two walks each is as much of the pose as the other
-            ctx.check("⭐ of its steps, those with another right on their heels", steps[0] > 4 && steps[1] <= 1,
-                    "at most one", steps[1] + " of " + steps[0]);
+            ctx.check("⭐ of its steps, those with another right on their heels", steps[1] <= 1, "at most one",
+                    steps[1] + " of " + steps[0]);
         });
 
         s.server("nothing of its own from here", sc -> {
@@ -290,6 +295,7 @@ public class BattleSoundsScenario implements UIScenario {
             }
         });
         s.teardownServer("the scene, the player as they were", sc -> {
+            hold(sc, false);
             placing(sc).join().loaded(sc.level(), each -> true).forEach(Entity::discard);
             placing(sc).join().release();
             sc.server().setDifficulty(sc.get(DIFFICULTY), true);
@@ -499,6 +505,11 @@ public class BattleSoundsScenario implements UIScenario {
 
     private static Vec3 middle(ServerContext sc) {
         return placing(sc).join().anchor(DragonStage.MIDDLE).orElseThrow().pos();
+    }
+
+    private static void hold(ServerContext sc, boolean loaded) {
+        ChunkPos.rangeClosed(new ChunkPos(BlockPos.containing(middle(sc))), 1)
+                .forEach(each -> sc.level().setChunkForced(each.x, each.z, loaded));
     }
 
     /** South of the middle by so much, or north of it when less than nothing: it faces north. */
