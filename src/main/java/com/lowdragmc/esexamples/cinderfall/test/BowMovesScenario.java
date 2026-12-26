@@ -154,18 +154,10 @@ public class BowMovesScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
-        // before the bow is put in the hotbar: it is taken in hand once
         s.step("an empty hand", ctx -> ctx.mc().player.getInventory().selected = EMPTY_SLOT);
         s.timeoutMs(5_000).waitUntilServer("there too", sc -> sc.player().getInventory().selected == EMPTY_SLOT);
         s.setGameMode(GameType.SURVIVAL).server("level ground, a body in front and a wall behind it, the built-in"
                 + " player worn, the bow in the hotbar", BowMovesScenario::prepare);
-        s.step("watch every frame, from behind", ctx -> {
-            ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK);
-            Watch watch = new Watch();
-            ctx.put(WATCH, watch);
-            NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Post.class, watch);
-            ctx.put(HEARD, new SoundsHeard());
-        });
         s.check("the bow's sounds are registered, without which its takes and its string are silent", ctx -> {
             List<String> missing = BowMovesScenario.missingSounds();
             ctx.log("missing " + missing);
@@ -176,7 +168,22 @@ public class BowMovesScenario implements UIScenario {
         s.timeoutMs(60_000).waitUntil("what the bow plays loaded",
                 ctx -> ESPreload.client().isPreloaded(HeldWeapons.XINGQI)
                         && ESPreload.client().pendingJobs() + FXPreloader.pendingJobs() == 0);
+        // and in hand once before anything is counted: the frame it is first worn in is as long as the take it plays
+        s.step("the bow, for the first time", ctx -> ctx.mc().player.getInventory().selected = BOW_SLOT);
+        s.timeoutMs(15_000).waitUntil("worn", ctx -> given(ctx.mc().player));
+        s.ticks(20);
+        s.step("and away", ctx -> ctx.mc().player.getInventory().selected = EMPTY_SLOT);
+        s.timeoutMs(5_000).waitUntil("not worn", ctx -> !given(ctx.mc().player));
+        s.timeoutMs(5_000).waitUntilServer("nor there", sc -> !given(sc.player()));
+        s.ticks(20);
 
+        s.step("watch every frame, from behind", ctx -> {
+            ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            Watch watch = new Watch();
+            ctx.put(WATCH, watch);
+            NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Post.class, watch);
+            ctx.put(HEARD, new SoundsHeard());
+        });
         s.step("take the bow", ctx -> ctx.mc().player.getInventory().selected = BOW_SLOT);
         s.timeoutMs(15_000).waitUntil("the bow's moves given here", ctx -> given(ctx.mc().player));
         s.timeoutMs(5_000).waitUntilServer("and there", sc -> given(sc.player()));
@@ -271,8 +278,10 @@ public class BowMovesScenario implements UIScenario {
         s.step("stop", BowMovesScenario::release);
         s.step("lower it", ctx -> ClientKeys.hold(SHOOT, 0f));
         s.timeoutMs(3_000).waitUntil("the string let down", ctx -> playing(me(ctx)).isEmpty());
-        s.server("let it fly", sc -> fly(sc, true));
+        // off the ground first: on it a tick lets nobody fly
         s.step("up", ctx -> ctx.mc().options.keyJump.setDown(true));
+        s.timeoutMs(2_000).waitUntil("off the ground", ctx -> !ctx.mc().player.onGround());
+        s.server("let it fly", sc -> fly(sc, true));
         s.timeoutMs(3_000).waitUntil("flying", ctx -> ctx.mc().player.getAbilities().flying);
         s.ticks(8);
         s.step("and to the left", ctx -> {
@@ -1046,7 +1055,7 @@ public class BowMovesScenario implements UIScenario {
         AnimationBlueprintComponent animation = system == null ? null : MontagePlays.blueprintOf(system.owner());
         return animation == null
                 ? List.of()
-                : animation.montages().instances().stream().filter(MontageInstance::isActive).toList();
+                : animation.montages().instances().stream().filter(each -> each.isActive() && !each.isAside()).toList();
     }
 
     private static List<String> playing(Entity body) {

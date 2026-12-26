@@ -88,7 +88,7 @@ public final class BowMpClient {
         AnimationBlueprintComponent animation = tree == null ? null : MontagePlays.blueprintOf(tree.root());
         return animation == null
                 ? List.of()
-                : animation.montages().instances().stream().filter(MontageInstance::isActive).toList();
+                : animation.montages().instances().stream().filter(each -> each.isActive() && !each.isAside()).toList();
     }
 
     /** Watches the player named {@code wielder} from here on. */
