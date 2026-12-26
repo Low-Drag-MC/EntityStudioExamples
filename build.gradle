@@ -58,8 +58,10 @@ neoForge {
             // The editor reads and saves each example's files in its source folder, so what is made here is what is
             // committed and shipped. Without it the dev run would read the copy taken from the last build. One
             // namespace per example: every folder under assets/ is mounted as its own.
-            file('src/main/resources/assets').eachDir { namespace ->
-                systemProperty "ldlib2.assets.${namespace.name}", namespace.absolutePath
+            ['resources', 'resources_ai_playground'].each { root ->
+                file("src/main/${root}/assets").eachDir { namespace ->
+                    systemProperty "ldlib2.assets.${namespace.name}", namespace.absolutePath
+                }
             }
             logLevel = org.slf4j.event.Level.DEBUG
         }
@@ -79,7 +81,7 @@ apply from: rootProject.file('gradle/ldlib2-tests.gradle')
 // a client (the files it made ship), and the model files those were imported from (a player's game reads the
 // import, never the model).
 tasks.named('jar', Jar) {
-    exclude 'com/lowdragmc/esexamples/*/dev/**'
+    exclude 'com/lowdragmc/esexamples/**/dev/**'
     exclude 'assets/*/es/sources/**'
 }
 
@@ -130,6 +132,8 @@ var generateModMetadata = tasks.register('generateModMetadata', ProcessResources
     into 'build/generated/sources/modMetadata'
 }
 sourceSets.main.resources.srcDir generateModMetadata
+// The AI playground's files have a root of their own: no folder can stand between assets/ and a namespace.
+sourceSets.main.resources.srcDir 'src/main/resources_ai_playground'
 neoForge.ideSyncTask generateModMetadata
 
 tasks.withType(JavaCompile).configureEach {

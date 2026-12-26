@@ -7,6 +7,11 @@ copy from.
 | --- | --- |
 | [The sports car](#the-sports-car) | A body the player gets into and drives: its own movement with two backends, seats, a prefab the player wears, an animation node of the mod's own, sound, lights, effects and a HUD |
 | [The cinderfall fight](#the-cinderfall-fight) | A boss and two weapons: abilities and montages predicted over the network, a State Tree, a scene prefab, cutscenes, effects, stamina and bars, music that follows the fight |
+
+Then there is [the AI playground](#the-ai-playground), eight games an AI made by itself, from the idea to the last sound:
+
+| Game | What it shows |
+| --- | --- |
 | [Living chess](#living-chess) | A whole game of chess, against the computer or a friend, whose pieces are statues that walk to their squares and fight for them: 12 animated figures performed by each client from one line of game state, a camera that films every duel, effects, sound, and an interface over the world |
 | [The owl's shop](#the-owls-shop) | A shop in a hollow stump, kept by an owl that thinks for itself: it fetches what it is asked for, haggles face to face, listens and looks about, and flies after thieves; a face driven bone by bone, a camera and an interface at the counter, and an entity that carries players off |
 | [Croak & Roll](#croak--roll) | A concert in a swamp that one plays along with, by oneself or with three friends: notes judged by the clock of the sound card, four monsters whose clips are laid to the beat of any song, a crowd of dozens, a light show in the shaders of the stage, and an interface with posters and a results paper |
@@ -25,7 +30,15 @@ Each example stands alone and shares nothing with another, so one can be read, o
 | Ids | `es_examples_<example>:…` for its prefabs, components, sounds and the rest; its text keys start `es_examples_<example>.` |
 | Tools | `tools/<example>/` |
 
-`ESExamples` only starts each example.
+The playground's games are kept the same way, one folder further down:
+
+| | |
+| --- | --- |
+| Code | `src/main/java/com/lowdragmc/esexamples/ai_playground/<example>/` |
+| Files | `src/main/resources_ai_playground/assets/es_examples_<example>/` |
+| Tools | `tools/ai_playground/<example>/` |
+
+`ESExamples` only starts each example, and `AiPlayground` each of the playground's.
 
 ## The sports car
 
@@ -171,6 +184,11 @@ The sounds and music are made from recordings by many people. Who made each, und
 is in [credits.md](src/main/resources/assets/es_examples_cinderfall/credits.md), which ships with the mod;
 `tools/cinderfall/build_sounds.py` makes the files from those recordings.
 
+# The AI playground
+
+An AI was given this repository and a free hand, and these eight games are what it made of it: ideas, code, models, pictures,
+animations, effects, music, sounds and tests. They share nothing with the examples above, nor with one another.
+
 ## Living chess
 
 A stone court under a night sky, and on it a game of chess with every rule. The pieces are statues of two courts: they
@@ -222,7 +240,7 @@ board.
 
 ### Where things are
 
-The code is in `com.lowdragmc.esexamples.chess`, the files in `assets/es_examples_chess/`.
+The code is in `com.lowdragmc.esexamples.ai_playground.chess`, the files in `assets/es_examples_chess/`.
 
 | | |
 | --- | --- |
@@ -236,7 +254,7 @@ The code is in `com.lowdragmc.esexamples.chess`, the files in `assets/es_example
 | `client/ChessClient`, `Hand` | Playing on foot, and picking pieces |
 | `dev/` | The code that made the files: the import, the shader graph, the effects, the prefabs; and the films. Not in the jar |
 | `test/` | Its GameTests, and the test with a server and two clients |
-| `tools/chess/` | The Blender scripts that model, rig, animate and break the pieces and build the court, and the script that makes the sounds |
+| `tools/ai_playground/chess/` | The Blender scripts that model, rig, animate and break the pieces and build the court, and the script that makes the sounds |
 
 The models, textures, animations, effects and sounds are all made by those scripts, from nothing.
 
@@ -299,7 +317,7 @@ busy while you help yourself.
 
 ### Where things are
 
-The code is in `com.lowdragmc.esexamples.shop`, the files in `assets/es_examples_shop/`.
+The code is in `com.lowdragmc.esexamples.ai_playground.shop`, the files in `assets/es_examples_shop/`.
 
 | | |
 | --- | --- |
@@ -314,7 +332,7 @@ The code is in `com.lowdragmc.esexamples.shop`, the files in `assets/es_examples
 | `client/ShopHud`, `Bubble`, `ShopClient` | The list and the eye on the screen, what the owl says, and the keys |
 | `dev/` | The code that made the files: the import, the shader graph, the effects, the prefabs. Not in the jar |
 | `test/` | Its GameTests, and the test with a server and two clients |
-| `tools/shop/` | The Blender scripts that model and light the shop and make the goods and the owl with its clips, and the scripts that make the pictures and sounds |
+| `tools/ai_playground/shop/` | The Blender scripts that model and light the shop and make the goods and the owl with its clips, and the scripts that make the pictures and sounds |
 
 The models, textures, animations, effects, music and sounds are all made by those scripts, from nothing.
 
@@ -378,7 +396,7 @@ Great Croak for a chorus; stand among the crowd while a friend plays.
 
 ### Where things are
 
-The code is in `com.lowdragmc.esexamples.band`, the files in `assets/es_examples_band/`.
+The code is in `com.lowdragmc.esexamples.ai_playground.band`, the files in `assets/es_examples_band/`.
 
 | | |
 | --- | --- |
@@ -392,15 +410,15 @@ The code is in `com.lowdragmc.esexamples.band`, the files in `assets/es_examples
 | `client/StageScreen` | The interface: `MenuCard`, `ShowHud`, `ResultCard` |
 | `dev/` | The code that made the files: the import, the shader graphs, the effects, the prefabs. Not in the jar |
 | `test/` | Its GameTests, and the test with a server and two clients |
-| `tools/band/` | The Blender scripts that model, light and animate the stage, the band and the crowd, the scripts that make the pictures, and in `music/` those that write and play the songs |
+| `tools/ai_playground/band/` | The Blender scripts that model, light and animate the stage, the band and the crowd, the scripts that make the pictures, and in `music/` those that write and play the songs |
 
 ### Credits
 
 The models, textures, animations, effects, songs and note charts are all made by those scripts. The instruments and the voice are
 recordings from free libraries, nearly all of them CC0, and FluidR3 GM (MIT):
-[`tools/band/music/SOURCES.md`](tools/band/music/SOURCES.md) names each. The lettering is *Bungee* by David Jonathan Ross, and on
+[`tools/ai_playground/band/music/SOURCES.md`](tools/ai_playground/band/music/SOURCES.md) names each. The lettering is *Bungee* by David Jonathan Ross, and on
 the posters *Rye*, *Creepster*, *Monoton* and *Metal Mania*, all under the SIL Open Font License
-([text](src/main/resources/assets/es_examples_band/font/bungee_license.txt)).
+([text](src/main/resources_ai_playground/assets/es_examples_band/font/bungee_license.txt)).
 
 ## This Side Up
 
@@ -456,7 +474,7 @@ rain past; do without the guns altogether.
 
 ### Where things are
 
-The code is in `com.lowdragmc.esexamples.gravity`, the files in `assets/es_examples_gravity/`.
+The code is in `com.lowdragmc.esexamples.ai_playground.gravity`, the files in `assets/es_examples_gravity/`.
 
 | | |
 | --- | --- |
@@ -472,14 +490,14 @@ The code is in `com.lowdragmc.esexamples.gravity`, the files in `assets/es_examp
 | `client/Hud`, `Slip`, `Notices` | The interface, and the delivery slip at the end |
 | `dev/` | The code that made the files: the import, the shader graphs, the effects, the prefabs; and a bot that plays the game. Not in the jar |
 | `test/` | Its GameTests, and the test with a server and two clients |
-| `tools/gravity/` | The Blender scripts that model, paint, animate and break the china and build the crate, the scripts that make the pictures, and in `sound/` those that make the sounds and the music |
+| `tools/ai_playground/gravity/` | The Blender scripts that model, paint, animate and break the china and build the crate, the scripts that make the pictures, and in `sound/` those that make the sounds and the music |
 
 ### Credits
 
 The models, textures, animations, effects, music and sounds are all made by those scripts; the recordings some of the sounds are
-put together from are CC0, and [`tools/gravity/sound/SOURCES.md`](tools/gravity/sound/SOURCES.md) names each. The lettering is
+put together from are CC0, and [`tools/ai_playground/gravity/sound/SOURCES.md`](tools/ai_playground/gravity/sound/SOURCES.md) names each. The lettering is
 *Saira Stencil One* by Hector Gatti and Omnibus-Type, and *ZCOOL QingKe HuangYou* by the ZCOOL team, both under the SIL Open Font
-License ([text](src/main/resources/assets/es_examples_gravity/font/stencil_license.txt)).
+License ([text](src/main/resources_ai_playground/assets/es_examples_gravity/font/stencil_license.txt)).
 
 ## The Hill That Walks
 
@@ -535,7 +553,7 @@ lanterns are lit; look for the other one, on the horizon.
 
 ### Where things are
 
-The code is in `com.lowdragmc.esexamples.colossus`, the files in `assets/es_examples_colossus/`.
+The code is in `com.lowdragmc.esexamples.ai_playground.colossus`, the files in `assets/es_examples_colossus/`.
 
 | | |
 | --- | --- |
@@ -552,14 +570,14 @@ The code is in `com.lowdragmc.esexamples.colossus`, the files in `assets/es_exam
 | `colossus/body.json` | The one table of bones, shapes, mirrors and moments that the game and the Blender scripts both read |
 | `dev/` | The code that made the files: the import, the shader graphs, the effects, the prefabs; and a bot that plays the game. Not in the jar |
 | `test/` | Its GameTests, and the test with a server and two clients |
-| `tools/colossus/` | The Blender scripts that lay the giant stone by stone, dress and animate it and build the valley and its horizon, the scripts that make the pictures, and in `sound/` those that make the sounds and the music |
+| `tools/ai_playground/colossus/` | The Blender scripts that lay the giant stone by stone, dress and animate it and build the valley and its horizon, the scripts that make the pictures, and in `sound/` those that make the sounds and the music |
 
 ### Credits
 
 The models, textures, animations, effects, music and sounds are all made by those scripts; the recordings the sounds are put together
-from are CC0 or in the public domain, and [`tools/colossus/sound/SOURCES.md`](tools/colossus/sound/SOURCES.md) names each. The
+from are CC0 or in the public domain, and [`tools/ai_playground/colossus/sound/SOURCES.md`](tools/ai_playground/colossus/sound/SOURCES.md) names each. The
 lettering is *Ma Shan Zheng* by ZhongQi and *Alegreya* by Juan Pablo del Peral and Huerta Tipografica, both under the SIL Open Font License
-([text](src/main/resources/assets/es_examples_colossus/font/latin_license.txt)).
+([text](src/main/resources_ai_playground/assets/es_examples_colossus/font/latin_license.txt)).
 
 ## The Nursery Floor War
 
@@ -620,7 +638,7 @@ cat; look at the pictures on the wall, and out of the window.
 
 ### Where things are
 
-The code is in `com.lowdragmc.esexamples.tabletop`, the files in `assets/es_examples_tabletop/`.
+The code is in `com.lowdragmc.esexamples.ai_playground.tabletop`, the files in `assets/es_examples_tabletop/`.
 
 | | |
 | --- | --- |
@@ -635,15 +653,15 @@ The code is in `com.lowdragmc.esexamples.tabletop`, the files in `assets/es_exam
 | `client/Cue`, `Effects`, `Sounds`, `Cat`, `Train` | What is seen and heard at each moment, the music, and those who take no part |
 | `dev/` | The code that made the files: the import, the shader graphs, the effects, the prefabs; and a film. Not in the jar |
 | `test/` | Its GameTests, a look at it in the editor, and the test with a server and two clients |
-| `tools/tabletop/` | The Blender scripts that model, dress and animate the toys, the mice and their room, the scripts that draw the interface, and in `sound/` those that make the sounds and the music |
+| `tools/ai_playground/tabletop/` | The Blender scripts that model, dress and animate the toys, the mice and their room, the scripts that draw the interface, and in `sound/` those that make the sounds and the music |
 
 ### Credits
 
 The models, textures, animations, effects, music and sounds are all made by those scripts. The tunes are Tchaikovsky's; the recordings
 the sounds are put together from are CC0 or in the public domain, and
-[`tools/tabletop/sound/SOURCES.md`](tools/tabletop/sound/SOURCES.md) names each. The lettering is *Grandstander* by Etcetera Type Co
+[`tools/ai_playground/tabletop/sound/SOURCES.md`](tools/ai_playground/tabletop/sound/SOURCES.md) names each. The lettering is *Grandstander* by Etcetera Type Co
 and *ZCOOL KuaiLe* by the ZCOOL KuaiLe project, both under the SIL Open Font License
-([text](src/main/resources/assets/es_examples_tabletop/font/latin_license.txt)).
+([text](src/main/resources_ai_playground/assets/es_examples_tabletop/font/latin_license.txt)).
 
 ## Clutch
 
@@ -700,7 +718,7 @@ the cabinets.
 
 ### Where things are
 
-The code is in `com.lowdragmc.esexamples.claw`, the files in `assets/es_examples_claw/`.
+The code is in `com.lowdragmc.esexamples.ai_playground.claw`, the files in `assets/es_examples_claw/`.
 
 | | |
 | --- | --- |
@@ -716,14 +734,14 @@ The code is in `com.lowdragmc.esexamples.claw`, the files in `assets/es_examples
 | `dev/` | The code that made the files: the import, the shader graphs, the effects, the prefabs; its scenarios and a film. Not in the jar |
 | `test/` | Its GameTests, and the test with a server and two clients |
 | `claw/toys.json` | Each toy's parts, weight, worth and where it is best held |
-| `tools/claw/` | The Blender scripts that model, sew and paint the toys and the arcade and bake its light, the scripts that draw the prints and the interface, and in `sound/` those that make the sounds and the music |
+| `tools/ai_playground/claw/` | The Blender scripts that model, sew and paint the toys and the arcade and bake its light, the scripts that draw the prints and the interface, and in `sound/` those that make the sounds and the music |
 
 ### Credits
 
 The models, textures, effects, music and sounds are all made by those scripts. The recordings the sounds are put together from are
-CC0, and [`tools/claw/sound/SOURCES.md`](tools/claw/sound/SOURCES.md) names each. The lettering is *Righteous* by Astigmatic,
+CC0, and [`tools/ai_playground/claw/sound/SOURCES.md`](tools/ai_playground/claw/sound/SOURCES.md) names each. The lettering is *Righteous* by Astigmatic,
 *Bungee* by David Jonathan Ross, *ZCOOL QingKe HuangYou* by the ZCOOL project and *Fusion Pixel* by TakWolf, all under the SIL Open
-Font License (texts in [`font/`](src/main/resources/assets/es_examples_claw/font)).
+Font License (texts in [`font/`](src/main/resources_ai_playground/assets/es_examples_claw/font)).
 
 ## The Sea in a Bottle
 
@@ -785,7 +803,7 @@ stay until the morning.
 
 ### Where things are
 
-The code is in `com.lowdragmc.esexamples.fishing`, the files in `assets/es_examples_fishing/`.
+The code is in `com.lowdragmc.esexamples.ai_playground.fishing`, the files in `assets/es_examples_fishing/`.
 
 | | |
 | --- | --- |
@@ -801,14 +819,16 @@ The code is in `com.lowdragmc.esexamples.fishing`, the files in `assets/es_examp
 | `client/Effects`, `Sounds` | One list of all that happens, with its sound and its effect; and the music and all that goes on for longer |
 | `dev/` | The code that made the files: the import, the shader graphs, the effects, the prefabs; its scenarios, the bot that plays, and a film. Not in the jar |
 | `test/` | Its GameTests, and the test with a server and two clients |
-| `tools/fishing/` | The Blender scripts that model and paint the fish, the boats, the pier and the sea floor and bake their light, the scripts that draw the sky, the effects, the plates and the interface, and in `sound/` those that make the sounds and the music |
+| `tools/ai_playground/fishing/` | The Blender scripts that model and paint the fish, the boats, the pier and the sea floor and bake their light, the scripts that draw the sky, the effects, the plates and the interface, and in `sound/` those that make the sounds and the music |
 
 ### Credits
 
 The models, textures, effects, music and sounds are all made by those scripts. The recordings the sounds are put together from are
-CC0, and [`tools/fishing/sound/SOURCES.md`](tools/fishing/sound/SOURCES.md) names each. The lettering is *IM Fell English* by Igino Marini,
+CC0, and [`tools/ai_playground/fishing/sound/SOURCES.md`](tools/ai_playground/fishing/sound/SOURCES.md) names each. The lettering is *IM Fell English* by Igino Marini,
 *Caveat* by the Caveat project and, for Chinese, a part of *LXGW WenKai* by LXGW, all under the SIL Open Font License (texts in
-[`font/`](src/main/resources/assets/es_examples_fishing/font)).
+[`font/`](src/main/resources_ai_playground/assets/es_examples_fishing/font)).
+
+# Building and shipping
 
 ## Requirements
 
@@ -905,7 +925,8 @@ neoForge {
 }
 ```
 
-This repository mounts every folder under `assets/` that way, one per example.
+This repository mounts every folder under `assets/` that way, one per example, and those of the AI playground's
+`src/main/resources_ai_playground/assets/` as well.
 
 In the dev run the folder shows in the editor's asset browser under your mod id, and saving a prefab or a scene offers
 it beside the game's own folder. A model imported into it keeps its copy and its import in
