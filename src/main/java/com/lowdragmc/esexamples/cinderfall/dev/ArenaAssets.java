@@ -33,6 +33,7 @@ import com.lowdragmc.esexamples.cinderfall.CinderfallSounds;
 import com.lowdragmc.esexamples.cinderfall.LavaComponent;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.ShadingModel;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.nodes.constant.TimeNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.fog.ApplyFogNode;
@@ -40,12 +41,11 @@ import com.lowdragmc.kilagraph.rendertype.nodes.fog.FogUboNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaDiscardBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
-import com.lowdragmc.kilagraph.rendertype.nodes.input.NormalNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentEmissionBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.PositionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.UVNode;
-import com.lowdragmc.kilagraph.rendertype.nodes.input.VertexColorNode;
-import com.lowdragmc.kilagraph.rendertype.nodes.lighting.LightUboNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.logic.ExpressionNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.logic.RenderEnvironmentSwitchNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.texture.OverlayTextureNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.texture.SamplerTexture2DNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelPositionBlock;
@@ -571,7 +571,10 @@ public final class ArenaAssets {
                 "h += 0.06 * sin(day * 6.2831853 * 248.0 + region * 18.0);",
                 "h = clamp(h + warmth, 0.0, 1.0);",
                 PALETTE,
-                "color = vec4(col * mix(light.rgb, vec3(1.0), smoothstep(0.2, 0.5, h)), 1.0);");
+                // the crust is lit, what is hot glows
+                "float hot = smoothstep(0.2, 0.5, h);",
+                "color = vec4(col * (1.0 - hot), 1.0);",
+                "glow = col * hot;");
         NodeModel lava = g.expression(
                 List.of(
                         port("pos", "VEC3"),
@@ -579,9 +582,8 @@ public final class ArenaAssets {
                         port("art", "SAMPLER2D"),
                         port("speed", "FLOAT"),
                         port("crust", "FLOAT"),
-                        port("warmth", "FLOAT"),
-                        port("light", "VEC4")),
-                List.of(port("color", "VEC4")),
+                        port("warmth", "FLOAT")),
+                List.of(port("color", "VEC4"), port("glow", "VEC3")),
                 body,
                 -600,
                 -300);
@@ -591,9 +593,9 @@ public final class ArenaAssets {
         g.wire(lava, "speed", g.var(SPEED, TypeHandles.FLOAT, LAKE_SPEED, -1000, -60));
         g.wire(lava, "crust", g.var(CRUST, TypeHandles.FLOAT, LAKE_CRUST, -1000, 60));
         g.wire(lava, "warmth", g.var(HEAT, TypeHandles.FLOAT, 0f, -1000, 180));
-        g.wire(lava, "light", g.out(g.light(false, -1800, 400), "light"));
-        g.fragment(FragmentBaseColorBlock.class, "color", g.out(g.fogged(g.out(lava, "color"), 400, -300)));
-        return g.done(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true);
+        g.fragment(FragmentBaseColorBlock.class, "color", g.out(lava, "color"));
+        g.fragment(FragmentEmissionBlock.class, "color", g.out(lava, "glow"));
+        return g.lit(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true);
     }
 
     /**
@@ -671,21 +673,13 @@ public final class ArenaAssets {
         NodeModel texel = g.node(SamplerTexture2DNode.class, -600, -300);
         g.wire(texel, "sampler", g.var(BuiltinShaders.BASE_COLOR, RenderTypeGraphTypes.SAMPLER2D, g.sampler(false), -1000, -300));
         g.wire(texel, "uv", g.out(g.node(UVNode.class, -1000, -180)));
-        NodeModel lit = g.expression(
-                List.of(port("texel", "VEC4"), port("light", "VEC4")),
-                List.of(port("color", "VEC4")),
-                "color = vec4(texel.rgb * light.rgb, 1.0);",
-                -300,
-                -300);
-        g.wire(lit, "texel", g.out(texel, "color"));
-        g.wire(lit, "light", g.out(g.light(true, -1800, 200), "light"));
-        g.fragment(FragmentBaseColorBlock.class, "color", g.out(g.fogged(g.out(lit, "color"), 400, -300)));
+        g.fragment(FragmentBaseColorBlock.class, "color", g.out(texel, "color"));
         NodeModel alpha = g.expression(
                 List.of(port("texel", "VEC4")), List.of(port("a", "FLOAT")), "a = texel.a;", -300, -100);
         g.wire(alpha, "texel", g.out(texel, "color"));
         g.fragment(FragmentAlphaBlock.class, "alpha", g.out(alpha, "a"));
         g.clip();
-        return g.done(BlendMode.OPAQUE, DepthTest.LEQUAL, true, false);
+        return g.lit(BlendMode.OPAQUE, DepthTest.LEQUAL, true, false);
     }
 
     // ---- GLSL pieces
@@ -782,31 +776,12 @@ public final class ArenaAssets {
             return node;
         }
 
-        /**
-         * The light {@code es:lit} lights a surface with, as ES's built-in graphs write it, on the output
-         * {@code light}: the vertex colour and the level's light at the vertex (Vertex Color's Block mode), times
-         * vanilla's two directional lights (each light's facing, times 0.6, plus 0.4 ambient, at most 1).
-         * {@code bothSides}: a back face is lit as facing the other way, as {@code es:lit} lights a two-sided one.
-         */
-        NodeModel light(boolean bothSides, float x, float y) {
-            NodeModel level = node(VertexColorNode.class, x, y - 120);
-            ShaderGraphBuilder.option(level, "mode", VertexColorNode.MODE_BLOCK);
-            NodeModel lights = node(LightUboNode.class, x, y);
-            NodeModel normal = node(NormalNode.class, x, y + 240);
-            NodeModel light = expression(
-                    List.of(port("level", "VEC4"), port("normal", "VEC3"), port("l0", "VEC3"), port("l1", "VEC3")),
-                    List.of(port("light", "VEC4")),
-                    String.join(
-                            "\n",
-                            bothSides ? "vec3 n = gl_FrontFacing ? normal : -normal;" : "vec3 n = normal;",
-                            "light = level * clamp(0.6 * (max(dot(l0, n), 0.0) + max(dot(l1, n), 0.0)) + 0.4, 0.0, 1.0);"),
-                    x + 400,
-                    y);
-            wire(light, "level", out(level));
-            wire(light, "normal", out(normal));
-            wire(light, "l0", out(lights, "Light0_Direction"));
-            wire(light, "l1", out(lights, "Light1_Direction"));
-            return light;
+        /** {@code vanilla} where the level is drawn as the game does, {@code pack} where a shader pack draws it. */
+        PortModel byPack(PortModel vanilla, PortModel pack, float x, float y) {
+            NodeModel either = node(RenderEnvironmentSwitchNode.class, x, y);
+            wire(either, "vanilla", vanilla);
+            wire(either, "shaderPack", pack);
+            return out(either);
         }
 
         /** What a blow colours a body with, on the output {@code color}; its alpha is how much of the body's own is left. */
@@ -855,6 +830,15 @@ public final class ArenaAssets {
 
         ESShaderGraph done(BlendMode blend, DepthTest depthTest, boolean depthWrite, boolean cull) {
             graph.setSettings(ShaderGraphBuilder.settings(blend, depthTest, depthWrite, cull));
+            return graph;
+        }
+
+        /**
+         * As {@link #done}, for a graph that only says what its surface is like. The level's light and fog come over it
+         * by themselves, as they come over {@code es:lit}, or a shader pack's own.
+         */
+        ESShaderGraph lit(BlendMode blend, DepthTest depthTest, boolean depthWrite, boolean cull) {
+            graph.setSettings(ShaderGraphBuilder.settings(blend, depthTest, depthWrite, cull).withShadingModel(ShadingModel.LIT));
             return graph;
         }
     }

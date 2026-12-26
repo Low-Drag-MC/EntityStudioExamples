@@ -3,7 +3,6 @@ package com.lowdragmc.esexamples.cinderfall.client;
 import com.lowdragmc.entitystudio.client.camera.GravityView;
 import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
-import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.core.effects.EffectQuery;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -143,7 +142,6 @@ public final class CinderfallClient {
             Entity eyes = Minecraft.getInstance().getCameraEntity();
             return eyes instanceof Player
                     && FirstPersonBody.isLookedOutOf(eyes)
-                    && !IrisCompat.isUsingShaderPack()
                     && eyes.distanceToSqr(body) < reach * reach;
         }
     }

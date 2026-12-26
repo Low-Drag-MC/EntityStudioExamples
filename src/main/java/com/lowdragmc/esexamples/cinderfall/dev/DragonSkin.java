@@ -16,6 +16,7 @@ import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentEmissionBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.PositionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.UVNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.texture.SamplerTexture2DNode;
@@ -104,32 +105,35 @@ final class DragonSkin {
                 "int goes = (crossed & 1) << 3 | (pixel.y & 1) << 2 | (crossed & 2) | (pixel.y & 2) >> 1;",
                 "float there = smoothstep(" + number(NOTHING_WITHIN) + ", " + number(ALL_FROM) + ", length(seen));",
                 "a = step((float(goes) + 1.0) / 16.0, there);",
-                "vec3 lit = mix(struck.rgb, hide.rgb * light.rgb, struck.a);",
-                "color = vec4(lit + glows.rgb * strength.rgb, 1.0);");
+                "glow = glows.rgb * strength.rgb;");
         NodeModel clears = g.expression(
-                List.of(
-                        port("seen", "VEC3"),
-                        port("hide", "VEC4"),
-                        port("glows", "VEC4"),
-                        port("strength", "VEC4"),
-                        port("light", "VEC4"),
-                        port("struck", "VEC4")),
-                List.of(port("color", "VEC4"), port("a", "FLOAT")),
+                List.of(port("seen", "VEC3"), port("glows", "VEC4"), port("strength", "VEC4")),
+                List.of(port("glow", "VEC3"), port("a", "FLOAT")),
                 body,
                 -200,
                 -300);
         NodeModel seen = g.node(PositionNode.class, -1000, -660);
         ShaderGraphBuilder.option(seen, "space", "view");
         g.wire(clears, "seen", g.out(seen));
-        g.wire(clears, "hide", texel(g, BuiltinShaders.BASE_COLOR, -420));
         g.wire(clears, "glows", texel(g, BuiltinShaders.EMISSION, -200));
         g.wire(clears, "strength", g.var(BuiltinShaders.EMISSION_COLOR, TypeHandles.COLOR, 0xFFFFFFFF, -600, 20));
-        g.wire(clears, "light", g.out(g.light(false, -1800, 400), "light"));
-        g.wire(clears, "struck", g.out(g.overlay(-1000, 160), "color"));
-        g.fragment(FragmentBaseColorBlock.class, "color", g.out(g.fogged(g.out(clears, "color"), 400, -300)));
+        // the red of a blow is as bright in the dark as it is on what es:lit draws; a shader pack adds it itself
+        NodeModel struck = g.expression(
+                List.of(port("struck", "VEC4"), port("hide", "VEC4"), port("glow", "VEC3")),
+                List.of(port("color", "VEC4"), port("shines", "VEC3")),
+                "color = vec4(hide.rgb * struck.a, 1.0);\nshines = struck.rgb * (1.0 - struck.a) + glow;",
+                200,
+                100);
+        PortModel hide = texel(g, BuiltinShaders.BASE_COLOR, -420);
+        g.wire(struck, "struck", g.out(g.overlay(-1000, 160), "color"));
+        g.wire(struck, "hide", hide);
+        g.wire(struck, "glow", g.out(clears, "glow"));
+        g.fragment(FragmentBaseColorBlock.class, "color", g.byPack(g.out(struck, "color"), hide, 520, -300));
+        g.fragment(
+                FragmentEmissionBlock.class, "color", g.byPack(g.out(struck, "shines"), g.out(clears, "glow"), 520, -60));
         g.fragment(FragmentAlphaBlock.class, "alpha", g.out(clears, "a"));
         g.clip();
-        return g.done(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true);
+        return g.lit(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true);
     }
 
     /**
@@ -153,18 +157,17 @@ final class DragonSkin {
                 "float black = 1.0 - smoothstep(0.03, 0.26, ahead);",
                 "float edge = 1.0 - smoothstep(0.0, 0.035, ahead);",
                 "float hot = clamp(edge + black * smoothstep(0.54, 0.8, cracks) * 0.6, 0.0, 1.0);",
-                "vec3 glow = glows.rgb * strength.rgb * (1.0 - black)"
+                "glow = glows.rgb * strength.rgb * (1.0 - black)"
                         + " + mix(vec3(0.7, 0.09, 0.02), vec3(1.0, 0.5, 0.12), hot * hot) * hot * 1.9;",
-                "color = vec4(hide.rgb * light.rgb * (1.0 - 0.92 * black) + glow, 1.0);");
+                "color = vec4(hide.rgb * (1.0 - 0.92 * black), 1.0);");
         NodeModel burns = g.expression(
                 List.of(
                         port("pos", "VEC3"),
                         port("hide", "VEC4"),
                         port("glows", "VEC4"),
                         port("strength", "VEC4"),
-                        port("light", "VEC4"),
                         port("progress", "FLOAT")),
-                List.of(port("color", "VEC4"), port("a", "FLOAT")),
+                List.of(port("color", "VEC4"), port("glow", "VEC3"), port("a", "FLOAT")),
                 body,
                 -200,
                 -300);
@@ -172,13 +175,12 @@ final class DragonSkin {
         g.wire(burns, "hide", texel(g, BuiltinShaders.BASE_COLOR, -420));
         g.wire(burns, "glows", texel(g, BuiltinShaders.EMISSION, -200));
         g.wire(burns, "strength", g.var(BuiltinShaders.EMISSION_COLOR, TypeHandles.COLOR, 0xFFFFFFFF, -600, 20));
-        g.wire(burns, "light", g.out(g.light(true, -1800, 400), "light"));
         g.wire(burns, "progress", g.var(BurnsAwayComponent.PROGRESS, TypeHandles.FLOAT, 0f, -600, 140));
-        g.fragment(FragmentBaseColorBlock.class, "color", g.out(g.fogged(g.out(burns, "color"), 400, -300)));
-
+        g.fragment(FragmentBaseColorBlock.class, "color", g.out(burns, "color"));
+        g.fragment(FragmentEmissionBlock.class, "color", g.out(burns, "glow"));
         g.fragment(FragmentAlphaBlock.class, "alpha", g.out(burns, "a"));
         g.clip();
-        return g.done(BlendMode.OPAQUE, DepthTest.LEQUAL, true, false);
+        return g.lit(BlendMode.OPAQUE, DepthTest.LEQUAL, true, false);
     }
 
     /** The colour of the texture {@code name} at the uv. */

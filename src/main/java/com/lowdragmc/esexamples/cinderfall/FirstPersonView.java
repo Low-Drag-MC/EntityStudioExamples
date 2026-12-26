@@ -23,10 +23,7 @@ public final class FirstPersonView {
         /** Blocks the view is below its body's eyes, that body off its feet. */
         float sunk(float partialTicks);
 
-        /**
-         * Whether the view is out of somebody's eyes within {@code reach} blocks of {@code body}, and what is seen drawn
-         * as its materials say: a shader pack draws it as it would.
-         */
+        /** Whether the view is out of somebody's eyes within {@code reach} blocks of {@code body}. */
         boolean isNear(Entity body, double reach);
     }
 
