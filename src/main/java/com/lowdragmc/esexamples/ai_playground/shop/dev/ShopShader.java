@@ -8,7 +8,10 @@ import com.lowdragmc.esexamples.ai_playground.shop.ShopLook;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAmbientOcclusionBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentMetallicBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentSmoothnessBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.NormalNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.PositionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.UVNode;
@@ -20,12 +23,18 @@ import com.lowdragmc.kilagraph.rendertype.nodes.constant.TimeNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.texture.LightMapTextureNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What the shop is drawn with. A room under a roof is lit by its lamps, and Minecraft knows of neither: the house has the
  * light of its lamps and of the sky baked into its corners' colours, apart from each other, so that the sky's share follows
  * the time of day; what moves is told how far inside it is ({@link ShopLook#INDOORS}).
+ *
+ * <p>A shader pack lights the solid things by its own sky, as far as the sky reaches them. The lamps it knows nothing of
+ * stay the shop's own light.
  */
 final class ShopShader {
 
@@ -59,24 +68,54 @@ final class ShopShader {
                 port("rim", "VEC4"),
                 port("baked", "FLOAT"),
                 port("indoors", "FLOAT"));
-        NodeModel made = g.expression(in, List.of(port("color", "VEC4"), port("a", "FLOAT")), LAMPS + DAY + SOLID, -200, -300);
-        g.wire(made, "base", g.picture(BuiltinShaders.BASE_COLOR, true, -900, -600));
-        g.wire(made, "normals", g.picture(BuiltinShaders.NORMAL, true, -900, -540));
-        g.wire(made, "orm", g.picture(ShopLook.SURFACE, true, -900, -480));
-        g.wire(made, "glows", g.picture(BuiltinShaders.EMISSION, true, -900, -420));
-        g.wire(made, "uv", g.out(g.node(UVNode.class, -900, -340)));
-        common(g, made);
-        g.wire(made, "corner", g.out(g.node(VertexColorNode.class, "mode", VertexColorNode.MODE_COLOR, -900, 80)));
-        g.wire(made, "glow", g.var(BuiltinShaders.EMISSION_COLOR, TypeHandles.COLOR, 0xFFFFFFFF, -900, 340));
-        g.wire(made, "rim", g.var(ShopLook.RIM, TypeHandles.COLOR, 0x00000000, -900, 400));
-        g.wire(made, "baked", g.var(ShopLook.BAKED, TypeHandles.FLOAT, 0f, -900, 460));
-        g.wire(made, "indoors", g.var(ShopLook.INDOORS, TypeHandles.FLOAT, 0f, -900, 520));
-        g.fragment(FragmentBaseColorBlock.class, "color", g.fogged(g.out(made, "color"), 400, -300));
-        g.fragment(FragmentAlphaBlock.class, "alpha", g.out(made, "a"));
+        NodeModel own = g.expression(
+                in,
+                List.of(port("light", "VEC3"), port("a", "FLOAT")),
+                LAMPS + DAY + SOLID + shown("sky + own", "light"),
+                -200,
+                -500);
+        NodeModel stuff = g.expression(
+                in,
+                List.of(
+                        port("color", "VEC3"),
+                        port("light", "VEC3"),
+                        port("way", "VEC3"),
+                        port("smooth_", "FLOAT"),
+                        port("metal_", "FLOAT"),
+                        port("ao_", "FLOAT"),
+                        port("a", "FLOAT")),
+                LAMPS + DAY + SOLID + LAMP_ALONE + shown("sky + own", "light") + WITHOUT_THE_SKY + STUFF,
+                -200,
+                100);
+        Map<String, PortModel> from = new LinkedHashMap<>();
+        from.put("base", g.picture(BuiltinShaders.BASE_COLOR, true, -900, -600));
+        from.put("normals", g.picture(BuiltinShaders.NORMAL, true, -900, -540));
+        from.put("orm", g.picture(ShopLook.SURFACE, true, -900, -480));
+        from.put("glows", g.picture(BuiltinShaders.EMISSION, true, -900, -420));
+        from.put("uv", g.out(g.node(UVNode.class, -900, -340)));
+        from.putAll(common(g));
+        from.put("corner", g.out(g.node(VertexColorNode.class, "mode", VertexColorNode.MODE_COLOR, -900, 80)));
+        from.put("glow", g.var(BuiltinShaders.EMISSION_COLOR, TypeHandles.COLOR, 0xFFFFFFFF, -900, 340));
+        from.put("rim", g.var(ShopLook.RIM, TypeHandles.COLOR, 0x00000000, -900, 400));
+        from.put("baked", g.var(ShopLook.BAKED, TypeHandles.FLOAT, 0f, -900, 460));
+        from.put("indoors", g.var(ShopLook.INDOORS, TypeHandles.FLOAT, 0f, -900, 520));
+        from.forEach((input, port) -> {
+            g.wire(own, input, port);
+            g.wire(stuff, input, port);
+        });
+
+        // black, and with that unlit, without a pack
+        g.fragment(FragmentBaseColorBlock.class, "color", g.byPack(null, g.out(stuff, "color"), 400, -300));
+        g.ownLight(g.byPack(g.out(own, "light"), g.out(stuff, "light"), 400, -200));
+        g.normal("world", g.byPack(from.get("normal"), g.out(stuff, "way"), 400, -100));
+        g.fragment(FragmentSmoothnessBlock.class, "smoothness", g.byPack(null, g.out(stuff, "smooth_"), 400, 0));
+        g.fragment(FragmentMetallicBlock.class, "metallic", g.byPack(null, g.out(stuff, "metal_"), 400, 100));
+        g.fragment(FragmentAmbientOcclusionBlock.class, "ao", g.byPack(null, g.out(stuff, "ao_"), 400, 200));
+        g.fragment(FragmentAlphaBlock.class, "alpha", g.byPack(g.out(own, "a"), g.out(stuff, "a"), 400, 300));
         if (sheet) {
-            return g.done(BlendMode.TRANSLUCENT, DepthTest.LEQUAL, false, true);
+            return g.lit(BlendMode.TRANSLUCENT, DepthTest.LEQUAL, false, true);
         }
-        return g.done(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true);
+        return g.lit(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true);
     }
 
     /** Window panes, jars and bottles, and with {@code moving} the water in the trough. */
@@ -97,7 +136,7 @@ final class ShopShader {
                 port("indoors", "FLOAT"));
         NodeModel made = g.expression(
                 in, List.of(port("color", "VEC4"), port("a", "FLOAT")), LAMPS + DAY + (moving ? WAVES : STILL) + CLEAR, -200, -300);
-        common(g, made);
+        common(g).forEach((input, port) -> g.wire(made, input, port));
         g.wire(made, "pos", g.out(g.node(PositionNode.class, "space", "object", -900, -40)));
         g.wire(made, "t", g.out(g.node(TimeNode.class, -900, 60), "time"));
         g.wire(made, "tint", g.var(ShopLook.TINT, TypeHandles.COLOR, 0x40FFFFFF, -900, 340));
@@ -109,14 +148,16 @@ final class ShopShader {
         return g.done(BlendMode.TRANSLUCENT, DepthTest.LEQUAL, false, moving);
     }
 
-    private static void common(Graph g, NodeModel made) {
-        g.wire(made, "map", g.out(g.node(LightMapTextureNode.class, -900, -380), "sampler"));
-        g.wire(made, "uv2", g.out(g.node(UVNode.class, "channel", "uv2", -900, -300)));
-        g.wire(made, "normal", g.out(g.node(NormalNode.class, -900, -260)));
-        g.wire(made, "view", g.out(g.node(ViewDirectionNode.class, -900, -160)));
+    private static Map<String, PortModel> common(Graph g) {
+        Map<String, PortModel> from = new LinkedHashMap<>();
+        from.put("map", g.out(g.node(LightMapTextureNode.class, -900, -380), "sampler"));
+        from.put("uv2", g.out(g.node(UVNode.class, "channel", "uv2", -900, -300)));
+        from.put("normal", g.out(g.node(NormalNode.class, -900, -260)));
+        from.put("view", g.out(g.node(ViewDirectionNode.class, -900, -160)));
         NodeModel lights = g.node(LightUboNode.class, -900, 200);
-        g.wire(made, "l0", g.out(lights, "Light0_Direction"));
-        g.wire(made, "l1", g.out(lights, "Light1_Direction"));
+        from.put("l0", g.out(lights, "Light0_Direction"));
+        from.put("l1", g.out(lights, "Light1_Direction"));
+        return from;
     }
 
     /** Four taps a pixel, turned against the pixel's grid: the pictures have no smaller copies of themselves. */
@@ -125,8 +166,19 @@ final class ShopShader {
                 + ", uv + o2) + texture(" + picture + ", uv - o2)) * 0.25";
     }
 
+    /** {@code as} is {@code light} as the screen shows it, what is very bright drawn in below white. */
+    private static String shown(String light, String as) {
+        return """
+                {
+                    vec3 sum = %s;
+                    sum = mix(sum, 0.72 + 0.28 * (1.0 - exp(-(sum - 0.72) / 0.28)), step(vec3(0.72), sum));
+                    %s = pow(max(sum, vec3(0.0)), vec3(1.0 / 2.2));
+                }
+                """.formatted(light, as);
+    }
+
     /** One light on the surface: what it scatters goes to {@code lit}, what it mirrors to {@code shine}. */
-    private static String light(String way, String strength) {
+    private static String light(String lit, String shine, String way, String strength) {
         return """
                 {
                     vec3 l = normalize(%s);
@@ -138,10 +190,10 @@ final class ShopShader {
                     vec3 back = f0 + (1.0 - f0) * pow(1.0 - max(dot(h, v), 0.0), 5.0);
                     float hidden = 0.25 / mix(nl * nv + 0.05, 1.0, rough);
                     vec3 strong = %s;
-                    lit += strong * nl;
-                    shine += strong * nl * back * min(spot * hidden, 9.0);
+                    %s += strong * nl;
+                    %s += strong * nl * back * min(spot * hidden, 9.0);
                 }
-                """.formatted(way, strength);
+                """.formatted(way, strength, lit, shine);
     }
 
     private static final String SOLID = """
@@ -173,21 +225,22 @@ final class ShopShader {
             vec3 f0 = mix(vec3(0.045), stuff, metal);
 
             // the sky's light here, and the lamps', each with how much of it comes to this place
-            vec3 day = pow(texture(map, lm).rgb, vec3(2.2));
-            vec3 open = day * mix(1.0, 0.13, indoors);
+            float share = mix(1.0, 0.13, indoors);
             vec3 lamp = LAMPS * indoors * 0.95;
             if (baked > 0.5) {
                 float all = 2.0;
-                open = day * corner.a * all;
+                share = corner.a * all;
                 lamp = LAMPS * (1.0 - corner.a) * all;
                 // dyed already: the dye is in the colour with the light
                 stuff *= corner.rgb * corner.rgb;
             }
+            vec3 open = pow(texture(map, lm).rgb, vec3(2.2)) * share;
             float bright = baked > 0.5 ? dot(corner.rgb * corner.rgb, vec3(0.3333)) * 1.6 : 1.0;
 
             vec3 lit = mix(open * vec3(0.44, 0.42, 0.42), open * vec3(0.62, 0.66, 0.74), n.y * 0.5 + 0.5) * ao;
-            lit += lamp * (0.50 + 0.18 * n.y) * ao;
             vec3 shine = vec3(0.0);
+            vec3 warm = lamp * (0.50 + 0.18 * n.y) * ao;
+            vec3 gleam = vec3(0.0);
             @key
             @fill
             @hearth
@@ -198,28 +251,51 @@ final class ShopShader {
             vec3 above = mix(vec3(0.62, 0.52, 0.42), vec3(0.62, 0.72, 0.92), smoothstep(0.0, 0.7 + soft, r.y));
             above = mix(vec3(0.07, 0.06, 0.06), above, smoothstep(-soft, soft, r.y + 0.05)) * open;
             float spots = smoothstep(0.80 - soft * 0.5, 0.92 + soft * 0.3, r.y) * (1.0 - rough);
-            above += lamp * (mix(0.10, 0.50, smoothstep(-soft, 0.6 + soft, r.y)) + 1.8 * spots);
+            vec3 room = lamp * (mix(0.10, 0.50, smoothstep(-soft, 0.6 + soft, r.y)) + 1.8 * spots);
             vec4 fit = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
             float graze = min(fit.x * fit.x, exp2(-9.28 * nv)) * fit.x + fit.y;
             vec2 mirror = vec2(-1.04, 1.04) * graze + fit.zw;
-            shine += above * (f0 * mirror.x + mirror.y) * mix(ao, 1.0, 0.25);
+            vec3 mirrored = (f0 * mirror.x + mirror.y) * mix(ao, 1.0, 0.25);
+            shine += above * mirrored;
+            gleam += room * mirrored;
 
-            vec3 total = stuff * (1.0 - metal) * lit + shine * (baked > 0.5 ? bright : 1.0);
-            total += burn * glow.rgb * glow.a * 1.6;
-            total += pow(rim.rgb, vec3(2.2)) * rim.a * (0.05 + 1.5 * pow(1.0 - nv, 3.0));
-
-            total = mix(total, 0.72 + 0.28 * (1.0 - exp(-(total - 0.72) / 0.28)), step(vec3(0.72), total));
-            color = vec4(pow(max(total, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
+            // what the sky makes of it, and what the lamps and its own glow do
+            vec3 sky = stuff * (1.0 - metal) * lit + shine * bright;
+            vec3 own = stuff * (1.0 - metal) * warm + gleam * bright;
+            own += burn * glow.rgb * glow.a * 1.6;
+            own += pow(rim.rgb, vec3(2.2)) * rim.a * (0.05 + 1.5 * pow(1.0 - nv, 3.0));
             a = picture.a;
             """
             .replace("@base", tap("base"))
             .replace("@orm", tap("orm"))
             .replace("@glows", tap("glows"))
             .replace("@normals", tap("normals"))
-            .replace("@key", light("l0", "open * vec3(0.92, 0.86, 0.76)"))
-            .replace("@fill", light("l1", "open * vec3(0.30, 0.34, 0.42)"))
+            .replace("@key", light("lit", "shine", "l0", "open * vec3(0.92, 0.86, 0.76)"))
+            .replace("@fill", light("lit", "shine", "l1", "open * vec3(0.30, 0.34, 0.42)"))
             // the lamps hang overhead, and one always sees what they shine on
-            .replace("@hearth", light("vec3(0.0, 1.0, 0.0) + v * 0.75", "lamp * 0.62"));
+            .replace("@hearth", light("warm", "gleam", "vec3(0.0, 1.0, 0.0) + v * 0.75", "lamp * 0.62"));
+
+    /** What shines about as bright as a screen can show takes no other light: on top of its own it would change its colour. */
+    private static final String LAMP_ALONE = """
+            float dull = 1.0 - smoothstep(0.6, 1.4, max(own.r, max(own.g, own.b)));
+            sky *= dull;
+            stuff *= dull;
+            """;
+
+    /**
+     * What the shop's own light adds to a picture that has the sky's in it: a lamp that lights up a dark corner is hardly
+     * seen on what the sun shines on.
+     */
+    private static final String WITHOUT_THE_SKY = "vec3 without;\n" + shown("sky", "without") + "light -= without;\n";
+
+    /** What the pack gets to light, as dark as this place is for the sky. */
+    private static final String STUFF = """
+            color = pow(min(stuff * share, vec3(1.0)), vec3(1.0 / 2.2));
+            way = n;
+            smooth_ = (1.0 - rough) * min(share, 1.0);
+            metal_ = metal;
+            ao_ = ao;
+            """;
 
     private static final String STILL = """
             vec3 n = normalize(gl_FrontFacing ? normal : -normal);
