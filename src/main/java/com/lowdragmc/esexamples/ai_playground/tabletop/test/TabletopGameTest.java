@@ -22,6 +22,7 @@ import com.lowdragmc.esexamples.ai_playground.tabletop.rules.Side;
 import com.lowdragmc.esexamples.ai_playground.tabletop.rules.Unit;
 import com.lowdragmc.esexamples.ai_playground.tabletop.rules.UnitType;
 import com.lowdragmc.esexamples.ai_playground.tabletop.rules.World;
+import com.lowdragmc.esexamples.test.ExampleTests;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -299,7 +300,7 @@ public final class TabletopGameTest {
     }
 
     private static ServerPlayer player(GameTestHelper helper, BoardComponent board) {
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        ServerPlayer player = ExampleTests.player(helper);
         player.setPos(board.hostEntity().position().add(0, 1, 8));
         return player;
     }

@@ -22,6 +22,7 @@ import com.lowdragmc.esexamples.ai_playground.chess.rules.Position;
 import com.lowdragmc.esexamples.ai_playground.chess.rules.Result;
 import com.lowdragmc.esexamples.ai_playground.chess.rules.Side;
 import com.lowdragmc.esexamples.ai_playground.chess.rules.Square;
+import com.lowdragmc.esexamples.test.ExampleTests;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -310,7 +311,7 @@ public final class ChessTableGameTest {
     }
 
     private static ServerPlayer player(GameTestHelper helper, ChessTableComponent table) {
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        ServerPlayer player = ExampleTests.player(helper);
         player.setPos(table.hostEntity().position().add(0, 1, 12));
         return player;
     }
