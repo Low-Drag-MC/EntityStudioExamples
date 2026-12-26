@@ -31,8 +31,8 @@ def take(name, seconds, keys, **more):
     return View(name, seconds, keys, CHANNELS, held, **more)
 
 
-# low on the right, the blade up beside the crosshair, what smokes off it clear of the middle of the view
-HOLD = pose(x=-0.47, y=-0.42, z=0.60, az=2, el=50, edge=-22, two=0, fx=0.42, fy=-0.72, fz=0.32, up=0)
+# low on the right, the blade up beside the crosshair with its edge ahead, what smokes off it clear of the middle of the view
+HOLD = pose(x=-0.47, y=-0.42, z=0.60, az=2, el=50, edge=-82, two=0, fx=0.42, fy=-0.72, fz=0.32, up=0)
 
 # through from high on the right to low on the left
 REND_END = pose(HOLD, x=0.26, y=-0.40, z=0.62, az=62, el=-12, edge=-20)
@@ -46,7 +46,7 @@ WHIRL_LATE = pose(WHIRL_END, x=0.29, y=-0.33, az=86, el=4)
 CRASH_END = pose(HOLD, x=-0.27, y=-0.37, z=0.58, az=15, el=-10, edge=-66, two=1)
 # out of the top of the view; the left hand comes onto it on its way down
 OVERHEAD = pose(HOLD, x=-0.24, y=0.62, z=0.46, az=4, el=112, edge=-90, up=1)
-RISING = pose(HOLD, x=-0.24, y=-0.47, z=0.56, az=24, el=-14, edge=-10, two=0.4)
+RISING = pose(HOLD, x=-0.24, y=-0.47, z=0.56, az=24, el=-14, edge=-60, two=0.4)
 
 
 def rend():
@@ -62,7 +62,7 @@ def reverse():
         (0, REND_LATE), (0.095, pose(REND_LATE, x=0.36, y=-0.34, z=0.48, az=104, el=2, edge=120)),
         (0.155, pose(REND_LATE, x=0.26, y=-0.28, z=0.62, az=74, el=6, edge=176)),
         (0.215, pose(REVERSE_END, x=-0.06, y=-0.21, z=0.84, az=4, el=8, edge=180)), (0.285, REVERSE_END), (0.40, REVERSE_LATE),
-        (0.56, pose(REVERSE_END, az=-70, el=15)), (0.80, pose(HOLD, y=-0.46, az=-26, el=34, edge=262)), (1.00, pose(HOLD, edge=338)), (1.10, pose(HOLD, edge=338))])
+        (0.56, pose(REVERSE_END, az=-70, el=15)), (0.80, pose(HOLD, y=-0.46, az=-26, el=34, edge=236)), (1.00, pose(HOLD, edge=278)), (1.10, pose(HOLD, edge=278))])
 
 
 def whirl():
@@ -74,7 +74,7 @@ def whirl():
         (0.29, pose(level, x=0.42, z=0.50, az=96)), (0.355, pose(level, x=0.10, z=-0.30, az=200, y=-0.22)),
         (0.415, pose(level, x=-0.50, z=0.36, az=274, y=-0.20)), (0.485, pose(level, x=-0.06, z=0.88, az=366, y=-0.19, el=5)),
         (0.555, pose(WHIRL_END, az=434, edge=364)), (0.67, pose(WHIRL_LATE, az=446, edge=364)), (0.82, pose(WHIRL_END, az=436, edge=364)),
-        (1.04, pose(HOLD, x=-0.30, y=-0.48, az=398, el=16, edge=346)), (1.18, pose(HOLD, az=362, edge=338)), (1.25, pose(HOLD, az=362, edge=338))])
+        (1.04, pose(HOLD, x=-0.30, y=-0.48, az=398, el=16, edge=312)), (1.18, pose(HOLD, az=362, edge=278)), (1.25, pose(HOLD, az=362, edge=278))])
 
 
 def crash():
@@ -100,7 +100,7 @@ def tremble(t, c):
 
 def charge():
     return take('zj_fp_charge', 0.50, [
-        (0, HOLD), (0.15, pose(HOLD, y=-0.34, z=0.54, az=-24, el=58, edge=-4, fx=0.38, fy=-0.5, fz=0.42)),
+        (0, HOLD), (0.15, pose(HOLD, y=-0.34, z=0.54, az=-24, el=58, edge=-46, fx=0.38, fy=-0.5, fz=0.42)),
         (0.33, pose(CHARGED, y=-0.21, az=-88, el=76)), (0.50, CHARGED)])
 
 
@@ -122,7 +122,7 @@ GUARD = pose(HOLD, x=-0.52, y=-0.27, z=0.60, az=64, el=17, edge=88, fx=0.30, fy=
 
 
 def guard_in():
-    return take('zj_fp_guard_in', 0.20, [(0, HOLD), (0.06, pose(HOLD, y=-0.33, z=0.56, az=40, el=38, edge=30, fx=0.38, fy=-0.40)), (0.13, GUARD), (0.20, GUARD)])
+    return take('zj_fp_guard_in', 0.20, [(0, HOLD), (0.06, pose(HOLD, y=-0.33, z=0.56, az=40, el=38, edge=0, fx=0.38, fy=-0.40)), (0.13, GUARD), (0.20, GUARD)])
 
 
 def guard():
@@ -143,7 +143,7 @@ def parry():
 
 
 def guard_out():
-    return take('zj_fp_guard_out', 0.30, [(0, GUARD), (0.14, pose(HOLD, y=-0.37, az=30, el=34, edge=24, fx=0.38, fy=-0.45)), (0.30, HOLD)])
+    return take('zj_fp_guard_out', 0.30, [(0, GUARD), (0.14, pose(HOLD, y=-0.37, az=30, el=34, edge=0, fx=0.38, fy=-0.45)), (0.30, HOLD)])
 
 
 def riposte():
@@ -164,13 +164,13 @@ def run():
         c['z'] += 0.03 * math.cos(a + 0.6)
         c['az'] += 3.5 * math.cos(a - 0.5)
         c['el'] += 2.0 * math.cos(2 * a)
-    low = pose(HOLD, x=-0.48, y=-0.44, z=0.52, az=36, el=6, edge=-34)
+    low = pose(HOLD, x=-0.48, y=-0.44, z=0.52, az=36, el=6, edge=-84)
     return take('zj_fp_run', 0.6, [(0, low), (0.6, low)], loop=True, shake=swung)
 
 
 def dash():
     """Drawn in to the side as the ground goes by, and out again as it stops."""
-    drawn = pose(HOLD, x=-0.46, y=-0.32, z=0.50, az=64, el=-4, edge=-40)
+    drawn = pose(HOLD, x=-0.46, y=-0.32, z=0.50, az=64, el=-4, edge=-78)
     return take('zj_fp_dash', 0.62, [(0, HOLD), (0.06, drawn), (0.27, pose(drawn, x=-0.48, z=0.47, az=68)), (0.38, pose(HOLD, y=-0.47, z=0.66, az=18, el=34)),
                                      (0.52, pose(HOLD, y=-0.43)), (0.62, HOLD)])
 
@@ -181,7 +181,7 @@ def lunge():
     return take('zj_fp_lunge', 1.15, [
         (0, HOLD), (0.075, pose(HOLD, x=-0.54, y=-0.44, z=0.40, az=-84, el=-20, edge=20)), (0.14, pose(HOLD, x=-0.46, y=-0.42, z=0.62, az=-46, el=-14, edge=18)),
         (0.205, pose(HOLD, x=-0.06, y=-0.30, z=0.86, az=12, el=6, edge=20)), (0.275, end), (0.39, pose(end, x=0.30, y=-0.15, az=82, el=30)),
-        (0.58, pose(end, az=78, el=26)), (0.86, pose(HOLD, x=-0.28, y=-0.47, az=36, el=22, edge=20)), (1.05, HOLD), (1.15, HOLD)])
+        (0.58, pose(end, az=78, el=26)), (0.86, pose(HOLD, x=-0.28, y=-0.47, az=36, el=22, edge=-20)), (1.05, HOLD), (1.15, HOLD)])
 
 
 def air():
@@ -212,7 +212,7 @@ def draw():
     slung = pose(HOLD, x=-0.40, y=0.10, z=0.10, az=170, el=-50, edge=90)
     return take('zj_fp_draw', 0.55, [
         (0, slung), (0.12, pose(slung, y=0.20, z=0.24, az=172, el=-10)), (0.25, pose(HOLD, x=-0.46, y=0.02, z=0.52, az=-30, el=66, edge=40)),
-        (0.37, pose(HOLD, y=-0.48, z=0.66, az=16, el=28, edge=-14)), (0.47, pose(HOLD, y=-0.405, el=52)), (0.55, HOLD)])
+        (0.37, pose(HOLD, y=-0.48, z=0.66, az=16, el=28, edge=-40)), (0.47, pose(HOLD, y=-0.405, el=52)), (0.55, HOLD)])
 
 
 def hold():

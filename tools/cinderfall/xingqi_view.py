@@ -1,8 +1,9 @@
 """The bow XingQi's takes as its wielder sees them, one for each of the art's that is played, as long as it, the string
 where that one has it: the timelines of the moves are the same for both.
 
-Aimed, the arrow lies along the view just under the crosshair and points at it; the bow is canted over for its limbs to
-be in the view. The rest of the time it is carried on the left, out of the middle.
+Aimed, the arrow lies along the view just under the crosshair; the bow is canted over for its limbs to be in the view,
+and its string is all but behind them. Not quite: seen from right behind, a bow that points at the crosshair is across it.
+The rest of the time it is carried on the left, out of the middle.
 """
 import math
 
@@ -41,9 +42,9 @@ def held(arms, c):
 
 
 # the arrow over the middle of the bow, its limb over to the right of the crosshair
-AIM = pose(x=0.06, y=-0.20, z=1.05, az=0.3, el=0.6, cant=-42, nock=1, fx=-0.30, fy=-0.52, fz=0.34, up=0)
+AIM = pose(x=0.10, y=-0.20, z=1.05, az=-2, el=0.6, cant=-42, nock=1, fx=-0.30, fy=-0.52, fz=0.34, up=0)
 FULL = pose(AIM, y=-0.19, z=1.08, cant=-46)
-HOLD = pose(AIM, x=0.56, y=-0.42, z=0.92, az=38, el=-2, cant=-8, nock=0, fx=-0.46, fy=-0.72, fz=0.30)
+HOLD = pose(AIM, x=0.56, y=-0.42, z=0.92, az=16, el=-2, cant=-8, nock=0, fx=-0.46, fy=-0.72, fz=0.30)
 # where the drawing hand is just as it has let go, and past it
 LET_GO, FLUNG = pose(fx=-0.02, fy=-0.30, fz=0.42), pose(fx=-0.30, fy=-0.30, fz=0.16)
 
@@ -79,16 +80,16 @@ class Bow:
     def quick(self, which, frames):
         """Up onto the view and half drawn: one after another, each from where the last left the bow."""
         cant = (-40, -30, -52)[which]
-        aim = pose(AIM, cant=cant)
+        aim = pose(AIM, x=(0.10, 0.05, 0.12)[which], cant=cant)
         name = 'quick_%d' % (which + 1)
         at = self.lets_go(name)
         start = HOLD if which == 0 else pose(AIM, y=-0.23, nock=0, **FLUNG)
-        nocked = pose(AIM, x=0.14, y=-0.25, z=0.99, az=5, el=-1, cant=cant + 12)
+        nocked = pose(AIM, x=aim['x'] + 0.08, y=-0.25, z=0.99, az=5, el=-1, cant=cant + 12)
         kick = pose(aim, z=1.13, y=-0.17, el=3.5, cant=cant - 6)
         return self.take(name, frames, [(0, start), (5, nocked), (at - 2, aim)] + self.loosed(at, pose(aim, z=1.055), kick, at + 9, frames))
 
     def draw_full(self):
-        return self.take('draw_full', 54, [(0, HOLD), (8, pose(AIM, x=0.14, y=-0.25, z=0.99, az=5, el=-1, cant=-30)), (24, AIM), (32, AIM), (54, FULL)])
+        return self.take('draw_full', 54, [(0, HOLD), (8, pose(AIM, x=0.18, y=-0.25, z=0.99, az=5, el=-1, cant=-30)), (24, AIM), (32, AIM), (54, FULL)])
 
     def hold_full(self):
         def tremble(t, c):
@@ -134,7 +135,7 @@ class Bow:
 
     def drawn_in(self, name, frames, back, string):
         """Held close as the ground goes by, whichever way."""
-        close = pose(HOLD, x=0.50, y=-0.46, z=0.74, az=58, el=-14, cant=-44)
+        close = pose(HOLD, x=0.50, y=-0.46, z=0.74, az=38, el=-14, cant=-44)
         return self.take(name, frames, [(0, HOLD), (6, close), (back, pose(close, cant=-50)), (frames, HOLD)], string=string)
 
     def hold(self):
@@ -142,7 +143,7 @@ class Bow:
 
     def run(self):
         """Sprinting: lower and over on its side, swung with the stride."""
-        low = pose(HOLD, x=0.55, y=-0.47, z=0.88, az=50, el=-12, cant=-34)
+        low = pose(HOLD, x=0.55, y=-0.47, z=0.88, az=30, el=-12, cant=-34)
 
         def swung(t, c):
             a = 2 * math.pi * t / 0.6
@@ -154,7 +155,7 @@ class Bow:
 
 
 # the great arrow's: the bow all but level
-GREAT = pose(AIM, x=0.04, y=-0.19, z=1.10, cant=-68)
+GREAT = pose(AIM, y=-0.19, z=1.10, cant=-68)
 
 
 def takes(strings):
