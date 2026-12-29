@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 
 import java.util.ArrayList;
@@ -193,16 +194,34 @@ public class StarHuntComponent extends ESComponent {
     /** Where {@code ray} is, {@code u} of its way from the fork to {@code end}. */
     private Vec3 along(Ray ray, Vec3 end, double u) {
         double v = 1 - u;
-        Vec3 first = fork.add(ahead.scale(ray.lead() * wide))
-                .add(right.scale(ray.side() * wide))
-                .add(up.scale(ray.rise() * wide * 0.83));
-        Vec3 second = fork.lerp(end, 0.57)
-                .add(right.scale((ray.side() * 0.81 + ray.twist()) * wide))
-                .add(up.scale(ray.rise() * wide * 1.47));
+        Vec3 first = first(ray);
+        Vec3 second = second(ray, end);
         return fork.scale(v * v * v)
                 .add(first.scale(3 * v * v * u))
                 .add(second.scale(3 * v * u * u))
                 .add(end.scale(u * u * u));
+    }
+
+    /** Which way {@code ray} is going there: the way's own, which a body hunted that moves meanwhile has no part in. */
+    private Vec3 going(Ray ray, Vec3 end, double u) {
+        double v = 1 - u;
+        Vec3 first = first(ray);
+        Vec3 second = second(ray, end);
+        return first.subtract(fork).scale(v * v)
+                .add(second.subtract(first).scale(2 * v * u))
+                .add(end.subtract(second).scale(u * u));
+    }
+
+    private Vec3 first(Ray ray) {
+        return fork.add(ahead.scale(ray.lead() * wide))
+                .add(right.scale(ray.side() * wide))
+                .add(up.scale(ray.rise() * wide * 0.83));
+    }
+
+    private Vec3 second(Ray ray, Vec3 end) {
+        return fork.lerp(end, 0.57)
+                .add(right.scale((ray.side() * 0.81 + ray.twist()) * wide))
+                .add(up.scale(ray.rise() * wide * 1.47));
     }
 
     /** Slow off the fork and fast onto the target. */
@@ -218,8 +237,17 @@ public class StarHuntComponent extends ESComponent {
                 .toList();
     }
 
-    private static Vec3 placeOf(ColliderComponent part) {
-        return part.owner().levelPosition(1f);
+    private Vec3 placeOf(ColliderComponent part) {
+        return part.owner().levelPosition(intoTheTick());
+    }
+
+    /**
+     * How far into its tick a body hunted is asked for: a client's arrows go every frame, so they go after it where the
+     * frame draws it. Asked for as of the tick it stands for some frames and then leaps, and they zigzag after it.
+     */
+    private float intoTheTick() {
+        Level level = level();
+        return level != null && level.isClientSide() ? FrameTime.partialTicks() : 1f;
     }
 
     /** Where the {@code ray}th comes down: on the hunted body, or where it was last. */
@@ -230,7 +258,8 @@ public class StarHuntComponent extends ESComponent {
             return placeOf(parts.get(ray % parts.size()));
         }
         if (there) {
-            aimed = target.getBoundingBox().getCenter();
+            aimed = target.getPosition(intoTheTick())
+                    .add(target.getBoundingBox().getCenter().subtract(target.position()));
         }
         return aimed.add(right.scale(0.29 * Math.sin(ray * 2.4))).add(up.scale(0.2 * Math.cos(ray * 2.4)));
     }
@@ -333,8 +362,9 @@ public class StarHuntComponent extends ESComponent {
         }
         Vec3 way = now.subtract(before);
         if (seen) {
-            if (way.lengthSqr() > 1e-8) {
-                place(object, now, way.normalize());
+            Vec3 going = going(ray, end, u);
+            if (going.lengthSqr() > 1e-8) {
+                place(object, now, going.normalize());
             }
             if (at[index] == null) {
                 play(object);
